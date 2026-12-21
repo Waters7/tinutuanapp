@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Domain\Kunjungan;
+
+use App\Domain\Kalender\Agenda;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class Janji
+{
+    public const JAM = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '13:30', '14:00', '14:30'];
+
+    public static function jadwal(int $pegawai, ?int $kecuali = null)
+    {
+        return DB::table('booking')->whereNull('deleted_at')->where('pegawai_tujuan_id', $pegawai)
+            ->when($kecuali, fn ($q) => $q->where('id', '!=', $kecuali))
+            ->whereIn('status', ['menunggu', 'disetujui', 'dijadwalkan_ulang', 'hadir']);
+    }
+
+    private static function pastikan(int $pegawai, string $jadwal, ?int $kecuali = null): CarbonImmutable
+    {
+        $saat = CarbonImmutable::parse($jadwal, 'Asia/Makassar');
+        $tujuan = DB::table('pegawai')->where('aktif', 1)->lockForUpdate()->find($pegawai);
+        if (! $tujuan || ! $saat->isFuture() || ! $saat->isWeekday() || ! in_array($saat->format('H:i'), self::JAM)
+            || Agenda::libur($saat->toDateString())
+            || self::jadwal($pegawai, $kecuali)->whereRaw('coalesce(jadwal_final,jadwal_usulan) = ?', [$saat->utc()->toDateTimeString()])->lockForUpdate()->first()) {
+            throw ValidationException::withMessages(['jadwal_usulan' => 'Jadwal tidak tersedia. Pilih hari kerja dan jam lain.']);
+        }
+
+        return $saat->utc();
+    }
+
+    public static function buat(array $data): string
+    {
+        return DB::transaction(function () use ($data) {
+            $waktu = self::pastikan($data['pegawai_tujuan_id'], $data['jadwal_usulan']);
+            $kode = nomor('booking');
+            DB::table('booking')->insert([
+                'pengunjung_id' => Layanan::catat($data), 'pegawai_tujuan_id' => $data['pegawai_tujuan_id'],
+                'kode' => $kode, 'jadwal_usulan' => $waktu, 'keperluan' => $data['keperluan'],
+                'created_at' => now('UTC'), 'updated_at' => now('UTC'), 'dibuat_oleh' => auth()->id(),
+            ]);
+            audit('booking.menunggu', compact('kode'));
+
+            return $kode;
+        }, 3);
+    }
+
+    public static function putuskan(int $id, array $data): void
+    {
+        DB::transaction(function () use ($id, $data) {
+            $b = DB::table('booking')->whereNull('deleted_at')->whereIn('status', ['menunggu', 'disetujui', 'dijadwalkan_ulang'])->lockForUpdate()->find($id);
+            abort_unless($b, 404);
+            $jadwal = match ($data['status']) {
+                'ditolak' => null,
+                'disetujui' => Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i'),
+                default => $data['jadwal_final'],
+            };
+            DB::table('booking')->where('id', $id)->update([
+                'status' => $data['status'], 'jadwal_final' => $jadwal ? self::pastikan($b->pegawai_tujuan_id, $jadwal, $id) : null,
+                'alasan' => $data['alasan'] ?? null, 'diputuskan_oleh' => auth()->id(), 'updated_at' => now('UTC'),
+            ]);
+            audit('booking.'.$data['status'], compact('id'));
+        }, 3);
+    }
+
+    public static function hadir(string $kode): Kunjungan
+    {
+        return DB::transaction(function () use ($kode) {
+            $b = DB::table('booking')->where('kode', $kode)->whereNull('deleted_at')->lockForUpdate()->first();
+            if (! $b || ! in_array($b->status, ['disetujui', 'dijadwalkan_ulang']) || Layanan::waktu($b->jadwal_final, 'Y-m-d') !== Layanan::hari()) {
+                throw ValidationException::withMessages(['kode' => 'Booking tidak dapat dipakai. Pastikan sudah disetujui dan tanggalnya hari ini.']);
+            }
+            DB::table('booking')->where('id', $b->id)->update(['status' => 'hadir', 'updated_at' => now('UTC')]);
+            audit('booking.hadir', compact('kode'));
+
+            return Layanan::kunjungi((array) $b, false, $b);
+        });
+    }
+}

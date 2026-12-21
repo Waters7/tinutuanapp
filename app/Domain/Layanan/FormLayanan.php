@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Domain\Layanan;
+
+use App\Domain\Tiket\Tiket;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class FormLayanan extends FormRequest
+{
+    public function rules(): array
+    {
+        $foto = 'required|image|mimes:jpg,jpeg,png,webp|max:10240';
+        $pdf = 'nullable|file|mimes:pdf|max:10240';
+        $teks = 'required|string|max:255';
+        $panjang = 'required|string|max:6000';
+        $surat = ['perihal' => $teks, 'tanggal_surat' => 'required|date_format:Y-m-d', 'file' => $pdf];
+
+        return match ($this->route()->getName()) {
+            'legalisir.baru' => [
+                'nim' => 'required|string|max:30|exists:mahasiswa_alumni,nim',
+                'jenis_dokumen' => 'required|in:ijazah,transkrip,lainnya', 'jumlah_lembar' => 'required|integer|min:1|max:1000',
+                'nomor_ijazah' => 'nullable|string|max:100', 'terbit' => 'accepted',
+                'kunjungan' => 'nullable|string|exists:kunjungan,kode',
+            ],
+            'legalisir.tahap' => ['status' => 'required|in:diterima,diproses,ditandatangani,siap_diambil', 'diambil_oleh' => 'required_if:status,siap_diambil|nullable|string|max:255'],
+            'paket.baru' => ['foto' => $foto, 'kurir' => $teks, 'resi' => $teks, 'pemilik_pegawai_id' => ['required', Rule::exists('pegawai', 'id')->where('aktif', true)], 'kirim' => 'nullable|boolean'],
+            'paket.serah' => ['foto_serah' => $foto, 'diambil_oleh' => $teks],
+            'surat.masuk' => $surat + ['nomor_surat' => $teks, 'asal' => $teks, 'tanggal_terima' => 'required|date_format:Y-m-d|after_or_equal:tanggal_surat'],
+            'surat.keluar' => $surat + ['kode_klasifikasi' => 'required|regex:/^[A-Za-z0-9.-]{1,40}$/', 'tujuan' => $teks, 'penandatangan' => $teks],
+            'surat.disposisi' => ['ke_unit_id' => 'required|integer|exists:unit_kerja,id', 'catatan' => $panjang],
+            'lapor.pin' => ['pos_jaga_id' => 'required|integer', 'pin' => 'required|digits_between:4,6'],
+            'lapor.baru' => [
+                'petugas_id' => ['required', 'integer', Rule::exists('pegawai', 'id')->where('aktif', true)->where('is_security', true)],
+                'kategori' => 'required|in:pelanggaran,fasilitas,keamanan', 'tingkat' => 'required|in:ringan,sedang,berat',
+                'foto' => 'required|array|min:1|max:5', 'foto.*' => $foto, 'lokasi' => $teks,
+                'lat' => 'nullable|required_with:lng|numeric|between:-90,90', 'lng' => 'nullable|required_with:lat|numeric|between:-180,180',
+                'kronologi' => $panjang, 'pihak_terlibat' => 'nullable|string|max:1000', 'waktu_kejadian' => 'required|date_format:Y-m-d\TH:i|before_or_equal:'.now('Asia/Makassar')->format('Y-m-d\TH:i'),
+            ],
+            'lapor.tindak' => ['catatan' => $panjang, 'status' => 'required|in:baru,ditindaklanjuti'],
+            'lapor.draf' => ['isi' => 'required|string|max:15000'],
+            'tiket.baru' => [
+                'jenis' => ['required', Rule::in(array_keys(Tiket::JENIS))], 'rincian' => $panjang, 'tenggat' => 'required|in:hari_ini,besok,minggu_ini',
+                'mendesak' => 'nullable|boolean', 'lampiran' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf,xlsx|max:10240',
+                'progres_total' => 'nullable|integer|min:1|max:1000000',
+            ],
+            'tiket.ambil' => [],
+            'tiket.progres' => [
+                'progres_selesai' => 'nullable|integer|min:0|max:1000000', 'progres_total' => 'nullable|integer|min:1|max:1000000',
+                'kontak' => 'nullable|array|max:100', 'kontak.*' => 'required|array:status,catatan', 'kontak.*.status' => 'required|in:belum,terhubung,tidak_aktif', 'kontak.*.catatan' => 'nullable|string|max:255',
+                'hasil' => $pdf, 'catatan_hasil' => 'nullable|string|max:6000', 'selesai' => 'nullable|boolean',
+            ],
+        };
+    }
+}

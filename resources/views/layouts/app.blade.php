@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F6B4A">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>@yield('title','Layanan Terpadu') · TINUTUAN</title>
+<link rel="preload" href="/brand/jakarta.woff2" as="font" type="font/woff2" crossorigin>
+<link href="/app.css" rel="stylesheet">
+@if(is_file(public_path('build/manifest.json'))) @vite('resources/css/app.css') @endif
+@stack('styles')
+</head>
+<body>
+@if(trim($__env->yieldContent('publik')) || !auth()->check())
+<div class="tn-public">
+@include('layouts.flash')
+@yield('content')
+</div>
+@else
+<div class="tn-shell">
+<header class="tn-top"><a href="/">TINUTUAN</a><button type="button" aria-label="Buka menu" aria-controls="navigasi" aria-expanded="false" id="tombolMenu"><x-heroicon-o-bars-3 width="26"/></button></header>
+<nav class="tn-nav" id="navigasi" aria-label="Menu utama">
+<a href="/" class="tn-logo"><img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado"></a>
+<span class="tn-name">TINUTUAN</span>
+@foreach(config('menu') as [$url,$label,$ikon,$izin])
+@if(!$izin || auth()->user()->can($izin) || ($url==='/panel/booking' && auth()->user()->can('lihat booking sendiri')))
+<a href="{{ $url }}" @class(['tn-link','current'=>request()->is(ltrim($url,'/'))])><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/> {{ $label }}</a>
+@endif
+@endforeach
+<div class="tn-foot"><form method="post" action="/keluar">@csrf
+<div><strong>{{ auth()->user()->name }}</strong><small>{{ str_replace('_',' ',auth()->user()->getRoleNames()->first()??'') }}</small></div>
+<button title="Keluar" aria-label="Keluar"><x-heroicon-o-arrow-right-on-rectangle width="20"/></button></form></div>
+</nav>
+<main class="tn-main">
+@include('layouts.flash')
+@yield('content')
+</main>
+</div>
+<script>
+const tnNav=document.getElementById('navigasi'), tnBtn=document.getElementById('tombolMenu');
+function tnMenu(show){tnNav.classList.toggle('open',show);tnBtn.setAttribute('aria-expanded',show)}
+document.addEventListener('click',e=>{if(tnBtn.contains(e.target))tnMenu(!tnNav.classList.contains('open'));else if(!tnNav.contains(e.target))tnMenu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')tnMenu(false)});
+</script>
+@endif
+@stack('scripts')
+</body></html>

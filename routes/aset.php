@@ -1,0 +1,31 @@
+<?php
+
+use App\Domain\Aset\PanelAset;
+use App\Domain\Aset\Permohonan;
+use App\Domain\Kalender\Kalender;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/kalender', [Kalender::class, 'index']);
+Route::get('/kalender/akademik.ics', [Kalender::class, 'ical']);
+Route::get('/kalender/ruangan/{kode}.ics', [Kalender::class, 'ical']);
+Route::get('/kalender/semester.pdf', [Kalender::class, 'semester']);
+Route::middleware(['auth', 'role:admin_layanan|super_admin'])->group(function () {
+    Route::get('/panel/kalender', [Kalender::class, 'kelola']);
+    Route::post('/panel/kalender', [Kalender::class, 'simpan']);
+});
+Route::get('/sewa', [Permohonan::class, 'form']);
+Route::post('/sewa', [Permohonan::class, 'ajukan'])->middleware('throttle:5,60');
+Route::middleware(['auth', 'role:pegawai|super_admin'])->group(function () {
+    Route::get('/pinjam', [Permohonan::class, 'form']);
+    Route::post('/pinjam', [Permohonan::class, 'ajukan']);
+});
+Route::get('/permohonan/{kode}', [Permohonan::class, 'status']);
+Route::post('/permohonan/{kode}', [Permohonan::class, 'bukti'])->middleware('throttle:10,60');
+Route::middleware(['auth', 'role:admin_umum|super_admin'])->group(function () {
+    Route::get('/panel/aset', [PanelAset::class, 'master']);
+    Route::post('/panel/aset', [PanelAset::class, 'simpan']);
+});
+Route::middleware(['auth', 'role:admin_umum|super_admin|keuangan|pejabat_penyetuju'])->group(function () {
+    Route::get('/panel/peminjaman', [PanelAset::class, 'index']);
+    Route::post('/panel/peminjaman/{id}', [PanelAset::class, 'proses']);
+});

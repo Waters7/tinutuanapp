@@ -1,0 +1,132 @@
+<?php
+
+use App\Domain\Kunjungan\Layanan;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function () {
+    $this->seed();
+    $this->travelTo(now('Asia/Makassar')->next('Monday')->setTime(8, 0));
+});
+
+it('membuat kunjungan, memanggil ulang, lalu mengganti nomor terlewat satu kali', function () {
+    $this->get('/kiosk')->assertOk()->assertSee('Mahasiswa');
+    $this->get('/kiosk/daftar/alumni')->assertOk();
+    $this->get('/kiosk/nim?nim=2020001')->assertOk()->assertJsonPath('nama', 'Sinta Mamahit');
+    $data = ['nama' => 'Sinta Mamahit', 'kategori' => 'alumni', 'nim' => '2020001', 'keperluan' => 'Legalisir', 'jenis_layanan_id' => 1];
+    $kode = 'KJ-'.now('Asia/Makassar')->format('ymd').'-001';
+    $this->post('/kiosk/kunjungan', $data)->assertRedirect('/kiosk/kunjungan/'.$kode);
+    $this->get('/kiosk/kunjungan/'.$kode)->assertOk()->assertSee('L-001')->assertSee('<svg', false);
+    $this->get('/antrian/cek?kode='.$kode)->assertOk()->assertDontSee('Mamahit');
+    $this->actingAs(User::where('email', 'petugas_loket@tinutuan.test')->firstOrFail());
+    $this->get('/panel/loket')->assertOk()->assertSee('L-001');
+    $this->get('/panel/loket?id=2')->assertForbidden();
+    $suara = ['id' => 1, 'kecepatan' => '0.95', 'bel' => 'on'];
+    $this->post('/panel/loket', $suara + ['aksi' => 'berikut'])->assertSessionHasNoErrors();
+    $this->post('/panel/loket', $suara + ['aksi' => 'ulang', 'nomor' => 1])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('antrian', ['id' => 1, 'jumlah_panggil' => 2]);
+    $this->get('/display')->assertOk();
+    $this->get('/display/status')->assertOk()->assertJsonPath('aktif.kode_tampil', 'L-001')->assertJsonCount(2, 'panggilan')->assertDontSee('Mamahit');
+    $this->post('/panel/loket', $suara + ['aksi' => 'lewati', 'nomor' => 1])->assertSessionHasNoErrors();
+    $this->get('/antrian/cek?kode='.$kode)->assertSee('Ambil antrian lagi');
+    $this->post('/antrian/ulang', ['kode' => $kode, 'nomor' => 1])->assertSessionHasNoErrors();
+    $this->post('/antrian/ulang', ['kode' => $kode, 'nomor' => 1])->assertSessionHasErrors('kode');
+    $this->assertDatabaseCount('kunjungan', 1);
+    $this->assertDatabaseCount('antrian', 2);
+    $this->assertDatabaseHas('antrian', ['kode_tampil' => 'L-002', 'pengganti_dari_id' => 1, 'kunjungan_id' => 1]);
+    $this->post('/panel/loket', $suara + ['aksi' => 'berikut'])->assertSessionHasNoErrors();
+    $this->post('/panel/loket', $suara + ['aksi' => 'mulai', 'nomor' => 2])->assertSessionHasNoErrors();
+    $this->travel(4)->minutes();
+    $this->post('/panel/loket', $suara + ['aksi' => 'selesai', 'nomor' => 2])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('antrian', ['kode_tampil' => 'L-002', 'status' => 'selesai']);
+    $this->post('/antrian/survei', ['kode' => $kode, 'nilai' => 5])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('survei_kepuasan', ['kunjungan_id' => 1, 'nilai' => 5]);
+});
+
+it('mengatur ulang nomor per layanan saat hari WITA berganti', function () {
+    $d = ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Informasi'];
+    foreach ([1, 2, 1] as $id) {
+        Layanan::kunjungi($d + ['jenis_layanan_id' => $id]);
+    }
+    $this->travel(1)->day();
+    Layanan::kunjungi($d + ['jenis_layanan_id' => 1]);
+    expect(DB::table('antrian')->orderBy('id')->pluck('kode_tampil')->all())->toBe(['L-001', 'I-001', 'L-002', 'L-001']);
+});
+
+it('mencegah bentrok booking, memerlukan persetujuan, dan hanya menerima satu kedatangan', function () {
+    $this->get('/booking')->assertOk();
+    $this->get('/booking/jadwal/1')->assertOk();
+    $data = ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Pertemuan', 'no_wa' => '081234567890',
+        'pegawai_tujuan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'];
+    $this->post('/booking', $data)->assertSessionHasNoErrors();
+    $kode = DB::table('booking')->value('kode');
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertSee($kode);
+    $this->post('/booking', $data)->assertSessionHasErrors('jadwal_usulan');
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasErrors('kode');
+    $this->actingAs(User::where('email', 'admin@tinutuan.test')->firstOrFail());
+    $this->get('/panel/booking')->assertOk()->assertSee($kode);
+    $this->post('/panel/booking/1', ['status' => 'ditolak'])->assertSessionHasErrors('alasan');
+    $this->post('/panel/booking/1', ['status' => 'disetujui'])->assertSessionHasNoErrors();
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasNoErrors();
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasErrors('kode');
+    $this->assertDatabaseHas('booking', ['kode' => $kode, 'status' => 'hadir']);
+    $this->assertDatabaseCount('kunjungan', 1);
+    $this->get('/panel/kunjungan')->assertOk();
+    $this->get('/panel/laporan')->assertOk()->assertSee('Tunggu (mnt)');
+    $this->get('/panel/laporan?periode=bulanan&format=xlsx')->assertOk()->assertDownload();
+    $this->get('/panel/laporan?periode=tahunan&format=pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
+});
+it('membatasi rekaman VIP, foto privat dan rekap kelompok kecil', function () {
+    Storage::fake('local');
+    $this->actingAs(User::where('email', 'resepsionis@tinutuan.test')->firstOrFail());
+    $this->get('/panel/kunjungan/vip')->assertOk();
+    $data = ['nama' => 'Tamu VIP Uji', 'kategori' => 'tamu', 'keperluan' => 'Rapat sensitif'];
+    $this->post('/panel/kunjungan/vip', $data)->assertSessionHasErrors('foto');
+    $this->post('/panel/kunjungan/vip', $data + ['foto' => UploadedFile::fake()->image('foto.jpg')])->assertSessionHasNoErrors();
+    $kunjungan = DB::table('kunjungan')->first();
+    expect($kunjungan->is_vip)->toBeTruthy();
+    Storage::disk('local')->assertExists($kunjungan->foto_path);
+    $tautan = berkas($kunjungan->foto_path);
+    $this->get($tautan)->assertOk();
+    $this->actingAs(User::where('email', 'pimpinan@tinutuan.test')->firstOrFail());
+    $this->get($tautan)->assertForbidden();
+    $this->get('/panel/kunjungan')->assertForbidden();
+    $this->get('/panel/laporan?kelompok=keperluan')->assertOk()->assertDontSee('Rapat sensitif');
+});
+
+it('membuka kiosk dan display untuk tamu serta menjaga akses loket dan hasil pribadi', function () {
+    $this->get('/kiosk')->assertOk()->assertSee('Ada keperluan apa hari ini?');
+    $this->get('/kiosk/daftar/tamu')->assertOk()->assertSee('resetIdle');
+    $this->post('/kiosk/kunjungan', [
+        'nama' => 'Tamu Merdeka', 'kategori' => 'tamu', 'keperluan' => 'Pertemuan',
+    ])->assertSessionHasNoErrors();
+    $kode = DB::table('kunjungan')->value('kode');
+    $this->get('/kiosk/kunjungan/'.$kode)->assertOk()->assertSee('Tamu Merdeka');
+    $this->get('/antrian/cek')->assertOk()->assertSee('href="/kiosk"', false);
+    $this->flushSession();
+    $this->get('/kiosk/kunjungan/'.$kode)->assertNotFound();
+    $this->get('/display')->assertOk()->assertSee('Aktifkan suara');
+    $this->getJson('/display/status')->assertOk()->assertDontSee('Tamu Merdeka');
+    $this->get('/panel/loket')->assertRedirect('/login');
+});
+
+it('membatasi pencarian NIM per IP dan hanya mengembalikan nama dan kode prodi', function () {
+    DB::table('mahasiswa_alumni')->where('nim', '2020001')->update(['no_wa' => '081234567890']);
+    for ($i = 0; $i < 10; $i++) {
+        $this->getJson('/kiosk/nim?nim=2020001')->assertOk()
+            ->assertExactJson(['nama' => 'Sinta Mamahit', 'prodi' => 'D3GZ']);
+    }
+    $this->flushSession();
+    $this->getJson('/kiosk/nim?nim=2020001')->assertTooManyRequests();
+    $this->get('/kiosk')->assertOk();
+});
+
+it('menutup tanggal booking sesuai kalender', function () {
+    $tgl = Layanan::hari();
+    DB::table('kalender_akademik')->insert(['judul' => 'Hari libur uji', 'jenis' => 'libur', 'mulai' => $tgl, 'selesai' => $tgl, 'memblokir_layanan' => true, 'sumber' => 'manual', 'warna' => '#112233']);
+    $this->get('/booking/jadwal/1')->assertJsonPath('0.jam.10:00', false);
+    $this->post('/booking', ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Diskusi', 'no_wa' => '081234567890', 'pegawai_tujuan_id' => 1, 'jadwal_usulan' => $tgl.'T10:00'])->assertSessionHasErrors('jadwal_usulan');
+    $this->assertDatabaseCount('booking', 0);
+});

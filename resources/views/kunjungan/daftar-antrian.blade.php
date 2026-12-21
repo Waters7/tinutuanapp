@@ -1,0 +1,39 @@
+<div class="stack">
+    <input type="hidden" name="nomor" value="{{ $aktif?->id }}">
+    <input type="hidden" name="lagi" value="">
+    <section class="stack center panggilan grow">
+        <span class="kicker">{{ !$aktif?'Loket siap':($aktif->status==='dipanggil'?'Sedang memanggil':'Sedang dilayani') }}</span>
+        <strong class="num">{{ $aktif?->kode_tampil??'—' }}</strong>
+        <b>{{ $aktif?ucfirst($aktif->kategori).' · '.$aktif->keperluan:'Tekan Panggil berikutnya untuk memulai.' }}</b>
+    </section>
+    <div class="grid">
+        @if($aktif && $aktif->status==='dipanggil')
+        <button class="btn amber" name="aksi" value="mulai">Mulai melayani</button>
+        @else
+        <button class="btn amber" name="aksi" value="berikut" @disabled($aktif || $menunggu->isEmpty())>Panggil berikutnya</button>
+        @endif
+        <button class="btn secondary" name="aksi" value="ulang" @disabled(!$aktif)>Panggil ulang</button>
+        <button class="btn secondary" name="aksi" value="lewati" @disabled(!$aktif)>Lewati</button>
+        <button class="btn" name="aksi" value="selesai" @disabled(!$aktif)>Selesai</button>
+    </div>
+</div>
+<div class="loketkanan">
+    <div class="card grow">
+        <h2>Berikutnya · {{ $menunggu->count() }}</h2>
+        @forelse($menunggu->take(5) as $q)
+        <div class="row list"><strong>{{ $q->kode_tampil }}</strong><p>{{ ucfirst($q->kategori) }} · {{ $q->keperluan }}</p></div>
+        @empty
+        <p class="list">Belum ada antrian.</p>
+        @endforelse
+    </div>
+    <div class="card">
+        <h2>Terlewat</h2>
+        @forelse($terlewat as $l)
+        <div class="row list between"><strong>{{ $l->kode_tampil }}</strong>
+            <button class="btn secondary" name="aksi" value="lagi" onclick="this.form.elements.lagi.value='{{ $l->id }}'" @disabled($aktif)>Panggil lagi</button>
+        </div>
+        @empty
+        <p class="list">Belum ada nomor terlewat.</p>
+        @endforelse
+    </div>
+</div>

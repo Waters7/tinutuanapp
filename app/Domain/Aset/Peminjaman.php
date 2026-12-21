@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Domain\Aset;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Peminjaman extends Model
+{
+    use SoftDeletes;
+
+    protected $table = 'peminjaman';
+
+    protected $guarded = ['id'];
+
+    protected $hidden = ['akses_hash', 'no_wa', 'surat_path'];
+
+    protected $casts = ['mulai' => 'immutable_datetime', 'selesai' => 'immutable_datetime', 'status' => Status::class];
+
+    public function aset(): BelongsTo
+    {
+        return $this->belongsTo(Aset::class);
+    }
+
+    public function tagihan(): HasOne
+    {
+        return $this->hasOne(Tagihan::class);
+    }
+
+    public function scopeTerisi(Builder $query, $mulai, $selesai): Builder
+    {
+        return $query->whereIn('status', [Status::Diajukan, Status::Diverifikasi, Status::Disetujui, Status::Dipakai])
+            ->where('mulai', '<', $selesai)->where('selesai', '>', $mulai);
+    }
+
+    public function tentatif(): bool
+    {
+        return in_array($this->status, [Status::Diajukan, Status::Diverifikasi]);
+    }
+
+    public function terlambat(): bool
+    {
+        return $this->status === Status::Dipakai && $this->selesai->isPast();
+    }
+}

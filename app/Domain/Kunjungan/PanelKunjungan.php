@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Domain\Kunjungan;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class PanelKunjungan
+{
+    public function display()
+    {
+        $terakhir = DB::table('panggilan')->max('id') ?? 0;
+
+        return view('kunjungan.display', $this->ringkasan() + compact('terakhir'));
+    }
+
+    public function status(Request $r)
+    {
+        $panggilan = DB::table('panggilan as p')->join('antrian as a', 'a.id', '=', 'p.antrian_id')
+            ->where('a.tanggal', Layanan::hari())->where('p.id', '>', $r->integer('setelah'))
+            ->orderBy('p.id')->limit(50)->get(['p.id', 'p.pesan'])->map(fn ($p) => json_decode($p->pesan, true) + ['id' => $p->id]);
+
+        return response()->json($this->ringkasan() + compact('panggilan'))->header('Cache-Control', 'no-store');
+    }
+
+    private function ringkasan(): array
+    {
+        $agenda = DB::table('kalender_akademik')->whereNull('deleted_at')->where('selesai', '>=', Layanan::hari())
+            ->orderBy('mulai')->limit(3)->get(['mulai', 'judul']);
+        $aktif = Layanan::hariIni()->join('loket', 'loket.id', '=', 'antrian.loket_id')->whereIn('status', ['dipanggil', 'dilayani'])
+            ->latest('dipanggil_pada')->latest('antrian.updated_at')->first(['kode_tampil', 'loket.nama']);
+
+        return Layanan::status() + compact('agenda', 'aktif');
+    }
+
+    private function pilihan(Request $r)
+    {
+        return DB::table('loket')->where('aktif', 1)
+            ->when(! $r->user()->hasRole('super_admin'), fn ($q) => $q->where('id', $r->user()->loket_id))
+            ->orderBy('id')->get();
+    }
+
+    public function loket(Request $r)
+    {
+        $pilihan = $this->pilihan($r);
+        $loket = $pilihan->firstWhere('id', $r->integer('id', $pilihan->first()?->id ?? 0));
+        abort_unless($loket, 403, 'Belum ada loket yang ditugaskan.');
+        $daftar = Layanan::hariIni($loket->id)->join('kunjungan as k', 'k.id', '=', 'antrian.kunjungan_id')
+            ->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')->orderBy('antrian.id')
+            ->get(['antrian.*', 'p.kategori', 'k.keperluan']);
+        $aktif = $daftar->whereIn('status', ['dipanggil', 'dilayani'])->first();
+        $menunggu = $daftar->where('status', 'menunggu');
+        $terlewat = $daftar->where('status', 'terlewat')->whereNotIn('id', $daftar->pluck('pengganti_dari_id')->filter());
+        $suara = DB::table('suara_loket')->where('loket_id', $loket->id)->first();
+        $jenis = DB::table('jenis_layanan')->where('loket_id', $loket->id)->value('nama');
+
+        return view($r->boolean('ringkas') ? 'kunjungan.daftar-antrian' : 'kunjungan.loket', compact('loket', 'pilihan', 'aktif', 'menunggu', 'terlewat', 'suara', 'jenis'));
+    }
+
+    public function panggil(Request $r)
+    {
+        $r->validate(['id' => 'required|integer', 'aksi' => 'required|in:berikut,ulang,mulai,lewati,selesai,lagi,simpan', 'kecepatan' => 'required|in:0.8,0.95,1.15', 'nomor' => 'nullable|integer', 'lagi' => 'nullable|integer']);
+        abort_unless($this->pilihan($r)->contains('id', $r->id), 403);
+        Layanan::loket($r->integer('id'), $r->aksi, $r->integer($r->aksi === 'lagi' ? 'lagi' : 'nomor'), [
+            'bel' => $r->boolean('bel'), 'dua' => $r->boolean('dua'), 'kecepatan' => (float) $r->kecepatan,
+        ]);
+
+        return redirect('/panel/loket?id='.$r->integer('id'));
+    }
+
+    public function booking(Request $r)
+    {
+        $kelola = $r->user()->hasAnyRole(['super_admin', 'admin_layanan']);
+        $data = DB::table('booking as b')->join('pengunjung as p', 'p.id', '=', 'b.pengunjung_id')
+            ->join('pegawai as g', 'g.id', '=', 'b.pegawai_tujuan_id')->whereNull('b.deleted_at')
+            ->when(! $kelola, fn ($q) => $q->where('b.pegawai_tujuan_id', $r->user()->pegawai_id))
+            ->when($r->filled('status'), fn ($q) => $q->where('b.status', $r->string('status')->toString()))
+            ->latest('b.id')->paginate(20, ['b.*', 'p.nama', 'p.no_wa', 'g.nama as tujuan'])->withQueryString();
+
+        return view('kunjungan.panel-booking', compact('kelola', 'data'));
+    }
+
+    public function kunjungan(Request $r)
+    {
+        $vip = $r->user()->hasAnyRole(['resepsionis', 'super_admin']);
+        $data = DB::table('kunjungan as k')->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')
+            ->leftJoin('pegawai as g', 'g.id', '=', 'k.pegawai_tujuan_id')->whereNull('k.deleted_at')
+            ->when($r->filled('cari'), function ($q) use ($r) {
+                $kata = '%'.$r->string('cari')->toString().'%';
+                $q->where(fn ($q) => $q->where('p.nama', 'like', $kata)->orWhere('k.kode', 'like', $kata)->orWhere('p.nim', 'like', $kata));
+            })->latest('k.id')->paginate(25, ['k.*', 'p.nama', 'p.nim', 'p.kategori', 'g.nama as tujuan'])->withQueryString();
+
+        return view('kunjungan.panel-kunjungan', compact('vip', 'data'));
+    }
+}

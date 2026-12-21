@@ -1,0 +1,76 @@
+# TINUTUAN · Spesifikasi fungsional
+
+Ringkasan rancangan Layanan Terpadu Poltekkes Kemenkes Manado per 21 Desember 2026. Dokumen ini menjabarkan sasaran dan kriteria pemeriksaan. Status implementasi setiap lingkungan perlu dibuktikan melalui pengujian.
+
+TINUTUAN melayani satu kampus dengan satu basis kode dan satu basis data. Slogan “Macam-macam urusan dapat kami tangani” tampil di kiosk, layar antrian, dan halaman masuk. Antarmuka menggunakan bahasa Indonesia. Sistem menyimpan waktu dalam UTC serta menghitung hari layanan dan menampilkan jadwal dalam WITA (Asia/Makassar).
+
+## Arsitektur dan tampilan
+
+- Laravel, PHP 8.3 atau lebih baru sesuai berkas kunci dependensi, MySQL 8.4, Blade, Livewire, Tailwind dan Filament. Versi lokal memakai halaman Blade khusus untuk alur layanan di `/panel` dan Filament untuk data master di `/panel/master`.
+- Logika bisnis dikelompokkan dalam `app/Domain`. Nama tabel dan kolom bisnis berbahasa Indonesia. Gunakan status terdefinisi, transaksi dan penguncian baris pada nomor urut, serta indeks untuk pencarian menurut kode, status, waktu dan relasi.
+- Penomoran dikelola terpusat. Awalan dan format disimpan di pengaturan. Perubahan format harus dapat diaudit. Pengujian perlu mencakup permintaan bersamaan dan pergantian hari atau tahun.
+- Plus Jakarta Sans, hijau `#1F6B4A`, aksen `#F2B33D`, teks `#14211B`, latar `#F2F4F1`, radius kartu 16–24 px. Kiosk mulai 1024 × 768 dengan target sentuh minimal 64 px dan kembali otomatis setelah idle 60 detik. Layar lobi 16∶9 memakai latar gelap dan nomor panggilan minimal 180 px. Halaman ponsel diuji pada lebar 390 px dengan tombol utama mudah dijangkau di bawah.
+
+## Peran dan batas akses
+
+| Peran | Tanggung jawab |
+| --- | --- |
+| super_admin | Seluruh modul, pengguna, izin, master dan penomoran |
+| admin_layanan | Booking, legalisir, paket, surat, tiket, agenda akademik dan laporan terkait |
+| resepsionis | Kunjungan, tamu VIP, paket dan surat |
+| petugas_loket | Antrian loket penugasan dan proses legalisir |
+| admin_umum | Aset, tarif, verifikasi permohonan dan pengembalian |
+| keuangan | Verifikasi pembayaran sewa |
+| kepala_keamanan | Tindak lanjut laporan dan cetak berita acara |
+| pegawai | Tiket bantuan, pengajuan pinjam, booking dan paket miliknya |
+| pimpinan | Dasbor dan laporan agregat, hanya baca |
+| pejabat_penyetuju | Keputusan untuk jenis aset yang ditugaskan |
+
+Kiosk dan layar antrian terbuka untuk siapa saja tanpa login atau token perangkat. Halaman hasil kunjungan pribadi hanya bisa dibuka dari sesi yang mendaftarkan kunjungan terakhir. Panel petugas loket tetap memerlukan login dan izin. Form keamanan memakai PIN pos. Halaman publik lain meliputi booking, cek antrian, kalender, sewa dan pemantauan permohonan terkait. Pemeriksaan akses dilakukan pada server, termasuk hak atas catatan dan berkas tertentu.
+
+## Alur dan kriteria penerimaan
+
+### A. Kunjungan, janji dan antrian
+
+- `/kiosk` menerima mahasiswa, alumni, camaba, mitra kerja, orang tua atau wali, dan tamu. Alur memuat identitas, keperluan dan foto opsional. Resepsionis mencatat VIP beserta foto. Kode kunjungan harian berbentuk `KJ-YYMMDD-NNN`.
+- Layanan legalisir, ijazah dan umum memiliki nomor harian terpisah dengan awalan L, I, U. Tampilkan kode, QR dan nomor tanpa struk. `/antrian/cek` menampilkan posisi, panggilan aktif, jumlah di depan dan estimasi tunggu. Nomor terlewat dapat diganti sekali di belakang antrian pada kunjungan yang sama.
+- `/panel/loket` mendukung panggil, ulang, lewati, panggil kembali dan selesai. `/display` menampilkan loket, nomor serta yang terlewat tanpa identitas. Setelah pengguna mengaktifkan audio, bel 880 dan 660 Hz diikuti panggilan suara bahasa Indonesia. Uji Reverb dan polling secara terpisah.
+- `/booking` menerima tujuan, jadwal dan identitas. Petugas menyetujui, menjadwal ulang atau menolak dengan alasan. Kode status dan QR memudahkan check-in. Survei 1–5 dan rekap harian, bulanan, tahunan meliputi kategori, tujuan, waktu tunggu, durasi pelayanan dan nomor terlewat. Sediakan ekspor XLSX dan PDF.
+
+### B. Legalisir
+
+Di `/panel/legalisir`, petugas memeriksa kelulusan dan penerbitan ijazah. Catat nomor ijazah saat menerima dokumen, sumber nomor dan koreksi manual. Penomoran tahunan awal mengikuti `{no}/LGL/PKK/{bulan_romawi}/{tahun}`. Status berurutan dari diterima, diproses, ditandatangani, siap diambil hingga diambil. Sediakan tautan WhatsApp saat siap dan catat penerima serta waktu pengambilan. Penyerahan ijazah asli tetap dicatat di PANADA.
+
+### C. Paket dan surat
+
+`/panel/paket` menyimpan foto, kurir, resi, kode ambil dan pemilik pegawai. Catat pembukaan WhatsApp, tandai paket yang melewati tiga hari dan sediakan pengingat bertahap. Serah terima memuat penerima, waktu dan bukti. `/paket` dibatasi untuk paket milik pengguna. `/panel/surat` memuat agenda otomatis surat masuk, disposisi, penomoran surat keluar menurut klasifikasi dan pencarian menurut nomor, instansi, perihal atau tanggal.
+
+### D. Laporan keamanan
+
+Di `/lapor`, verifikasi PIN pos 4–6 digit, petugas, jenis dan tingkat kejadian, foto, waktu, lokasi, GPS jika diizinkan, kronologi serta pihak terkait. Batasi sepuluh laporan per jam per pos dan perangkat. Kejadian berat menghasilkan draf PDF yang bisa disunting, lampiran foto dan notifikasi kepala keamanan. Di `/panel/laporan-kejadian`, simpan catatan dari status baru melalui ditindaklanjuti hingga selesai.
+
+### E. Peminjaman dan sewa
+
+- `/pinjam` dan `/sewa` mengikuti urutan aset, tanggal dan sesi, lalu rincian serta surat. Sesi pagi 08.00–12.00, siang 13.00–16.00 atau seharian. Tolak jadwal bentrok dan hari tutup.
+- `/panel/aset` memuat katalog ruangan, kendaraan dan peralatan, kapasitas, unit, tarif dan dasar penetapan. `/panel/peminjaman` memisahkan verifikasi umum, persetujuan per jenis aset, penolakan beralasan dan tawaran jadwal lain.
+- Sewa memerlukan tagihan, bukti bayar, verifikasi keuangan dan surat perjanjian PDF. Tagihan belum dibayar setelah tiga hari kerja dibatalkan dan jadwal dibuka. Serah terima memakai QR. Pengembalian memuat kondisi, foto, keterlambatan dan kilometer akhir kendaraan.
+
+### F. Tiket bantuan
+
+`/tiket` menerima permintaan scan, panggilan camaba, mahasiswa atau alumni, telepon keluar dan bantuan lain. Catat tenggat, prioritas, berkas dan progres. Untuk impor gunakan satu lembar XLSX dengan kolom `nama`, `nim_atau_kode`, `no_wa` dalam format teks. Versi lokal menerima maksimal 5.000 kontak. `/panel/tiket` memiliki kolom Belum, Proses dan Selesai. Satu petugas mengambil tiket. Progres kontak menghitung yang terhubung atau tidak aktif. Hasil berupa catatan, daftar panggilan atau PDF tersedia untuk pemohon.
+
+### G. Kalender
+
+`/kalender` menyajikan ketersediaan ruangan mingguan dan bulanan dari permohonan, slot tentatif dan terkonfirmasi, tanpa nama pribadi atau telepon. Agenda akademik global atau per prodi dapat memblokir layanan booking dan peminjaman. Catat sumber agenda dan lindungi hasil sinkronisasi dari perubahan manual. Sediakan `/kalender/ruangan/{kode}.ics`, `/kalender/akademik.ics` dan `/kalender/semester.pdf`.
+
+## Integrasi dan tata kelola
+
+- Sumber sementara pegawai dan mahasiswa adalah impor Excel dengan kunci NIP dan NIM. PANADA bersifat opsional dengan cache 10 menit dan cadangan lokal. Pertahankan nomor ijazah manual. Hindari penyimpanan NIK, PIN ijazah dan tanggal lahir. Integrasi PANGI ditunda. Sinkronisasi agenda eksternal menunggu ketersediaan API resmi.
+- WhatsApp memakai tautan ke satu tab bernama `tinutuan_whatsapp` di desktop atau `wa.me` di ponsel. Normalisasi nomor Indonesia. Pembukaan tautan dicatat dan petugas menekan kirim. Email lingkungan lokal tidak dikirim keluar.
+- Validasi masukan, CSRF dan penyimpanan PIN dalam bentuk hash tetap berlaku. Batasi kiosk 30 permintaan dan layar antrian 120 permintaan per menit per sesi. Pencarian NIM hanya mengembalikan nama serta kode prodi, maksimal 10 permintaan per menit per IP. Booking dan sewa masing-masing dibatasi lima pengajuan per jam per IP. Berkas privat beralamat acak dengan URL bertanda tangan, maksimal 10 MB per berkas, hanya JPG, PNG, WEBP, PDF dan XLSX. Batasi lebar foto 1.600 px.
+- Audit login, penghapusan, perubahan status dan format penomoran. Hapus foto wajah dan kejadian setelah satu tahun kecuali yang terkait berita acara. Sembunyikan hitungan di bawah lima orang pada agregat pimpinan.
+- Target pembukaan kiosk dan panel di jaringan kampus kurang dari satu detik. Uji pemulihan cadangan harian dengan retensi 14 hari, scheduler, antrean kerja, HTTPS, kamera, audio dan GPS pada perangkat tujuan.
+
+## Batas versi lokal
+
+Data contoh hanya untuk pengembangan dan pengujian. Sebelum peluncuran, Subbag Umum perlu menetapkan aset, tarif resmi dan penyetuju. Tim kampus perlu memvalidasi format surat, akses publik, daftar petugas, sumber data, integrasi dan pilihan hosting. Lihat [panduan produksi](DEPLOY.md).

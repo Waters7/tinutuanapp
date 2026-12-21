@@ -1,0 +1,37 @@
+@extends('layouts.app')
+@section('title','Status permohonan')
+@section('publik','1')
+@section('content')
+<div style="max-width:520px;margin:32px auto;padding:16px">
+<a href="/"><img src="/brand/logo.png" height="34" alt="Poltekkes Manado"></a>
+<h1>{{ $p->kode }}</h1>
+<div class="card">
+<span class="badge">{{ ucfirst($p->status->value) }}</span>
+<h2>{{ $p->aset->nama }}</h2>
+<p>{{ $p->mulai->setTimezone('Asia/Makassar')->translatedFormat('l, j F Y · H:i') }}–{{ $p->selesai->setTimezone('Asia/Makassar')->format('H:i') }} WITA</p>
+<p>{{ $p->keperluan }} · {{ $p->jumlah_peserta }} peserta</p>
+<p>{{ $p->alasan }}</p>
+@if(in_array($p->status->value,['disetujui','dipakai']) && ($p->jenis==='pinjam' || $p->tagihan?->status==='terverifikasi'))
+<div style="text-align:center">
+{!! kode_qr(url('/panel/peminjaman?q='.urlencode($p->kode)), 186) !!}
+<p>Tunjukkan kode ini saat serah terima dan pengembalian.</p>
+</div>
+@endif
+@if($p->jenis==='sewa')<p>Simpan tautan ini untuk memeriksa status dan pembayaran. Jaga kerahasiaannya.</p>@endif
+@if($t=$p->tagihan)
+<h3>{{ $t->kode_tagihan }} · Rp{{ number_format($t->jumlah,0,',','.') }}</h3>
+@if($t->status==='terverifikasi')
+<a class="btn" href="{{ request()->fullUrlWithQuery(['pdf'=>1]) }}">Unduh perjanjian PDF</a>
+@elseif($p->status->value==='disetujui')
+@if($t->bukti_path && $t->status==='menunggu')Menunggu verifikasi keuangan
+@else
+<p>Batas pembayaran {{ $t->jatuh_tempo->setTimezone('Asia/Makassar')->format('d/m/Y H:i') }} WITA</p>
+<form method="post" enctype="multipart/form-data">@csrf
+<label>Bukti bayar<input type="file" name="bukti" required></label><button class="btn">Kirim bukti</button></form>
+@endif
+@endif
+@endif
+</div>
+<p><a href="/{{ $p->jenis }}">Ajukan lagi</a> · <a href="/kalender">Kalender</a></p>
+</div>
+@endsection
