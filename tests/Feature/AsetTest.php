@@ -36,6 +36,57 @@ it('memisahkan sesi, menjaga data pribadi di kalender, dan menolak bentrok', fun
     }
 });
 
+it('mengubah jadwal sewa hanya setelah penyewa mengonfirmasi tawaran yang berlaku', function () {
+    $this->post('/sewa', ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::where('pemohon', 'Nama Privat')->firstOrFail();
+    $panel = '/panel/peminjaman/'.$p->id;
+    $tawaran = ['aksi' => 'tawarkan', 'tanggal' => $this->tanggal, 'sesi' => 'siang', 'alasan' => 'Persiapan ruangan'];
+    $this->actingAs(User::role('pejabat_penyetuju')->firstOrFail())->post($panel, $tawaran)->assertForbidden();
+    $admin = User::role('admin_umum')->firstOrFail();
+    $this->actingAs($admin)->post($panel, ['sesi' => 'pagi'] + $tawaran)->assertSessionHasErrors('status');
+    $this->post($panel, $tawaran)->assertSessionHasNoErrors();
+    $this->get('/panel/peminjaman?pilih='.$p->id)->assertOk()->assertSee('Menunggu jawaban pemohon')->assertDontSee('Verifikasi permohonan');
+    $this->post($panel, ['aksi' => 'verifikasi'])->assertSessionHasErrors('status');
+    $this->get(KelolaPinjaman::tautan($p))->assertOk()->assertSee('Persiapan ruangan')->assertSee('13:00–16:00 WITA');
+    $jawaban = ['tawaran_id' => $p->fresh()->tawaran['id'], 'jawaban' => 'terima'];
+    $url = route('permohonan.jadwal', ['kode' => $p->kode]);
+    $this->post($url, $jawaban)->assertForbidden();
+    auth()->logout();
+    $url .= '?akses='.KelolaPinjaman::akses($p->kode);
+    $this->post($url, $jawaban)->assertRedirect(KelolaPinjaman::tautan($p))->assertSessionHasNoErrors();
+    $this->post($url, $jawaban)->assertSessionHasErrors('status');
+    expect($p->refresh()->status)->toBe(Status::Diajukan)
+        ->and($p->tawaran)->toBeNull()
+        ->and(KelolaPinjaman::cek($this->aset, $this->tanggal, 'pagi'))->toBeNull()
+        ->and(KelolaPinjaman::cek($this->aset, $this->tanggal, 'siang'))->toContain($p->kode);
+    $this->actingAs($admin)->post($panel, ['aksi' => 'verifikasi'])->assertSessionHasNoErrors();
+    expect($p->fresh()->status)->toBe(Status::Diverifikasi);
+});
+
+it('melindungi jadwal asal jika tawaran diganti, bentrok atau ditolak pegawai', function () {
+    $pegawai = User::role('pegawai')->firstOrFail();
+    $this->actingAs($pegawai)->post('/pinjam', ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::where('pemohon_id', $pegawai->id)->firstOrFail();
+    $panel = '/panel/peminjaman/'.$p->id;
+    $url = route('permohonan.jadwal', ['kode' => $p->kode]);
+    $tawaran = ['aksi' => 'tawarkan', 'tanggal' => $this->tanggal, 'sesi' => 'siang', 'alasan' => 'Perawatan rutin'];
+    $admin = User::role('admin_umum')->firstOrFail();
+    $this->actingAs($admin)->post($panel, ['sesi' => 'seharian'] + $tawaran)->assertSessionHasNoErrors();
+    $lama = $p->fresh()->tawaran['id'];
+    $this->post($panel, $tawaran)->assertSessionHasNoErrors();
+    $baru = $p->fresh()->tawaran['id'];
+    $this->post($url, ['tawaran_id' => $baru, 'jawaban' => 'terima'])->assertForbidden();
+    $this->actingAs($pegawai)->get('/pinjam')->assertOk()->assertSee('Konfirmasi jadwal');
+    $this->post($url, ['tawaran_id' => $lama, 'jawaban' => 'terima'])->assertSessionHasErrors('status');
+    $this->post('/sewa', ['sesi' => 'siang'] + ($this->data)())->assertSessionHasNoErrors();
+    $this->post($url, ['tawaran_id' => $baru, 'jawaban' => 'terima'])->assertSessionHasErrors('status');
+    $this->post($url, ['tawaran_id' => $baru, 'jawaban' => 'tolak'])->assertSessionHasNoErrors();
+    expect($p->refresh()->status)->toBe(Status::Diajukan)
+        ->and($p->tawaran)->toBeNull()
+        ->and(KelolaPinjaman::cek($this->aset, $this->tanggal, 'pagi'))->toContain($p->kode);
+    $this->actingAs($admin)->post($panel, $tawaran)->assertSessionHasErrors('status');
+});
+
 it('memblokir semua sesi pada hari libur akademik', function () {
     Agenda::create(['judul' => 'Cuti bersama', 'jenis' => 'libur', 'mulai' => $this->tanggal, 'selesai' => $this->tanggal, 'memblokir_layanan' => true]);
     $this->get('/kalender?tab=akademik&tanggal='.$this->tanggal)->assertOk()->assertSee('Cuti bersama');

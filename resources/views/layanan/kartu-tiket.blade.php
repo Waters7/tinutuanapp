@@ -1,8 +1,17 @@
+@php
+    $aktif = $status !== 'selesai';
+    $terlambat = $aktif && $item->tenggat->toDateString() < now('Asia/Makassar')->toDateString();
+    $edit = $status === 'proses' && $staf && auth()->id() === $item->petugas_id;
+    $tautan = route($staf ? 'tiket.panel.kontak' : 'tiket.kontak', $item->id);
+    $labelKontak = ['belum'=>'Belum','terhubung'=>'Terhubung','tidak_aktif'=>'Tidak aktif'];
+    $versi = $item->versi(isset($kontak) ? $kontak->getCollection() : null);
+    $ulangi = old('versi') === $versi;
+@endphp
 <article class="card flow ringkas">
 <div class="between">
-<span class="pill {{ $item->mendesak&&$status!=='selesai'?'merah':($status==='proses'?'kuning':'') }}">
-{{ $item->mendesak&&$status!=='selesai'?'Mendesak · ':'' }}{{ $staf?$item->tenggat->locale('id')->translatedFormat('d M'):$teks }}
-</span><small>{{ $item->kode }} @if(!$staf) · {{ $item->tenggat->translatedFormat('d M') }} @endif</small>
+<span class="pill {{ $terlambat || ($aktif && $item->mendesak) ? 'merah' : ($status==='proses'?'kuning':'') }}">
+{{ $aktif && $item->mendesak?'Mendesak · ':'' }}{{ $terlambat?'Lewat tenggat':$teks }}
+</span><small>{{ $item->kode }} · Tenggat {{ $item->tenggat->locale('id')->translatedFormat('d M Y') }}</small>
 </div>
 <div><h3>{{ $jenis[$item->jenis] }}</h3><p>{{ $item->rincian }}</p>
 @if($staf)<small>{{ $item->pemohon->name }} · {{ $item->pemohon->pegawai?->jabatan }}</small>@endif
@@ -10,57 +19,100 @@
 </div>
 @if($status==='belum')
 @if($staf)
-<form method="post" action="/panel/tiket/{{ $item->id }}/ambil">@csrf<button class="btn" style="width:100%">Ambil tiket</button></form>
+<form method="post" action="{{ route('tiket.ambil',$item->id) }}">@csrf<button class="btn" style="width:100%">Ambil tiket</button></form>
 @else
 <small>Menunggu diambil petugas layanan terpadu</small>
 @endif
 @else
 <div>
 <small>{{ $item->progres_selesai }} dari {{ $item->progres_total }} · dikerjakan {{ $item->petugas?->name }}</small>
-<progress value="{{ $item->progres_selesai }}" max="{{ max(1,$item->progres_total) }}"></progress>
-@if($item->kontak->count())
-<small>{{ $item->kontak->where('status','terhubung')->count() }} terhubung · {{ $item->kontak->where('status','tidak_aktif')->count() }} tidak aktif · {{ $item->kontak->where('status','belum')->count() }} belum</small>
+<progress aria-label="Progres" value="{{ $item->progres_selesai }}" max="{{ max(1,$item->progres_total) }}"></progress>
+@if($item->kontak_count)
+<small>{{ $item->terhubung }} terhubung · {{ $item->tidak_aktif }} tidak aktif · {{ $item->kontak_count - $item->terhubung - $item->tidak_aktif }} belum</small>
 @endif
 </div>
-@if($status==='proses'&&$staf&&auth()->id()==$item->petugas_id)
-<details><summary>Perbarui progres atau selesaikan</summary>
-@if($item->kontak->count())
-@foreach($item->kontak->chunk(100) as $bagian)
-@if($loop->count>1)
-<details><summary>Daftar panggilan {{ $loop->iteration }}</summary>
-@endif
-<form action="/panel/tiket/{{ $item->id }}/progres" method="post" enctype="multipart/form-data" class="flow">@csrf
-@foreach($bagian as $k)
-<div><b>{{ $k->nama }}</b><small>{{ $k->nim_atau_kode }} · {{ $k->no_wa }}</small>
-<select name="kontak[{{ $k->id }}][status]" aria-label="Status {{ $k->nama }}">@foreach(['belum'=>'Belum','terhubung'=>'Terhubung','tidak_aktif'=>'Tidak aktif'] as $nilai=>$label)
-<option value="{{ $nilai }}" @selected($nilai===$k->status)>{{ $label }}</option>
-@endforeach</select>
-<input name="kontak[{{ $k->id }}][catatan]" placeholder="Catatan" value="{{ $k->catatan }}"></div>
-@endforeach
-<button class="btn secondary">Simpan status panggilan</button></form>
-@if($loop->count>1)</details>@endif
-@endforeach
-@endif
-<form action="/panel/tiket/{{ $item->id }}/progres" method="post" enctype="multipart/form-data" class="flow">@csrf
-@if(!$item->kontak->count())
-<label>Sudah dikerjakan<input type="number" min="0" name="progres_selesai" value="{{ $item->progres_selesai }}"></label>
-<label>Total<input type="number" min="1" name="progres_total" value="{{ $item->progres_total }}"></label>
-@endif
-<label>Catatan hasil<textarea name="catatan_hasil">{{ $item->catatan_hasil }}</textarea></label>
-<label>Hasil PDF<input type="file" name="hasil" accept=".pdf"></label>
-<div class="row"><button class="btn secondary">Perbarui</button><button name="selesai" value="1" class="btn">Selesai</button></div>
-</form></details>
-@elseif($status==='selesai')
+@if(!$aktif)
 @if($item->catatan_hasil)<p>{{ $item->catatan_hasil }}</p>@endif
 @if($item->hasil_path)<a href="{{ berkas($item->hasil_path) }}">Unduh hasil PDF</a>@endif
-@if($item->kontak->count())
-<details><summary>Lihat hasil panggilan</summary>
-@foreach($item->kontak as $k)
-<p>{{ $k->nama }} · {{ str_replace('_',' ',$k->status) }}<small>{{ $k->catatan }}</small></p>
-@endforeach</details>
-@endif
 @if($staf)
 @include('layanan.wa',['url'=>whatsapp('tiket',$item->id,$item->pemohon->pegawai?->no_wa,['nama'=>$item->pemohon->name,'kode'=>$item->kode])])
+@endif
+@endif
+@if($item->kontak_count && !isset($kontak) && ($edit || !$aktif))
+<a class="btn secondary" href="{{ $tautan }}">{{ $aktif?'Perbarui daftar panggilan':'Lihat hasil panggilan' }}</a>
+@elseif($edit || isset($kontak))
+@if(isset($kontak))
+@if(!$aktif)<div><a class="btn secondary" href="{{ $tautan }}?unduh=1">Unduh semua hasil XLSX</a></div>@endif
+<form method="get" class="row">
+<label style="flex:1 1 210px">Cari kontak<input type="search" name="q" value="{{ request('q') }}" maxlength="100" placeholder="Nama, nomor, atau NIM"></label>
+<label>Status<select name="filter">
+@foreach([''=>'Semua']+$labelKontak as $nilai=>$label)
+<option value="{{ $nilai }}" @selected(request('filter')===$nilai)>{{ $label }}</option>
+@endforeach
+</select></label>
+<button class="btn secondary" style="align-self:end">Tampilkan</button>
+<a href="{{ $tautan }}">Atur ulang</a>
+</form>
+<small>{{ $kontak->total() }} kontak · Halaman {{ $kontak->currentPage() }} dari {{ $kontak->lastPage() }}{{ $edit?' · Simpan perubahan sebelum berpindah halaman.':'' }}</small>
+@else
+<details @if($ulangi) open @endif><summary>Perbarui progres atau selesaikan</summary>
+@endif
+@if($edit)
+<form action="{{ route('tiket.progres',$item->id) }}" method="post" enctype="multipart/form-data" class="flow" data-progres>@csrf
+<input type="hidden" name="versi" value="{{ $versi }}">
+@endif
+@if(isset($kontak))
+@forelse($kontak as $k)
+<div class="row" style="border-top:1px solid var(--garis);padding-top:10px">
+<div style="flex:1 1 180px"><b>{{ $k->nama }}</b><small>{{ $k->nim_atau_kode }}</small>
+<a href="tel:{{ preg_replace('/[^0-9+]/','',$k->no_wa) }}">{{ $k->no_wa }}</a></div>
+@if($edit)
+<label style="flex:1 1 130px">Status<select name="kontak[{{ $k->id }}][status]" aria-label="Status {{ $k->nama }}">
+@foreach($labelKontak as $nilai=>$label)
+<option value="{{ $nilai }}" @selected($nilai===($ulangi?old("kontak.$k->id.status",$k->status):$k->status))>{{ $label }}</option>
+@endforeach</select></label>
+<label style="flex:2 1 180px">Catatan<input name="kontak[{{ $k->id }}][catatan]" maxlength="255" aria-label="Catatan {{ $k->nama }}" value="{{ $ulangi?old("kontak.$k->id.catatan",$k->catatan):$k->catatan }}"></label>
+@else
+<span class="pill">{{ $labelKontak[$k->status] }}</span><span style="flex:2 1 180px">{{ $k->catatan }}</span>
+@endif
+</div>
+@empty
+<div class="kosong">Tidak ada kontak yang cocok.</div>
+@endforelse
+@else
+<label>Sudah dikerjakan<input type="number" min="0" name="progres_selesai" value="{{ $ulangi?old('progres_selesai'):$item->progres_selesai }}"></label>
+<label>Total<input type="number" min="1" name="progres_total" value="{{ $ulangi?old('progres_total'):$item->progres_total }}"></label>
+@endif
+@if($edit)
+<label>Catatan hasil<textarea maxlength="6000" name="catatan_hasil">{{ $ulangi?old('catatan_hasil'):$item->catatan_hasil }}</textarea></label>
+@if($item->hasil_path)<a href="{{ berkas($item->hasil_path) }}">Lihat PDF tersimpan</a>@endif
+<label>Hasil PDF<input type="file" name="hasil" accept=".pdf"></label>
+<div class="row" style="position:sticky;bottom:0;background:white;padding:12px 0"><button class="btn secondary">{{ isset($kontak)?'Simpan status panggilan':'Perbarui' }}</button><button name="selesai" value="1" class="btn">Selesaikan tiket</button></div>
+</form>
+@once
+@push('scripts')
+<script>
+{
+    const berubah = new Set();
+    for (const form of document.querySelectorAll('[data-progres]')) {
+        form.addEventListener('input', () => berubah.add(form));
+        form.addEventListener('submit', () => berubah.delete(form));
+    }
+    window.addEventListener('beforeunload', event => {
+        if (berubah.size) {
+            event.preventDefault();
+            event.returnValue = true;
+        }
+    });
+}
+</script>
+@endpush
+@endonce
+@endif
+@if(isset($kontak))
+{{ $kontak->links() }}
+@else
+</details>
 @endif
 @endif
 @endif

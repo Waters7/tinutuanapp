@@ -2,6 +2,9 @@
 
 namespace App\Domain\Integrasi;
 
+use App\Domain\Paket\Paket;
+use App\Domain\Paket\StatusPaket;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
@@ -31,19 +34,24 @@ class TautanWhatsapp implements PengirimWhatsapp
         return URL::temporarySignedRoute('wa', now()->addMinutes(30), compact('key'));
     }
 
-    public function buka(string $key)
+    public function buka(string $key): RedirectResponse
     {
         $d = Cache::get('wa:'.$key);
         abort_unless($d && $d['uid'] === auth()->id(), 403);
         $modul = $d['modul'];
         $pesan = rawurlencode($d['isi']);
         $hp = $d['tujuan'];
-        DB::transaction(function () use ($modul, $hp, $d) {
-            DB::table('notifikasi')->insert(['kanal' => 'wa', 'tujuan' => $hp, 'isi' => $d['isi'], 'status' => 'dibuka', 'terkait_type' => $modul, 'terkait_id' => $d['id'], 'created_at' => now(), 'updated_at' => now()]);
-            if (in_array($modul, ['paket', 'pengingat'])) {
+        DB::transaction(function () use ($modul, $hp, $d): void {
+            if (in_array($modul, ['paket', 'pengingat'], true)) {
+                $paket = Paket::lockForUpdate()->findOrFail($d['id']);
+                abort_unless($paket->status === StatusPaket::BelumDiambil->value, 409, 'Paket sudah diambil.');
+                abort_if($modul === 'pengingat' && ! $paket->lewatTigaHari(), 409, 'Paket belum melewati tiga hari.');
+                $nomor = DB::table('pegawai')->where('id', $paket->pemilik_pegawai_id)->lockForUpdate()->value('no_wa');
+                abort_unless($this->normalisasi($nomor) === $hp, 409, 'Nomor pemilik telah berubah.');
                 $field = $modul === 'paket' ? 'wa_dikirim_pada' : 'wa_pengingat_terakhir';
-                DB::table('paket')->where('id', $d['id'])->update([$field => now(), 'updated_at' => now()]);
+                $paket->update([$field => now()]);
             }
+            DB::table('notifikasi')->insert(['kanal' => 'wa', 'tujuan' => $hp, 'isi' => $d['isi'], 'status' => 'dibuka', 'terkait_type' => $modul, 'terkait_id' => $d['id'], 'created_at' => now(), 'updated_at' => now()]);
         });
         $mobile = preg_match('/Android|iPhone|iPad|iPod|Mobile/i', request()->userAgent() ?? '');
 

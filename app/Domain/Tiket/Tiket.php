@@ -4,6 +4,7 @@ namespace App\Domain\Tiket;
 
 use App\Domain\Layanan\Transaksi;
 use App\Models\User;
+use Illuminate\Support\Collection;
 
 class Tiket extends Transaksi
 {
@@ -16,6 +17,17 @@ class Tiket extends Transaksi
     public function kontak()
     {
         return $this->hasMany(Kontak::class, 'tiket_id');
+    }
+
+    /** @param  Collection<int, Kontak>|null  $kontak */
+    public function versi(?Collection $kontak = null): string
+    {
+        $baris = $kontak?->sortBy('id')->map(fn (Kontak $orang): array => $orang->only('id', 'status', 'catatan'))->values()->all() ?? [];
+
+        return hash('sha256', json_encode([
+            $this->only('id', 'status', 'progres_selesai', 'progres_total', 'catatan_hasil', 'hasil_path'),
+            $baris,
+        ], JSON_THROW_ON_ERROR));
     }
 
     public function pemohon()

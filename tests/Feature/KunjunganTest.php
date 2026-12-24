@@ -96,6 +96,18 @@ it('membatasi rekaman VIP, foto privat dan rekap kelompok kecil', function () {
     $this->get('/panel/laporan?kelompok=keperluan')->assertOk()->assertDontSee('Rapat sensitif');
 });
 
+it('mengembalikan isian kiosk saat foto melebihi 24 megapiksel', function () {
+    $data = ['nama' => 'Tamu Uji', 'kategori' => 'tamu', 'keperluan' => 'Pertemuan'];
+    $foto = UploadedFile::fake()->image('foto.jpg', 6001, 4000);
+
+    $respons = $this->from('/kiosk/daftar/tamu')->post('/kiosk/kunjungan', $data + compact('foto'));
+
+    $respons->assertRedirect('/kiosk/daftar/tamu')
+        ->assertSessionHasErrors(['foto' => 'Pilih foto yang dapat dibaca dengan resolusi maksimal 24 megapiksel.'])
+        ->assertSessionHasInput($data);
+    $this->assertDatabaseCount('kunjungan', 0);
+});
+
 it('membuka kiosk dan display untuk tamu serta menjaga akses loket dan hasil pribadi', function () {
     $this->get('/kiosk')->assertOk()->assertSee('Ada keperluan apa hari ini?');
     $this->get('/kiosk/daftar/tamu')->assertOk()->assertSee('resetIdle');

@@ -38,7 +38,7 @@
 </label>
 @empty <p>Belum ada aset yang tersedia.</p> @endforelse
 <a href="/kalender">Lihat kalender aset →</a>
-@if($milik->isNotEmpty())<b>Permohonan saya</b>@foreach($milik as $item)<a href="/permohonan/{{ $item->kode }}">{{ $item->kode }} · {{ ucfirst($item->status->value) }}</a>@endforeach @endif
+@if($milik->isNotEmpty())<b>Permohonan saya</b>@foreach($milik as $item)<a href="/permohonan/{{ $item->kode }}">{{ $item->kode }} · {{ $item->tawaran?'Konfirmasi jadwal':ucfirst($item->status->value) }}</a>@endforeach @endif
 </section>
 <section hidden>
 <strong class="nama"></strong>

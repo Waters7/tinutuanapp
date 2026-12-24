@@ -10,7 +10,7 @@
 @endpush
 @section('content')
 <header class="d-head"><div><h1>Dasbor hari ini</h1><p class="muted">{{ $hari->translatedFormat('l, j F Y') }} · {{ $peran }}</p></div>
-@can('lihat laporan')<a class="btn" href="/panel/laporan?periode=bulanan&format=xlsx"><x-heroicon-o-arrow-down-tray width="18"/>Unduh rekap bulan ini</a>@endcan</header>
+@can('lihat laporan')<a class="btn" href="{{ route('laporan', ['modul' => 'ringkasan', 'periode' => 'bulanan']) }}"><x-heroicon-o-chart-bar width="18"/>Laporan bulan ini</a>@endcan</header>
 @if(count($kartu))<div class="d-cards">
 @foreach($kartu as [$judul,$nilai,$catatan,$warna,$url])
 <a class="card d-stat {{ $warna }}" href="{{ $url }}"><span>{{ $judul }}</span><strong>{{ $nilai }}</strong><span>{{ $catatan }}</span></a>

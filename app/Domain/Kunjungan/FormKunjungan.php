@@ -2,7 +2,9 @@
 
 namespace App\Domain\Kunjungan;
 
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
 class FormKunjungan extends FormRequest
@@ -28,7 +30,16 @@ class FormKunjungan extends FormRequest
             'keperluan' => 'required|string|max:255',
             'jadwal_usulan' => $booking ? 'required|date_format:Y-m-d\TH:i' : 'prohibited',
             'jenis_layanan_id' => $booking || $vip ? 'prohibited' : 'nullable|integer|exists:jenis_layanan,id',
-            'foto' => [$booking ? 'prohibited' : ($vip ? 'required' : 'nullable'), 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'foto' => [
+                'bail', $booking ? 'prohibited' : ($vip ? 'required' : 'nullable'),
+                'image', 'mimes:jpg,jpeg,png,webp', 'max:10240',
+                static function (string $attribute, UploadedFile $foto, Closure $fail): void {
+                    $ukuran = $foto->dimensions();
+                    if (! $ukuran || $ukuran[0] * $ukuran[1] > 24_000_000) {
+                        $fail('Pilih foto yang dapat dibaca dengan resolusi maksimal 24 megapiksel.');
+                    }
+                },
+            ],
         ];
     }
 

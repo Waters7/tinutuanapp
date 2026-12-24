@@ -13,7 +13,7 @@ return [
     ['/panel/peminjaman', 'Peminjaman', 'clipboard-document-check', 'lihat peminjaman'],
     ['/panel/aset', 'Aset dan tarif', 'building-library', 'kelola aset'],
     ['/panel/kalender', 'Kalender akademik', 'calendar', 'kelola kalender'],
-    ['/panel/laporan', 'Rekap kunjungan', 'chart-bar', 'lihat laporan'],
+    ['/panel/laporan', 'Laporan layanan', 'chart-bar', 'lihat laporan'],
     ['/panel/master', 'Data master', 'circle-stack', 'kelola master'],
     ['/panel/pengaturan', 'Pengaturan', 'cog-6-tooth', 'kelola pengaturan'],
     ['/pinjam', 'Pinjam aset', 'key', 'kelola pinjam'],

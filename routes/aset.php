@@ -20,6 +20,7 @@ Route::middleware(['auth', 'role:pegawai|super_admin'])->group(function () {
     Route::post('/pinjam', [Permohonan::class, 'ajukan']);
 });
 Route::get('/permohonan/{kode}', [Permohonan::class, 'status']);
+Route::post('/permohonan/{kode}/jadwal', [Permohonan::class, 'jadwal'])->middleware('throttle:10,1')->name('permohonan.jadwal');
 Route::post('/permohonan/{kode}', [Permohonan::class, 'bukti'])->middleware('throttle:10,60');
 Route::middleware(['auth', 'role:admin_umum|super_admin'])->group(function () {
     Route::get('/panel/aset', [PanelAset::class, 'master']);

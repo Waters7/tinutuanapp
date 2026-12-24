@@ -166,5 +166,5 @@ Route::prefix('panel')->middleware('auth')->group(function () {
             return redirect('/panel/kunjungan')->with('pesan', 'Tamu VIP tercatat. Kode '.$k->kode);
         });
     });
-    Route::get('/laporan', Rekap::class)->middleware('role:admin_layanan|super_admin|pimpinan');
+    Route::get('/laporan', Rekap::class)->middleware('role:admin_layanan|super_admin|pimpinan')->name('laporan');
 });

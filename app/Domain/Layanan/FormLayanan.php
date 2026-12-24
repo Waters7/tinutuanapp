@@ -46,6 +46,7 @@ class FormLayanan extends FormRequest
             ],
             'tiket.ambil' => [],
             'tiket.progres' => [
+                'versi' => 'sometimes|required|string|size:64',
                 'progres_selesai' => 'nullable|integer|min:0|max:1000000', 'progres_total' => 'nullable|integer|min:1|max:1000000',
                 'kontak' => 'nullable|array|max:100', 'kontak.*' => 'required|array:status,catatan', 'kontak.*.status' => 'required|in:belum,terhubung,tidak_aktif', 'kontak.*.catatan' => 'nullable|string|max:255',
                 'hasil' => $pdf, 'catatan_hasil' => 'nullable|string|max:6000', 'selesai' => 'nullable|boolean',

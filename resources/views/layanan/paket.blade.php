@@ -10,20 +10,55 @@
 @endforeach</section>
 <div class="{{ $staf?'split':'' }}">
 <section class="card flow">
-<nav class="tabs">@foreach(['belum_diambil'=>'Belum diambil','diambil'=>'Sudah diambil','semua'=>'Semua'] as $k=>$label)
-<a href="?status={{ $k }}" class="{{ $status===$k?'on':'' }}">{{ $label }}</a>
+<nav class="tabs">@foreach(['belum_diambil'=>'Belum diambil','lewat'=>'Lewat 3 hari','diambil'=>'Sudah diambil','semua'=>'Semua'] as $k=>$label)
+<a href="{{ request()->fullUrlWithQuery(['status'=>$k,'page'=>1]) }}" class="{{ $status===$k?'on':'' }}">{{ $label }}</a>
 @endforeach</nav>
-@if($staf && $lewat->count())
-@php($antrian=$lewat->map(fn($p)=>whatsapp('pengingat',$p->id,$p->no_wa,$p->only('nama','kurir','resi','kode')))->filter()->values())
-@if($antrian->count())
-<div><button type="button" class="btn secondary" id="ingatkan">Ingatkan semua yang lewat 3 hari ({{ $antrian->count() }})</button></div>
+<form class="row" method="get">
+<input type="hidden" name="status" value="{{ $status }}">
+<label style="flex:1 1 210px">Cari paket<input name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Kode, resi, kurir, atau nama"></label>
+<button class="btn" style="align-self:end">Cari</button>
+@if(request()->filled('q'))<a href="?status={{ $status }}">Hapus pencarian</a>@endif
+</form>
+@if($staf && $antrian->count())
+<div class="pilihan">
+<b>Pengingat seluruh paket lewat 3 hari</b>
+<small>Kirim pesan di WhatsApp sebelum beralih ke paket berikutnya. Tautan dibuka satu per satu, mulai dari paket tertua.</small>
+<p id="tujuan" aria-live="polite"></p>
+<button type="button" class="btn secondary" id="ingatkan">Buka pengingat WhatsApp</button>
+<button type="button" class="btn" id="lanjut" style="display:none">Berikutnya</button>
+</div>
 @push('scripts')
 <script>
-{const daftar=@json($antrian), btn=document.getElementById('ingatkan');
- btn.onclick=()=>{window.open(daftar.shift(),'tinutuan_whatsapp');btn.disabled=!daftar.length;btn.textContent=btn.disabled?'Semua pengingat sudah dibuka':'Buka pengingat berikutnya ('+daftar.length+')'}}
+{
+    const daftar = {{ Illuminate\Support\Js::from($antrian) }};
+    const buka = document.getElementById('ingatkan'), lanjut = document.getElementById('lanjut'), tujuan = document.getElementById('tujuan');
+    let posisi = 0;
+    function tampilkanTujuan() {
+        const paket = daftar[posisi];
+        tujuan.textContent = paket ? (posisi+1)+' dari '+daftar.length+' · '+paket.kode+' · '+paket.nama : 'Semua tautan pengingat sudah dibuka.';
+        buka.textContent = 'Buka pengingat WhatsApp';
+        buka.disabled = !paket;
+        lanjut.style.display = 'none';
+    }
+    tampilkanTujuan();
+    buka.onclick = () => {
+        const jendela = window.open(daftar[posisi].url, 'tinutuan_whatsapp');
+        tampilkanTujuan();
+        if (!jendela) {
+            tujuan.textContent += ' · Izinkan pop-up lalu coba lagi.';
+            return;
+        }
+        buka.textContent = 'Buka ulang';
+        lanjut.textContent = posisi+1 === daftar.length ? 'Selesai' : 'Berikutnya';
+        lanjut.style.display = '';
+    };
+    lanjut.onclick = () => {
+        posisi++;
+        tampilkanTujuan();
+    };
+}
 </script>
 @endpush
-@endif
 @endif
 @if(session('buka_wa'))
 <div><a class="btn" href="{{ session('buka_wa') }}" target="tinutuan_whatsapp">Buka WhatsApp untuk paket baru</a></div>
@@ -33,13 +68,13 @@
 <thead><tr><th>Paket</th>@if($staf)<th>Pemilik</th>@endif<th>Tiba</th><th>Status</th><th>{{ $staf?'Aksi':'Serah terima' }}</th></tr></thead>
 <tbody>
 @forelse($daftar as $p)
-@php($lama=$lewat->contains('id',$p->id))
+@php($lama=$p->lewatTigaHari())
 <tr>
 <td><div class="row"><a href="{{ berkas($p->foto_path) }}"><img class="thumb" src="{{ berkas($p->foto_path) }}" alt="Foto paket"></a><div><b>{{ $p->kode }}</b><small>{{ $p->kurir }} · {{ $p->resi }}</small></div></div></td>
 @if($staf)<td><b>{{ $p->nama }}</b><small>{{ $p->unit }}</small></td>@endif
 <td>{{ $p->tiba_pada->tz('Asia/Makassar')->translatedFormat('d M H.i') }} <small>{{ $p->tiba_pada->locale('id')->diffForHumans() }}</small></td>
 <td><span class="pill {{ $lama?'merah':(!$p->wa_dikirim_pada&&!$p->diambil_pada?'kuning':'') }}">{{ $p->diambil_pada?'Diambil':($lama?'Lewat 3 hari':($p->wa_dikirim_pada?'WA dibuka':'Belum diambil')) }}</span>
-@if($p->wa_pengingat_terakhir)<small>Diingatkan {{ $p->wa_pengingat_terakhir->locale('id')->diffForHumans() }}</small>@endif
+@if($p->wa_pengingat_terakhir)<small>Pengingat dibuka {{ $p->wa_pengingat_terakhir->locale('id')->diffForHumans() }}</small>@endif
 </td>
 <td>
 @if($p->diambil_pada)
@@ -48,9 +83,11 @@
 @elseif($staf)
 <div class="flow" style="min-width:112px">
 @include('layanan.wa',['url'=>whatsapp($lama?'pengingat':'paket',$p->id,$p->no_wa,$p->only('nama','kurir','resi','kode')),'teks'=>$lama?'Ingatkan lagi':'WhatsApp'])
-<details><summary>Serahkan</summary>
-<form class="flow" method="post" action="/panel/paket/{{ $p->id }}" enctype="multipart/form-data" style="width:205px">@csrf
-<label>Nama pengambil<input name="diambil_oleh" value="{{ $p->nama }}" required></label>
+<details @if(old('paket_id')==$p->id) open @endif><summary>Serahkan</summary>
+<form class="flow" method="post" action="{{ route('paket.serah',$p->id) }}" enctype="multipart/form-data" style="width:205px">@csrf
+<input type="hidden" name="paket_id" value="{{ $p->id }}">
+<small>Cocokkan kode {{ $p->kode }} dan catat nama orang yang menerima paket.</small>
+<label>Nama pengambil<input name="diambil_oleh" maxlength="255" value="{{ old('paket_id')==$p->id?old('diambil_oleh'):$p->nama }}" required></label>
 <label>Foto serah terima<input type="file" name="foto_serah" accept="image/jpeg,image/png,image/webp" required></label>
 <button class="btn">Catat serah terima</button></form></details></div>
 @else

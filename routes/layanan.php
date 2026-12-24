@@ -21,7 +21,8 @@ Route::controller(KelolaLaporan::class)->group(function () {
 
 Route::middleware(['auth', 'role:super_admin|pegawai'])->group(function () {
     Route::get('/paket', [KelolaPaket::class, 'index']);
-    Route::get('/tiket', [KelolaTiket::class, 'index']);
+    Route::get('/tiket', [KelolaTiket::class, 'index'])->name('tiket.saya');
+    Route::get('/tiket/{id}/kontak', [KelolaTiket::class, 'panggilan'])->whereNumber('id')->name('tiket.kontak');
     Route::post('/tiket', [KelolaTiket::class, 'baru'])->name('tiket.baru');
 });
 
@@ -32,7 +33,8 @@ Route::middleware('auth')->prefix('panel')->group(function () {
         Route::post('legalisir/{id}', 'tahap')->name('legalisir.tahap');
     });
     Route::middleware('role:super_admin|admin_layanan|resepsionis')->group(function () {
-        Route::get('paket', [KelolaPaket::class, 'index']);
+        Route::get('paket', [KelolaPaket::class, 'index'])->name('paket.panel');
+        Route::get('paket/{id}/ingatkan', [KelolaPaket::class, 'ingatkan'])->whereNumber('id')->name('paket.ingatkan');
         Route::post('paket', [KelolaPaket::class, 'baru'])->name('paket.baru');
         Route::post('paket/{id}', [KelolaPaket::class, 'serah'])->name('paket.serah');
         Route::get('surat', [KelolaSurat::class, 'index']);
@@ -41,7 +43,8 @@ Route::middleware('auth')->prefix('panel')->group(function () {
         Route::post('surat/{surat}/disposisi', [KelolaSurat::class, 'disposisi'])->name('surat.disposisi');
     });
     Route::middleware('role:super_admin|admin_layanan')->controller(KelolaTiket::class)->group(function () {
-        Route::get('tiket', 'index');
+        Route::get('tiket', 'index')->name('tiket.panel');
+        Route::get('tiket/{id}/kontak', 'panggilan')->whereNumber('id')->name('tiket.panel.kontak');
         Route::post('tiket/{id}/ambil', 'ambil')->name('tiket.ambil');
         Route::post('tiket/{id}/progres', 'progres')->name('tiket.progres');
     });

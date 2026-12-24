@@ -6,6 +6,7 @@ use App\Domain\Kalender\Agenda;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class KelolaPinjaman
@@ -114,11 +115,43 @@ class KelolaPinjaman
         ]);
     }
 
+    /**
+     * @return array{CarbonImmutable, CarbonImmutable}
+     */
+    private static function jadwalAlternatif(Peminjaman $p, string $tanggal, string $sesi): array
+    {
+        $aset = Aset::lockForUpdate()->findOrFail($p->aset_id);
+        self::pastikan($aset->aktif && ($p->jenis === 'sewa' ? $aset->bisa_disewa : $aset->bisa_dipinjam), 'Aset tidak tersedia.');
+        [$mulai, $selesai] = self::rentang($tanggal, $sesi);
+        self::pastikan(! $mulai->equalTo($p->mulai) || ! $selesai->equalTo($p->selesai), 'Pilih jadwal yang berbeda dari jadwal awal.');
+        $kendala = self::cek($aset, $tanggal, $sesi, $p->id);
+        self::pastikan(! $kendala, $kendala ?? '');
+
+        return [$mulai, $selesai];
+    }
+
+    public static function jawab(Peminjaman $permohonan, string $idTawaran, bool $terima): void
+    {
+        DB::transaction(function () use ($permohonan, $idTawaran, $terima): void {
+            $p = Peminjaman::lockForUpdate()->findOrFail($permohonan->id);
+            $tawaran = $p->tawaran;
+            self::pastikan($p->status === Status::Diajukan && ($tawaran['id'] ?? null) === $idTawaran, 'Tawaran telah berubah. Muat ulang halaman.');
+            if ($terima) {
+                [$p->mulai, $p->selesai] = self::jadwalAlternatif($p, $tawaran['tanggal'], $tawaran['sesi']);
+            }
+            $p->alasan = $terima ? 'Pemohon menerima jadwal baru.' : 'Pemohon memilih jadwal awal.';
+            $p->tawaran = null;
+            $p->save();
+            audit('peminjaman.'.($terima ? 'terima_jadwal' : 'tolak_jadwal'), [
+                'kode' => $p->kode, 'tanggal' => $tawaran['tanggal'], 'sesi' => $tawaran['sesi'],
+            ]);
+        }, 3);
+    }
+
     public static function proses(int $id, string $aksi, array $data): void
     {
         DB::transaction(function () use ($id, $aksi, $data) {
             $p = Peminjaman::lockForUpdate()->findOrFail($id);
-            $tagihan = $p->tagihan;
             $hak = $aksi === 'tolak' && $p->status === Status::Diverifikasi ? 'tolak_pejabat' : $aksi;
             abort_unless(self::boleh(auth()->user(), $p, $hak), 403);
             $alasan = $data['alasan'] ?? null;
@@ -126,22 +159,35 @@ class KelolaPinjaman
                 case 'verifikasi':
                 case 'setujui':
                     self::pastikan($p->status === ($aksi === 'verifikasi' ? Status::Diajukan : Status::Diverifikasi));
+                    self::pastikan(! $p->tawaran, 'Tunggu jawaban pemohon atas tawaran jadwal.');
                     self::pastikan(! Agenda::libur($p->mulai->setTimezone(self::ZONA)->toDateString()), 'Layanan tutup pada tanggal ini.');
                     self::pastikan($p->aset->aktif && ! $p->selesai->isPast(), 'Aset tidak aktif atau sesi telah berakhir.');
+                    self::pastikan(! Peminjaman::terisi($p->mulai, $p->selesai)->where('aset_id', $p->aset_id)->whereKeyNot($p->id)->exists(), 'Jadwal bentrok dengan permohonan lain.');
+                    $p->alasan = null;
                     $p->status = $aksi === 'verifikasi' ? Status::Diverifikasi : Status::Disetujui;
                     if ($p->status === Status::Disetujui && $p->jenis === 'sewa') {
                         self::tagih($p);
                     }
                     break;
-                case 'tolak':
                 case 'tawarkan':
-                    self::pastikan($p->tentatif() && ($aksi !== 'tawarkan' || $p->status === Status::Diajukan));
-                    self::pastikan(filled($alasan), 'Tuliskan alasan atau usulan jadwal lain.');
+                    self::pastikan($p->status === Status::Diajukan);
+                    self::jadwalAlternatif($p, $data['tanggal'], $data['sesi']);
+                    $p->tawaran = [
+                        'id' => (string) Str::uuid(), 'tanggal' => $data['tanggal'],
+                        'sesi' => $data['sesi'], 'alasan' => $alasan,
+                    ];
+                    $p->alasan = null;
+                    break;
+                case 'tolak':
+                    self::pastikan($p->tentatif());
+                    self::pastikan(filled($alasan), 'Tuliskan alasan penolakan.');
                     $p->status = Status::Ditolak;
-                    $p->alasan = $aksi === 'tawarkan' ? 'Ajukan ulang pada jadwal alternatif berikut. '.$alasan : $alasan;
+                    $p->tawaran = null;
+                    $p->alasan = $alasan;
                     break;
                 case 'bayar':
                 case 'tolak_bukti':
+                    $tagihan = $p->tagihan;
                     self::pastikan($p->status === Status::Disetujui && $tagihan?->status === 'menunggu' && filled($tagihan->bukti_path));
                     if ($aksi === 'tolak_bukti') {
                         self::pastikan(filled($alasan), 'Tuliskan alasan penolakan bukti.');
@@ -153,7 +199,7 @@ class KelolaPinjaman
                     }
                     break;
                 case 'pakai':
-                    self::pastikan($p->status === Status::Disetujui && ($p->jenis === 'pinjam' || $tagihan?->status === 'terverifikasi'));
+                    self::pastikan($p->status === Status::Disetujui && ($p->jenis === 'pinjam' || $p->tagihan?->status === 'terverifikasi'));
                     $p->status = Status::Dipakai;
                     break;
                 case 'kembali':

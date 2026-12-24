@@ -5,6 +5,7 @@ namespace App\Domain\Aset;
 use App\Domain\Kalender\Agenda;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -51,6 +52,18 @@ class Permohonan
         }
 
         return view('aset.status', compact('p'));
+    }
+
+    public function jadwal(JawabanJadwalRequest $r, string $kode): RedirectResponse
+    {
+        $p = Peminjaman::where('kode', $kode)->firstOrFail();
+        $this->akses($r, $p);
+        $terima = $r->validated('jawaban') === 'terima';
+        KelolaPinjaman::jawab($p, $r->validated('tawaran_id'), $terima);
+
+        return redirect(KelolaPinjaman::tautan($p))->with('success', $terima
+            ? 'Jadwal baru diterima. Permohonan menunggu verifikasi.'
+            : 'Jadwal awal tetap diajukan.');
     }
 
     public function bukti(Request $r, string $kode)

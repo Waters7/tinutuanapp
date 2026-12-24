@@ -23,11 +23,14 @@
 <nav class="tn-nav" id="navigasi" aria-label="Menu utama">
 <a href="/" class="tn-logo"><img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado"></a>
 <span class="tn-name">TINUTUAN</span>
+<div class="tn-links">
 @foreach(config('menu') as [$url,$label,$ikon,$izin])
 @if(!$izin || auth()->user()->can($izin) || ($url==='/panel/booking' && auth()->user()->can('lihat booking sendiri')))
-<a href="{{ $url }}" @class(['tn-link','current'=>request()->is(ltrim($url,'/'))])><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/> {{ $label }}</a>
+@php($aktif = request()->is(ltrim($url,'/')) || ($url !== '/' && $url !== '/panel' && request()->is(ltrim($url,'/').'/*')))
+<a href="{{ $url }}" @class(['tn-link','current'=>$aktif]) @if($aktif) aria-current="page" @endif><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/> {{ $label }}</a>
 @endif
 @endforeach
+</div>
 <div class="tn-foot"><form method="post" action="/keluar">@csrf
 <div><strong>{{ auth()->user()->name }}</strong><small>{{ str_replace('_',' ',auth()->user()->getRoleNames()->first()??'') }}</small></div>
 <button title="Keluar" aria-label="Keluar"><x-heroicon-o-arrow-right-on-rectangle width="20"/></button></form></div>
@@ -39,7 +42,16 @@
 </div>
 <script>
 const tnNav=document.getElementById('navigasi'), tnBtn=document.getElementById('tombolMenu');
-function tnMenu(show){tnNav.classList.toggle('open',show);tnBtn.setAttribute('aria-expanded',show)}
+function tnActiveLink() {
+    const current = tnNav.querySelector('[aria-current="page"]');
+    if (current) current.scrollIntoView({block:'nearest'});
+}
+function tnMenu(show){
+    tnNav.classList.toggle('open',show);
+    tnBtn.setAttribute('aria-expanded',show);
+    if (show) tnActiveLink();
+}
+tnActiveLink();
 document.addEventListener('click',e=>{if(tnBtn.contains(e.target))tnMenu(!tnNav.classList.contains('open'));else if(!tnNav.contains(e.target))tnMenu(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')tnMenu(false)});
 </script>

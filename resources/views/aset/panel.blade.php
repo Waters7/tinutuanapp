@@ -25,7 +25,7 @@
 <td><a href="{{ request()->fullUrlWithQuery(['pilih'=>$item->id]) }}#detail"><strong>{{ $item->pemohon }}</strong></a><small>{{ $item->instansi }} · {{ $item->kode }}</small></td>
 <td><b>{{ $item->aset->nama }}</b><small>{{ $mulai->translatedFormat('D j M · H:i') }}–{{ $item->selesai->setTimezone('Asia/Makassar')->format('H:i') }}</small></td>
 <td>{{ $item->keperluan }}<small>{{ $item->jumlah_peserta }} peserta</small></td>
-<td><span class="badge">{{ $item->terlambat()?'Terlambat':($bentrok?'Bentrok dengan '.$bentrok:'Kosong') }}</span></td></tr>
+<td><span class="badge">{{ $item->terlambat()?'Terlambat':($bentrok?'Bentrok dengan '.$bentrok:'Kosong') }}</span>@if($item->tawaran)<small>Menunggu jawaban</small>@endif</td></tr>
 @empty<tr><td colspan="4">Belum ada permintaan.</td></tr>@endforelse
 </table>
 </div>
@@ -37,19 +37,40 @@
 <p>{{ $p->pemohon }} · {{ $p->instansi }}</p><p>{{ $p->keperluan }} · {{ $p->jumlah_peserta }} peserta</p>
 @if($p->surat_path)<a href="{{ berkas($p->surat_path) }}">Lihat surat permohonan</a>@endif
 <p>{{ $p->alasan }}</p>
+@if($p->tawaran)
+<strong>Menunggu jawaban pemohon</strong>
+<p>{{ $p->jadwalTawaran() }}<br>{{ $p->tawaran['alasan'] }}</p>
+@endif
 @if($t=$p->tagihan)
 <b>Rp{{ number_format($t->jumlah,0,',','.') }} · {{ $t->status }}</b>
 @if($t->bukti_path)<p><a href="{{ berkas($t->bukti_path) }}">Lihat bukti pembayaran</a></p>@endif
 @endif
+@if($p->status->value==='diajukan' && in_array('verifikasi',$aksi))
+@php($hari=now('Asia/Makassar')->toImmutable())
+<details style="margin:16px 0" @if(old('aksi')==='tawarkan') open @endif>
+<summary class="btn secondary">{{ $p->tawaran?'Ganti tawaran jadwal':'Tawarkan jadwal lain' }}</summary>
+<form method="post" action="/panel/peminjaman/{{ $p->id }}">@csrf
+<small>Jadwal awal tetap tercatat sampai pemohon menerima tawaran ini.</small>
+<label>Tanggal alternatif<input type="date" name="tanggal" required min="{{ $hari->toDateString() }}" max="{{ $hari->addYear()->subDay()->toDateString() }}" value="{{ old('tanggal',$p->mulai->setTimezone('Asia/Makassar')->toDateString()) }}"></label>
+<label>Sesi<select name="sesi" required>
+<option value="">Pilih sesi</option>
+@foreach(\App\Domain\Aset\KelolaPinjaman::SESI as $sesi=>$jam)
+<option value="{{ $sesi }}" @selected(old('sesi')===$sesi)>{{ ucfirst($sesi) }} · {{ implode('–',$jam) }} WITA</option>
+@endforeach
+</select></label>
+<label>Alasan perubahan<textarea name="alasan" required maxlength="500">{{ old('aksi')==='tawarkan'?old('alasan'):'' }}</textarea></label>
+<button class="btn" name="aksi" value="tawarkan">Simpan tawaran</button>
+</form>
+</details>
+@endif
 <form method="post" action="/panel/peminjaman/{{ $p->id }}" enctype="multipart/form-data">@csrf
 @if(($p->status->value==='diajukan' && in_array('verifikasi',$aksi)) || ($p->status->value==='diverifikasi' && in_array('setujui',$aksi)))
 @if($p->status->value==='diajukan')
-<button name="aksi" value="verifikasi" class="btn">Verifikasi permohonan</button>
+@unless($p->tawaran)<button name="aksi" value="verifikasi" class="btn">Verifikasi permohonan</button>@endunless
 @else
 <button name="aksi" value="setujui" class="btn">Setujui {{ $p->jenis==='sewa'?'sewa':'peminjaman' }}</button>
 @endif
-<textarea name="alasan" placeholder="Alasan penolakan atau jadwal alternatif"></textarea>
-@if($p->status->value==='diajukan')<button class="btn secondary" name="aksi" value="tawarkan">Tawarkan jadwal lain</button>@endif
+<textarea name="alasan" placeholder="Alasan penolakan" maxlength="500"></textarea>
 <button class="btn danger" name="aksi" value="tolak">Tolak</button>
 @elseif($p->status->value==='disetujui')
 @if($t?->bukti_path && $t->status==='menunggu' && in_array('bayar',$aksi))
@@ -67,7 +88,8 @@
 <button name="aksi" value="kembali" class="btn">Simpan pengembalian</button>
 @endif
 </form>
-@php($wa=whatsapp('peminjaman',$p->id,$p->no_wa,['nama'=>$p->pemohon,'kode'=>$p->kode,'status'=>$p->status->value.' '.$p->alasan,'tautan'=>\App\Domain\Aset\KelolaPinjaman::tautan($p)]))
+@php($statusPesan=$p->tawaran?'menunggu konfirmasi jadwal alternatif pada '.$p->jadwalTawaran():trim($p->status->value.' '.$p->alasan))
+@php($wa=whatsapp('peminjaman',$p->id,$p->no_wa,['nama'=>$p->pemohon,'kode'=>$p->kode,'status'=>$statusPesan,'tautan'=>\App\Domain\Aset\KelolaPinjaman::tautan($p)]))
 @if($wa)<p><a class="btn secondary" href="{{ $wa }}" target="tinutuan_whatsapp">Kirim WhatsApp</a></p>@else <small>Nomor WhatsApp tidak valid</small> @endif
 </div>
 @endif

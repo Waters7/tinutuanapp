@@ -8,12 +8,30 @@
 <div class="lt">
 @php($buat=!$staf&&request()->boolean('baru'))
 @php($statuses=['belum'=>'Belum','proses'=>'Proses','selesai'=>'Selesai'])
-@if($staf)
+@if(isset($kontak))
+<section class="flow" style="max-width:960px;margin:auto">
+<a href="{{ route($staf?'tiket.panel':'tiket.saya') }}">← Kembali ke daftar tiket</a>
+<h1>{{ $item->status==='selesai'?'Hasil panggilan':'Daftar panggilan' }} · {{ $item->kode }}</h1>
+@include('layanan.kartu-tiket',['status'=>$item->status,'teks'=>$statuses[$item->status]])
+</section>
+@elseif($staf)
 <section class="flow">
 <div><h1>Tiket bantuan pegawai</h1><p class="muted">Permintaan dari unit dan jurusan. Ambil tiket, perbarui progres, pemohon melihat statusnya langsung.</p></div>
+<form class="row" method="get">
+<input type="hidden" name="jenis" value="{{ request('jenis') }}">
+<input type="hidden" name="saya" value="{{ (int)request()->boolean('saya') }}">
+<label style="flex:1 1 220px">Cari tiket<input type="search" name="q" maxlength="100" value="{{ request('q') }}" placeholder="Kode, pemohon, atau rincian"></label>
+<label>Prioritas dan tenggat<select name="prioritas">
+@foreach([''=>'Semua','mendesak'=>'Mendesak','hari_ini'=>'Tenggat hari ini','terlambat'=>'Lewat tenggat'] as $nilai=>$label)
+<option value="{{ $nilai }}" @selected(request('prioritas')===$nilai)>{{ $label }}</option>
+@endforeach
+</select></label>
+<button class="btn" style="align-self:end">Terapkan</button>
+<a href="{{ route('tiket.panel') }}">Atur ulang</a>
+</form>
 <nav class="tabs">
 @foreach([''=>'Semua']+$jenis as $k=>$judul)
-<a href="{{ request()->fullUrlWithQuery(['jenis'=>$k]) }}" class="{{ request('jenis','')===$k?'on':'' }}">{{ $judul }}</a>
+<a href="{{ request()->fullUrlWithQuery(['jenis'=>$k]) }}" class="{{ (request('jenis')??'')===$k?'on':'' }}">{{ $judul }}</a>
 @endforeach
 <a href="{{ request()->fullUrlWithQuery(['saya'=>!request()->boolean('saya')]) }}" class="{{ request()->boolean('saya')?'on':'' }}" style="margin-left:auto">Milik saya</a>
 </nav>
@@ -46,14 +64,14 @@
 <label>Rincian<textarea name="rincian" placeholder="Jelaskan bantuan yang dibutuhkan" required>{{ old('rincian') }}</textarea></label>
 <label>Jumlah pekerjaan atau lembar<input type="number" min="1" name="progres_total" value="{{ old('progres_total',1) }}"></label>
 <label>Lampiran (opsional)<input type="file" name="lampiran" accept=".xlsx,.pdf,.png,.jpg,.jpeg,.webp"></label>
-<small>Untuk menghubungi beberapa orang, unggah XLSX dengan kolom <b>nama, nim_atau_kode, no_wa</b>. Gunakan format teks untuk nomor WhatsApp dan NIM.</small>
+<small>Untuk menghubungi beberapa orang, unggah XLSX dengan kolom <b>nama, nim_atau_kode, no_wa</b>. Maksimal 5.000 kontak dalam satu lembar. Gunakan format teks untuk nomor WhatsApp dan NIM.</small>
 <h3>Dibutuhkan kapan?</h3>
 <div class="row">
 @foreach(['hari_ini'=>'Hari ini','besok'=>'Besok','minggu_ini'=>'Minggu ini'] as $id=>$label)
 <label class="pilihan"><input type="radio" name="tenggat" required value="{{ $id }}" @checked(old('tenggat','hari_ini')===$id)>{{ $label }}</label>
 @endforeach
 </div>
-<label><input type="checkbox" name="mendesak" value="1"> Mendesak</label>
+<label><input type="checkbox" name="mendesak" value="1" @checked(old('mendesak'))> Mendesak</label>
 <div class="sticky"><button class="btn">Kirim tiket</button></div>
 </form>
 @else

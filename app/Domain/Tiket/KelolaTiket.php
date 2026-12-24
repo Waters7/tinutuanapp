@@ -3,28 +3,106 @@
 namespace App\Domain\Tiket;
 
 use App\Domain\Layanan\FormLayanan;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx as PenulisXlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KelolaTiket
 {
-    public function index(Request $request)
+    private function daftar(bool $staf): Builder
+    {
+        return Tiket::with(['pemohon.pegawai', 'petugas'])
+            ->withCount(['kontak',
+                'kontak as terhubung' => fn (Builder $q) => $q->where('status', StatusKontak::Terhubung->value),
+                'kontak as tidak_aktif' => fn (Builder $q) => $q->where('status', StatusKontak::TidakAktif->value),
+            ])->when(! $staf, fn (Builder $q) => $q->where('pemohon_id', auth()->id()));
+    }
+
+    public function index(Request $request): View
     {
         $staf = $request->is('panel/*');
         $jenis = Tiket::JENIS;
-        $request->validate(['status' => 'nullable|in:belum,proses,selesai', 'jenis' => 'nullable|in:'.implode(',', array_keys($jenis)), 'saya' => 'nullable|boolean']);
-        $daftar = Tiket::with(['pemohon.pegawai', 'petugas', 'kontak'])
-            ->when(! $staf, fn ($q) => $q->where('pemohon_id', auth()->id()))
-            ->when($staf && $request->boolean('saya'), fn ($q) => $q->where('petugas_id', auth()->id()))
-            ->when($request->filled('jenis'), fn ($q) => $q->where('jenis', (string) $request->string('jenis')))
-            ->orderByDesc('mendesak')->latest('id')->get()->groupBy('status');
+        $request->validate(['status' => 'nullable|in:belum,proses,selesai', 'jenis' => 'nullable|in:'.implode(',', array_keys($jenis)), 'saya' => 'nullable|boolean',
+            'q' => 'nullable|string|max:100', 'prioritas' => 'nullable|in:mendesak,hari_ini,terlambat']);
+        $hari = now('Asia/Makassar')->toDateString();
+        $daftar = $this->daftar($staf)
+            ->when($staf && $request->boolean('saya'), fn (Builder $q) => $q->where('petugas_id', auth()->id()))
+            ->when($request->filled('jenis'), fn (Builder $q) => $q->where('jenis', $request->jenis))
+            ->when($request->filled('q'), function (Builder $q) use ($request): void {
+                $cari = '%'.$request->q.'%';
+                $q->where(fn (Builder $q) => $q->whereLike('kode', $cari)->orWhereLike('rincian', $cari)
+                    ->orWhereHas('pemohon', fn (Builder $q) => $q->whereLike('name', $cari)));
+            })
+            ->when($request->prioritas === 'mendesak', fn (Builder $q) => $q->where('mendesak', true))
+            ->when($request->prioritas === 'hari_ini', fn (Builder $q) => $q->where('tenggat', $hari))
+            ->when($request->prioritas === 'terlambat', fn (Builder $q) => $q->where('tenggat', '<', $hari)->where('status', '!=', StatusTiket::Selesai->value))
+            ->orderByDesc('mendesak')->orderBy('tenggat')->latest('id')->get()->groupBy('status');
 
         return view('layanan.tiket', compact('staf', 'jenis', 'daftar'));
     }
 
-    private function kontak($file): array
+    public function panggilan(Request $request, int $id): View|StreamedResponse|RedirectResponse
+    {
+        $staf = $request->is('panel/*');
+        $jenis = Tiket::JENIS;
+        $item = $this->daftar($staf)->has('kontak')->findOrFail($id);
+        $selesai = $item->status === StatusTiket::Selesai->value;
+        abort_unless($selesai || ($staf && $item->petugas_id === auth()->id()), 403);
+        $request->validate(['q' => 'nullable|string|max:100', 'filter' => 'nullable|in:belum,terhubung,tidak_aktif', 'unduh' => 'nullable|boolean']);
+        if ($request->boolean('unduh')) {
+            abort_unless($selesai, 403);
+
+            return $this->unduhHasil($item);
+        }
+        $kontak = $item->kontak()->getQuery()
+            ->when($request->filled('filter'), fn (Builder $q) => $q->where('status', $request->filter))
+            ->when($request->filled('q'), function (Builder $q) use ($request): void {
+                $cari = '%'.$request->q.'%';
+                $q->where(fn (Builder $q) => $q->whereLike('nama', $cari)->orWhereLike('nim_atau_kode', $cari)->orWhereLike('no_wa', $cari));
+            })
+            ->orderBy('id')->paginate(25)->withQueryString();
+        if ($kontak->currentPage() > $kontak->lastPage()) {
+            $request->session()->reflash();
+
+            return redirect($kontak->url($kontak->lastPage()));
+        }
+
+        return view('layanan.tiket', compact('staf', 'jenis', 'item', 'kontak'));
+    }
+
+    private function unduhHasil(Tiket $item): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($item): void {
+            $buku = new Spreadsheet;
+            $lembar = $buku->getActiveSheet();
+            $lembar->fromArray(['Nama', 'NIM atau kode', 'No. WA', 'Status', 'Catatan']);
+            foreach (['A' => 35, 'B' => 22, 'C' => 20, 'D' => 18, 'E' => 52] as $kolom => $lebar) {
+                $lembar->getColumnDimension($kolom)->setWidth($lebar);
+            }
+            $lembar->freezePane('A2');
+            $nomor = 2;
+            foreach ($item->kontak()->lazyById(250) as $orang) {
+                foreach ([$orang->nama, $orang->nim_atau_kode, $orang->no_wa, ucfirst(str_replace('_', ' ', $orang->status)), $orang->catatan] as $kolom => $isi) {
+                    $lembar->setCellValueExplicit([$kolom + 1, $nomor], (string) $isi, DataType::TYPE_STRING);
+                }
+                $nomor++;
+            }
+            (new PenulisXlsx($buku))->save('php://output');
+            $buku->disconnectWorksheets();
+        }, 'hasil-'.$item->kode.'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /** @return list<array{nama:string,no_wa:string,nim_atau_kode:string}> */
+    private function kontak(UploadedFile $file): array
     {
         try {
             $pembaca = new Xlsx;
@@ -39,6 +117,7 @@ class KelolaTiket
                 throw new \UnexpectedValueException;
             }
             $baris = $lembar->rangeToArray("A1:C$n", null, false, false);
+            $lembar->getParent()->disconnectWorksheets();
             $judul = array_map(fn ($v) => str_replace(' ', '_', strtolower(trim((string) $v))), array_shift($baris));
             $hasil = [];
             foreach ($baris as $row) {
@@ -64,7 +143,7 @@ class KelolaTiket
         }
     }
 
-    public function baru(FormLayanan $request)
+    public function baru(FormLayanan $request): RedirectResponse
     {
         $data = $request->safe()->except('lampiran');
         $wita = now('Asia/Makassar');
@@ -81,7 +160,10 @@ class KelolaTiket
         $data['progres_total'] = count($kontak) ?: ($data['progres_total'] ?? 1);
         $tiket = DB::transaction(function () use ($data, $kontak) {
             $item = Tiket::create($data + ['kode' => nomor('tiket'), 'pemohon_id' => auth()->id()]);
-            $item->kontak()->createMany($kontak);
+            $atribut = ['tiket_id' => $item->id, 'dibuat_oleh' => auth()->id(), 'created_at' => now(), 'updated_at' => now()];
+            foreach (array_chunk($kontak, 100) as $bagian) {
+                Kontak::insert(array_map(fn (array $baris): array => $baris + $atribut, $bagian));
+            }
 
             return $item;
         });
@@ -89,7 +171,7 @@ class KelolaTiket
         return redirect('/tiket')->with('success', 'Tiket '.$tiket->kode.' diajukan.');
     }
 
-    public function ambil(FormLayanan $request, int $id)
+    public function ambil(FormLayanan $request, int $id): RedirectResponse
     {
         DB::transaction(function () use ($id) {
             $item = Tiket::lockForUpdate()->findOrFail($id);
@@ -100,14 +182,20 @@ class KelolaTiket
         return back()->with('success', 'Tiket masuk ke pekerjaan Anda.');
     }
 
-    public function progres(FormLayanan $request, int $id)
+    public function progres(FormLayanan $request, int $id): RedirectResponse
     {
         DB::transaction(function () use ($id, $request) {
             $item = Tiket::lockForUpdate()->findOrFail($id);
             abort_unless($item->petugas_id == auth()->id() && $item->status === StatusTiket::Proses->value, 403);
+            $perubahan = $request->validated('kontak') ?? [];
+            $kontak = $item->kontak()->whereIn('id', array_keys($perubahan))->lockForUpdate()->get();
+            abort_unless(count($perubahan) === $kontak->count() && $kontak->every(fn (Kontak $orang): bool => isset($perubahan[$orang->id])), 404);
+            if ($request->has('versi') && $item->versi($kontak) !== $request->versi) {
+                throw ValidationException::withMessages(['versi' => 'Progres sudah berubah di halaman lain. Periksa data terbaru sebelum menyimpan kembali.']);
+            }
             if ($item->kontak()->exists()) {
-                foreach ($request->validated('kontak', []) as $k => $row) {
-                    $item->kontak()->findOrFail($k)->update($row);
+                foreach ($kontak as $orang) {
+                    $orang->update($perubahan[$orang->id]);
                 }
                 $item->progres_selesai = $item->kontak()->whereIn('status', [StatusKontak::Terhubung->value, StatusKontak::TidakAktif->value])->count();
                 if ($request->boolean('selesai') && $item->progres_selesai < $item->progres_total) {

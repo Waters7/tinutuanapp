@@ -11,6 +11,16 @@
 <p>{{ $p->mulai->setTimezone('Asia/Makassar')->translatedFormat('l, j F Y · H:i') }}–{{ $p->selesai->setTimezone('Asia/Makassar')->format('H:i') }} WITA</p>
 <p>{{ $p->keperluan }} · {{ $p->jumlah_peserta }} peserta</p>
 <p>{{ $p->alasan }}</p>
+@if($p->tawaran)
+<h3>Tawaran jadwal lain</h3>
+<p><strong>{{ $p->jadwalTawaran() }}</strong><br>{{ $p->tawaran['alasan'] }}</p>
+<p>Jika Anda menerima, kami akan memeriksa ketersediaan kembali dan mengganti jadwal awal. Permohonan tetap perlu diverifikasi.</p>
+<form class="row" method="post" action="{{ route('permohonan.jadwal',['kode'=>$p->kode,'akses'=>request('akses')]) }}">@csrf
+<input type="hidden" name="tawaran_id" value="{{ $p->tawaran['id'] }}">
+<button class="btn" name="jawaban" value="terima">Terima jadwal baru</button>
+<button class="btn secondary" name="jawaban" value="tolak">Tetap di jadwal awal</button>
+</form>
+@endif
 @if(in_array($p->status->value,['disetujui','dipakai']) && ($p->jenis==='pinjam' || $p->tagihan?->status==='terverifikasi'))
 <div style="text-align:center">
 {!! kode_qr(url('/panel/peminjaman?q='.urlencode($p->kode)), 186) !!}

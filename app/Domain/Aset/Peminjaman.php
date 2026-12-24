@@ -2,6 +2,7 @@
 
 namespace App\Domain\Aset;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,7 +19,18 @@ class Peminjaman extends Model
 
     protected $hidden = ['akses_hash', 'no_wa', 'surat_path'];
 
-    protected $casts = ['mulai' => 'immutable_datetime', 'selesai' => 'immutable_datetime', 'status' => Status::class];
+    protected $casts = ['mulai' => 'immutable_datetime', 'selesai' => 'immutable_datetime', 'status' => Status::class, 'tawaran' => 'array'];
+
+    public function jadwalTawaran(): ?string
+    {
+        if (! $this->tawaran) {
+            return null;
+        }
+        $hari = CarbonImmutable::parse($this->tawaran['tanggal'], KelolaPinjaman::ZONA);
+        $jam = KelolaPinjaman::SESI[$this->tawaran['sesi']];
+
+        return $hari->translatedFormat('l, j F Y').' · '.implode('–', $jam).' WITA';
+    }
 
     public function aset(): BelongsTo
     {

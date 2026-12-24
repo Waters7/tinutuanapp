@@ -9,7 +9,7 @@ body{background:#0F1A15;color:#fff}
 .brand{font-size:26px;color:#F2B33D}
 .hero{background:#1F6B4A;flex:1.2;min-width:0;padding:24px 8px;border-radius:28px}
 .hero .kicker{font-size:22px}
-#nomor{font-size:clamp(135px,14.2vw,260px);font-weight:800;line-height:1.1;letter-spacing:.02em}
+#nomor{font-size:clamp(180px,14.2vw,260px);font-weight:800;line-height:1.1;letter-spacing:-.02em;white-space:nowrap}
 #tujuan{font-size:clamp(20px,2.4vw,42px);color:#14211B;background:#F2B33D;padding:12px 32px}
 #loket>div,.foot{background:#1D2B24;padding:20px 24px;border-radius:22px}
 #loket>div{flex:1}
@@ -17,11 +17,18 @@ body{background:#0F1A15;color:#fff}
 #loket small{color:#B5C2BA;font-size:clamp(14px,1.3vw,25px)}
 #loket strong{font-size:clamp(32px,4.1vw,86px);font-weight:800}
 .foot b{color:#F2B33D}
-#lewat{font-size:clamp(18px,2vw,32px);font-weight:800}
+#lewat{font-size:clamp(18px,2vw,32px);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#agenda{overflow-wrap:anywhere}
 #slogan{color:#B5C2BA;font-size:14px;font-style:italic}
 #suara{position:fixed;bottom:18px;right:18px;box-shadow:0 8px 24px #0005}
-@media(max-width:1000px){#nomor{font-size:15vw}.wrap{gap:16px;padding:16px}}
-@media(max-width:750px){.layar{flex-direction:column}.hero{min-height:260px}.foot{flex-wrap:wrap}#nomor{font-size:23vw}#jam{font-size:14px!important}}
+@media(min-width:751px) and (max-width:1200px){
+    .wrap{gap:14px;padding:16px}.hero{flex:1.55;gap:12px;padding:16px 8px}
+    #loket{gap:12px}#loket>div,.foot{padding:12px 16px}#loket>div{gap:8px}
+    #loket strong{font-size:3.8vw;white-space:nowrap}
+    #nomor{font-size:min(180px,18vw)}
+    .foot{font-size:14px}
+}
+@media(max-width:750px){.layar{flex-direction:column}.hero{min-height:260px}.foot{flex-wrap:wrap}.foot span:last-child{width:100%}#nomor{font-size:23vw}#jam{font-size:14px!important}}
 </style>
 @endpush
 @section('content')
@@ -65,6 +72,21 @@ const audio=new PengerasSuara(teks=>{el('peringatan').textContent=teks;el('perin
 el('suara').onclick=async()=>{if(await audio.aktifkan())el('suara').hidden=true};
 let terakhir={{ (int)$terakhir }},sibuk=false,ulang=false;
 const teks=(tag,isi)=>{const item=document.createElement(tag);item.textContent=isi;return item};
+let terlewat = @js($terlewat), agenda = @js($agenda), halaman = 0;
+function tampilkanInfo() {
+    const daftar = el('lewat');
+    const lebarNomor = parseFloat(getComputedStyle(daftar).fontSize) * 4.5;
+    const kapasitas = Math.max(1, Math.floor(daftar.clientWidth / lebarNomor));
+    const awal = halaman % Math.max(1, Math.ceil(terlewat.length / kapasitas)) * kapasitas;
+    daftar.textContent = terlewat.slice(awal, awal + kapasitas).join(' · ') || '—';
+    const acara = agenda[halaman % agenda.length];
+    el('agenda').textContent = acara
+        ? acara.mulai.split('-').reverse().join('/') + ' · ' + acara.judul
+        : 'Belum ada agenda akademik terdekat';
+}
+tampilkanInfo();
+window.addEventListener('resize', tampilkanInfo);
+setInterval(() => { halaman++; tampilkanInfo(); }, 6000);
 async function perbarui(){
     if(sibuk){ulang=true;return}
     sibuk=true;
@@ -85,8 +107,9 @@ async function perbarui(){
             daftar.push(baris);
         }
         el('loket').replaceChildren(...daftar);
-        el('lewat').textContent=data.terlewat.join(' · ')||'—';
-        el('agenda').textContent=data.agenda.map(a=>a.mulai.split('-').reverse().join('/')+' · '+a.judul).join('    •    ')||'Belum ada agenda akademik terdekat';
+        terlewat = data.terlewat;
+        agenda = data.agenda;
+        tampilkanInfo();
         for(const p of data.panggilan){
             if(p.id<=terakhir)continue;
             terakhir=p.id;audio.antrikan(p);

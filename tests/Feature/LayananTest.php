@@ -93,9 +93,38 @@ it('mengimpor daftar kontak, menghitung progres dan menampilkan hasil kepada pem
     $kontak = $item->kontak()->firstOrFail();
     $this->actingAs($this->staf)->post('/panel/tiket/'.$item->id.'/ambil')->assertRedirect();
     $this->get('/panel/tiket')->assertOk()->assertSee('Survei');
+    $this->get('/panel/tiket/'.$item->id.'/kontak?filter=belum&q=123')->assertOk()->assertSee('081234567890');
+    $this->get('/panel/tiket/'.$item->id.'/kontak?unduh=1')->assertForbidden();
     $this->post('/panel/tiket/'.$item->id.'/progres', ['kontak' => [$kontak->id => ['status' => 'terhubung']], 'selesai' => '1'])->assertSessionHasNoErrors();
     expect($item->fresh()->progres_selesai)->toBe(1);
     $this->actingAs($this->pegawai)->get('/tiket')->assertOk()->assertSee('Lihat hasil panggilan');
+    $this->get('/tiket/'.$item->id.'/kontak')->assertOk()->assertSee('Terhubung');
+    $unduhan = $this->get('/tiket/'.$item->id.'/kontak?unduh=1')->assertDownload('hasil-'.$item->kode.'.xlsx');
+    expect($unduhan->streamedContent())->toStartWith('PK');
+    $this->actingAs(User::role('super_admin')->firstOrFail())->get('/tiket/'.$item->id.'/kontak?unduh=1')->assertNotFound();
+});
+
+it('membagi kontak per halaman dan menolak formulir lama tanpa menimpa catatan', function () {
+    $this->actingAs($this->pegawai)->post('/tiket', [
+        'jenis' => 'hubungi_alumni', 'rincian' => 'Konfirmasi undangan', 'tenggat' => 'hari_ini', 'mendesak' => 1, 'progres_total' => 26,
+    ])->assertSessionHasNoErrors();
+    $item = Tiket::firstOrFail();
+    $item->kontak()->createMany(array_map(fn (int $i): array => ['nama' => "Alumni $i", 'no_wa' => '081234567890'], range(1, 26)));
+    $url = '/panel/tiket/'.$item->id;
+    $this->actingAs($this->staf)->post($url.'/ambil')->assertRedirect();
+    $this->get('/panel/tiket?prioritas=mendesak&q=undangan')->assertSee($item->kode)->assertDontSee('Alumni 26');
+    $this->get('/panel/tiket?prioritas=terlambat')->assertDontSee($item->kode);
+    $this->get($url.'/kontak')->assertOk()->assertSee('Alumni 25')->assertDontSee('Alumni 26');
+    $this->get($url.'/kontak?page=2')->assertOk()->assertSee('Alumni 26')->assertDontSee('Alumni 25');
+    $halaman = $item->kontak()->orderBy('id')->skip(25)->take(25)->get();
+    $orang = $halaman->first();
+    $form = ['versi' => $item->fresh()->versi($halaman), 'kontak' => [$orang->id => ['status' => 'terhubung', 'catatan' => 'Sudah hadir']]];
+    $this->post($url.'/progres', $form + ['selesai' => 1])->assertSessionHasErrors('kontak');
+    $this->post($url.'/progres', $form)->assertSessionHasNoErrors();
+    $form['kontak'][$orang->id]['catatan'] = 'Catatan dari halaman lama';
+    $this->post($url.'/progres', $form)->assertSessionHasErrors('versi');
+    expect($orang->fresh()->catatan)->toBe('Sudah hadir')
+        ->and($item->fresh()->progres_selesai)->toBe(1);
 });
 
 it('menolak permohonan sebelum ijazah terbit dan menolak peran yang tidak sesuai', function () {
@@ -148,11 +177,24 @@ it('membatasi pengingat paket ke paket terlambat dan mencatat klik WhatsApp tanp
     ])->assertSessionHasNoErrors();
     $this->get('/panel/paket')->assertDontSee('Ingatkan lagi');
     $item = Paket::firstOrFail();
+    $this->get(route('paket.ingatkan', $item))->assertConflict();
     $item->update(['tiba_pada' => now()->subDays(4)]);
     $this->get('/panel/paket')->assertSee('Ingatkan lagi');
-    $link = whatsapp('pengingat', $item->id, '081234567890', ['nama' => 'Pemilik', 'kurir' => 'Kurir', 'resi' => 'X11', 'kode' => $item->kode]);
+    $this->get('/panel/paket?status=lewat&q=X11')->assertOk()->assertSee('X11');
+    $this->get('/panel/paket?status=lewat&q=tidakada')->assertDontSee('X11');
+    $link = $this->get(route('paket.ingatkan', $item))->assertRedirect()->headers->get('Location');
+    DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567899']);
+    $this->get($link)->assertConflict();
+    expect($item->fresh()->wa_pengingat_terakhir)->toBeNull();
+    DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567890']);
     $response = $this->get($link);
     expect($response->headers->get('Location'))->toStartWith('https://web.whatsapp.com/send?phone=6281234567890');
     expect($item->fresh()->wa_pengingat_terakhir)->not->toBeNull();
     $this->actingAs($this->pegawai)->get($link)->assertForbidden();
+    $this->actingAs($this->staf)->post(route('paket.serah', $item), [
+        'foto_serah' => UploadedFile::fake()->image('serah.jpg'), 'diambil_oleh' => 'Penerima',
+    ])->assertSessionHasNoErrors();
+    $this->get($link)->assertConflict();
+    $this->get(route('paket.ingatkan', $item))->assertConflict();
+    expect(DB::table('notifikasi')->where('terkait_type', 'pengingat')->count())->toBe(1);
 });
