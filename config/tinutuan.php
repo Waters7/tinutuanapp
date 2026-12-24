@@ -9,4 +9,14 @@ return [
     'loket' => env('TINUTUAN_LOKET'),
     'panada' => env('PANADA_URL'),
     'token' => env('PANADA_TOKEN'),
+    'agenda' => [
+        'panada' => [
+            'url' => env('PANADA_AGENDA_URL'),
+            'token' => env('PANADA_TOKEN'),
+        ],
+        'info_spmb' => [
+            'url' => env('INFO_SPMB_AGENDA_URL'),
+            'token' => env('INFO_SPMB_TOKEN'),
+        ],
+    ],
 ];

@@ -5,17 +5,31 @@ namespace App\Domain\Kalender;
 use App\Domain\Aset\Aset;
 use App\Domain\Aset\KelolaPinjaman as K;
 use App\Domain\Aset\Peminjaman;
+use App\Domain\Kunjungan\Ekspor;
+use App\Domain\Master\Prodi;
+use App\Http\Requests\AgendaRequest;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
-use PhpOffice\PhpSpreadsheet\IOFactory;
+use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Exception;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Symfony\Component\HttpFoundation\Response;
 
 class Kalender
 {
+    private const KOLOM = ['judul', 'jenis', 'mulai', 'selesai', 'tutup_layanan', 'prodi_kode'];
+
     private function tanggal(Request $r): CarbonImmutable
     {
         $r->validate(['tanggal' => 'nullable|date_format:Y-m-d']);
@@ -23,31 +37,50 @@ class Kalender
         return CarbonImmutable::parse($r->input('tanggal'), K::ZONA)->startOfDay();
     }
 
-    public function index(Request $r)
+    private function prodi(Request $r): ?string
     {
+        return $r->validate(['prodi' => 'nullable|string|max:50|exists:prodi,kode'])['prodi'] ?? null;
+    }
+
+    public function index(Request $r): View
+    {
+        $r->validate([
+            'jenis' => ['nullable', 'string', Rule::in(Aset::JENIS)],
+            'lokasi' => 'nullable|string|max:255',
+            'mode' => 'nullable|in:bulan,minggu',
+            'tab' => 'nullable|in:akademik,ruangan',
+        ]);
         $tanggal = $this->tanggal($r);
         $akademik = $r->input('tab') === 'akademik';
         $bulan = $akademik || $r->input('mode') === 'bulan';
         $awal = ($bulan ? $tanggal->startOfMonth() : $tanggal)->startOfWeek(1);
         $akhir = ($bulan ? $tanggal->endOfMonth() : $tanggal)->endOfWeek(0);
         $hari = CarbonPeriod::create($awal, $akhir)->toArray();
-        $agenda = Agenda::where('mulai', '<=', $akhir->toDateString())->where('selesai', '>=', $awal->toDateString())->orderBy('mulai')->get();
-        $aset = Aset::where('aktif', true)->where('jenis', $r->string('jenis', 'ruangan')->toString())
-            ->when($r->filled('lokasi'), fn ($q) => $q->where('lokasi', $r->string('lokasi')->toString()))->get();
-        $lokasi = Aset::where('aktif', true)->distinct()->pluck('lokasi');
-        $jadwal = Peminjaman::terisi($awal->utc(), $akhir->utc())->whereIn('aset_id', $aset->modelKeys())
-            ->orderBy('mulai')->get(['aset_id', 'mulai', 'selesai', 'keperluan', 'instansi', 'status'])
-            ->groupBy(fn ($p) => $p->aset_id.'-'.$p->mulai->setTimezone(K::ZONA)->toDateString());
-        $dekat = Agenda::where('selesai', '>=', now(K::ZONA)->toDateString())->orderBy('mulai')->limit(10)->get();
-        $pinjam = auth()->user()?->hasAnyRole(['pegawai', 'super_admin']);
+        $kodeProdi = $akademik ? $this->prodi($r) : null;
+        $agenda = Agenda::untukProdi($kodeProdi)->where('mulai', '<=', $akhir->toDateString())
+            ->where('selesai', '>=', $awal->toDateString())->orderBy('mulai')->orderBy('judul')->get();
+        $prodi = $aset = $lokasi = $jadwal = $dekat = collect();
+        if ($akademik) {
+            $prodi = Prodi::orderBy('nama')->pluck('nama', 'kode');
+            $dekat = Agenda::untukProdi($kodeProdi)->where('selesai', '>=', now(K::ZONA)->toDateString())
+                ->orderBy('mulai')->orderBy('judul')->limit(10)->get();
+        } else {
+            $aset = Aset::where('aktif', true)->where('jenis', $r->input('jenis') ?: 'ruangan')
+                ->when($r->filled('lokasi'), fn (Builder $q): Builder => $q->where('lokasi', $r->input('lokasi')))->orderBy('nama')->get();
+            $lokasi = Aset::where('aktif', true)->distinct()->orderBy('lokasi')->pluck('lokasi');
+            $jadwal = Peminjaman::terisi($awal->utc(), $akhir->utc())->whereIn('aset_id', $aset->modelKeys())
+                ->orderBy('mulai')->get(['aset_id', 'mulai', 'selesai', 'keperluan', 'instansi', 'status'])
+                ->groupBy(fn (Peminjaman $p): string => $p->aset_id.'-'.$p->mulai->setTimezone(K::ZONA)->toDateString());
+        }
+        $pinjam = $r->user()?->can('kelola pinjam');
 
-        return view('aset.kalender', compact('tanggal', 'akademik', 'bulan', 'awal', 'akhir', 'hari', 'agenda', 'aset', 'lokasi', 'jadwal', 'dekat', 'pinjam'));
+        return view('aset.kalender', compact('tanggal', 'akademik', 'bulan', 'awal', 'akhir', 'hari', 'agenda', 'aset', 'lokasi', 'jadwal', 'dekat', 'pinjam', 'prodi', 'kodeProdi'));
     }
 
-    public function ical(?string $kode = null)
+    public function ical(Request $r, ?string $kode = null): Response
     {
         $baris = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Poltekkes Manado//TINUTUAN//ID'];
-        $tambah = function ($id, $mulai, $akhir, $judul, $status = 'CONFIRMED') use (&$baris) {
+        $tambah = function (string $id, string $mulai, string $akhir, string $judul, string $status = 'CONFIRMED') use (&$baris): void {
             $judul = str_replace(['\\', "\r", "\n", ',', ';'], ['\\\\', '', '\n', '\,', '\;'], $judul);
             array_push($baris, 'BEGIN:VEVENT', "UID:$id@tinutuan.poltekkes-manado.ac.id", 'DTSTAMP:'.gmdate('Ymd\THis\Z'),
                 'DTSTART'.$mulai, 'DTEND'.$akhir, 'SUMMARY:'.$judul, 'STATUS:'.$status, 'END:VEVENT');
@@ -59,72 +92,123 @@ class Kalender
                     $p->keperluan.' · '.$p->instansi, $p->tentatif() ? 'TENTATIVE' : 'CONFIRMED');
             }
         } else {
-            foreach (Agenda::all() as $a) {
+            foreach (Agenda::untukProdi($this->prodi($r))->orderBy('mulai')->get() as $a) {
                 $tambah('ag-'.$a->id, ';VALUE=DATE:'.str_replace('-', '', $a->mulai), ';VALUE=DATE:'.CarbonImmutable::parse($a->selesai)->addDay()->format('Ymd'), $a->judul);
             }
         }
         $baris[] = 'END:VCALENDAR';
+        $isi = '';
+        foreach ($baris as $teks) {
+            while (strlen($teks) > 75) {
+                $bagian = mb_strcut($teks, 0, 75, 'UTF-8');
+                $isi .= $bagian."\r\n";
+                $teks = ' '.substr($teks, strlen($bagian));
+            }
+            $isi .= $teks."\r\n";
+        }
 
-        return response(implode("\r\n", $baris)."\r\n", 200, ['Content-Type' => 'text/calendar; charset=utf-8']);
+        return response($isi, 200, ['Content-Type' => 'text/calendar; charset=utf-8']);
     }
 
-    public function semester(Request $r)
+    public function semester(Request $r): Response
     {
         $tanggal = $this->tanggal($r);
         $awal = $tanggal->setDate($tanggal->year, $tanggal->month <= 6 ? 1 : 7, 1);
         $akhir = $awal->addMonths(6)->subDay();
-        $agenda = Agenda::where('mulai', '<=', $akhir->toDateString())->where('selesai', '>=', $awal->toDateString())->orderBy('mulai')->get();
+        $kodeProdi = $this->prodi($r);
+        $agenda = Agenda::untukProdi($kodeProdi)->where('mulai', '<=', $akhir->toDateString())
+            ->where('selesai', '>=', $awal->toDateString())->orderBy('mulai')->get();
 
-        return Pdf::loadView('aset.pdf', compact('agenda', 'awal', 'akhir'))->download('kalender-semester.pdf');
+        return Pdf::loadView('aset.pdf', compact('agenda', 'awal', 'akhir', 'kodeProdi'))->download('kalender-semester.pdf');
     }
 
-    public function kelola(Request $r)
+    public function kelola(Request $r, SinkronAgenda $sinkron): View
     {
-        $agenda = Agenda::orderByDesc('mulai')->get();
-        $a = $agenda->find($r->integer('id')) ?? new Agenda;
+        $r->validate(['id' => 'nullable|integer', 'cari' => 'nullable|string|max:120']);
+        $agenda = Agenda::when($r->filled('cari'), fn (Builder $q): Builder => $q->where('judul', 'like', '%'.$r->input('cari').'%'))
+            ->orderByDesc('mulai')->orderBy('judul')->paginate(15)->withQueryString();
+        $a = $r->filled('id') ? Agenda::findOrFail($r->integer('id')) : new Agenda;
+        abort_unless($a->dapatDiubah(), 403);
+        $prodi = Prodi::orderBy('nama')->pluck('nama', 'kode');
 
-        return view('aset.agenda', compact('agenda', 'a'));
+        return view('aset.agenda', compact('agenda', 'a', 'prodi', 'sinkron'));
     }
 
-    public function simpan(Request $r)
+    public function sinkron(SinkronAgenda $sinkron, string $sumber): RedirectResponse
     {
-        $r->validate(['excel' => 'nullable|file|mimes:xlsx|max:10240']);
-        $aturan = [
-            'judul' => 'required|string|max:200', 'jenis' => ['required', Rule::in(Agenda::JENIS)],
-            'mulai' => 'required|date_format:Y-m-d', 'selesai' => 'required|date_format:Y-m-d|after_or_equal:mulai',
-            'warna' => 'nullable|hex_color', 'prodi_kode' => 'nullable|string|max:30',
-        ];
+        $jumlah = $sinkron->jalankan($sumber);
+
+        return to_route('kalender.kelola')->with('pesan', $jumlah.' agenda dari '.SinkronAgenda::SUMBER[$sumber].' berhasil diproses.');
+    }
+
+    public function contoh(): Response
+    {
+        return Excel::download(new Ekspor([self::KOLOM]), 'templat-agenda.xlsx');
+    }
+
+    public function simpan(AgendaRequest $r): RedirectResponse
+    {
         if ($r->hasFile('excel')) {
-            $rows = IOFactory::load($r->file('excel')->path())->getActiveSheet()->toArray(null, false, false);
-            DB::transaction(function () use ($rows, $aturan) {
-                foreach (array_slice($rows, 1) as $row) {
-                    if (blank($row[0])) {
-                        continue;
-                    }
-                    [$judul,$jenis,$mulai,$selesai,$blokir,$prodi] = array_pad($row, 6, null);
-                    foreach (['mulai', 'selesai'] as $field) {
-                        if (is_numeric($$field)) {
-                            $$field = Date::excelToDateTimeObject($$field)->format('Y-m-d');
-                        }
-                    }
-                    $d = validator(compact('judul', 'jenis', 'mulai', 'selesai') + ['prodi_kode' => $prodi ? (string) $prodi : null], $aturan)->validate();
-                    Agenda::create($d + ['memblokir_layanan' => filter_var($blokir, FILTER_VALIDATE_BOOLEAN), 'sumber' => 'impor', 'dibuat_oleh' => auth()->id()]);
-                }
-            });
-        } else {
-            $a = $r->filled('id') ? Agenda::findOrFail($r->integer('id')) : new Agenda;
-            abort_if(in_array($a->sumber, ['panada', 'info_spmb']), 403);
-            if ($r->has('hapus')) {
-                $a->delete();
-                audit('kalender.hapus', ['id' => $a->id]);
-            } else {
-                $a->fill($r->validate($aturan));
-                $a->memblokir_layanan = $r->boolean('memblokir_layanan');
-                $a->dibuat_oleh ??= auth()->id();
-                $a->save();
-            }
+            $jumlah = $this->impor($r->file('excel'));
+
+            return to_route('kalender.kelola')->with('pesan', "$jumlah agenda berhasil diimpor.");
         }
 
-        return redirect('/panel/kalender')->with('success', 'Kalender diperbarui.');
+        $a = $r->filled('id') ? Agenda::findOrFail($r->integer('id')) : new Agenda;
+        abort_unless($a->dapatDiubah(), 403);
+        if ($r->boolean('hapus')) {
+            $a->delete();
+            audit('kalender.hapus', ['id' => $a->id]);
+        } else {
+            $a->fill($r->safe()->except('id'));
+            $a->warna = $r->input('warna') ?: Agenda::WARNA[$a->jenis];
+            $a->memblokir_layanan = $r->boolean('memblokir_layanan');
+            $a->dibuat_oleh ??= $r->user()->id;
+            $a->save();
+        }
+
+        return to_route('kalender.kelola')->with('pesan', 'Kalender diperbarui.');
+    }
+
+    private function impor(UploadedFile $berkas): int
+    {
+        try {
+            $pembaca = (new Xlsx)->setReadDataOnly(true);
+            $buku = $pembaca->load($berkas->path());
+            $lembar = $buku->getActiveSheet();
+            $baris = $lembar->rangeToArray('A1:F'.$lembar->getHighestDataRow(), null, false, false);
+            $buku->disconnectWorksheets();
+        } catch (Exception|\PhpOffice\PhpSpreadsheet\Reader\Exception $e) {
+            throw ValidationException::withMessages(['excel' => 'Berkas tidak dapat dibaca. Gunakan format XLSX sesuai templat.']);
+        }
+        $kepala = array_map(fn (mixed $v): string => str_replace(' ', '_', strtolower(trim((string) $v))), array_shift($baris));
+        if ($kepala !== self::KOLOM) {
+            throw ValidationException::withMessages(['excel' => 'Judul kolom belum sesuai. Gunakan templat agenda.']);
+        }
+
+        return DB::transaction(function () use ($baris): int {
+            $jumlah = 0;
+            foreach ($baris as $index => $row) {
+                if (collect($row)->every(fn (mixed $isi): bool => blank($isi))) {
+                    continue;
+                }
+                [$judul, $jenis, $mulai, $selesai, $blokir, $prodi] = $row;
+                $tanggal = fn (mixed $nilai): mixed => is_numeric($nilai) ? Date::excelToDateTimeObject($nilai)->format('Y-m-d') : $nilai;
+                $cek = Validator::make([
+                    'judul' => $judul, 'jenis' => $jenis, 'mulai' => $tanggal($mulai), 'selesai' => $tanggal($selesai),
+                    'prodi_kode' => filled($prodi) ? trim((string) $prodi) : null, 'memblokir_layanan' => $blokir ?? false,
+                ], Agenda::aturan());
+                if ($cek->fails()) {
+                    throw ValidationException::withMessages(['excel' => 'Baris '.($index + 2).' · '.$cek->errors()->first()]);
+                }
+                Agenda::create($cek->validated() + ['warna' => Agenda::WARNA[$jenis], 'sumber' => 'impor', 'dibuat_oleh' => auth()->id()]);
+                $jumlah++;
+            }
+            if ($jumlah === 0) {
+                throw ValidationException::withMessages(['excel' => 'Isi minimal satu baris agenda.']);
+            }
+
+            return $jumlah;
+        });
     }
 }

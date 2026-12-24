@@ -15,13 +15,7 @@
     @yield('content')
     @stack('scripts')
     @if(request()->is('kiosk/*') || (request()->is('antrian/cek') && session('mode_kiosk')))
-    <style>.btn{min-height:64px}</style>
-    <script>
-    let timer;
-    function resetIdle(){clearTimeout(timer);timer=setTimeout(()=>location.replace('/kiosk'),60000)}
-    for(const e of ['keydown','pointerdown','input','scroll']) document.addEventListener(e,resetIdle);
-    resetIdle();
-    </script>
+    @include('kunjungan.batas-waktu')
     @endif
 </body>
 </html>

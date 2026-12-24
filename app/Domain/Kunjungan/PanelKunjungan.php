@@ -2,6 +2,9 @@
 
 namespace App\Domain\Kunjungan;
 
+use App\Domain\Aset\KelolaPinjaman;
+use App\Domain\Aset\Peminjaman;
+use App\Domain\Aset\Status;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -30,7 +33,21 @@ class PanelKunjungan
         $aktif = Layanan::hariIni()->join('loket', 'loket.id', '=', 'antrian.loket_id')->whereIn('status', ['dipanggil', 'dilayani'])
             ->latest('dipanggil_pada')->latest('antrian.updated_at')->first(['kode_tampil', 'loket.nama']);
 
-        return Layanan::status() + compact('agenda', 'aktif');
+        $hari = now(KelolaPinjaman::ZONA)->toImmutable();
+        $kegiatan = Peminjaman::query()->join('aset', 'aset.id', '=', 'peminjaman.aset_id')
+            ->where('aset.aktif', true)->where('aset.jenis', 'ruangan')
+            ->whereIn('peminjaman.status', [Status::Disetujui, Status::Dipakai])
+            ->whereBetween('peminjaman.mulai', [$hari->startOfDay()->utc(), $hari->endOfDay()->utc()])
+            ->where('peminjaman.selesai', '>', $hari->utc())
+            ->orderBy('peminjaman.mulai')->orderBy('aset.nama')
+            ->get(['peminjaman.mulai', 'peminjaman.selesai', 'peminjaman.keperluan', 'aset.nama as ruangan'])
+            ->map(fn (Peminjaman $jadwal): array => [
+                'jam' => $jadwal->mulai->setTimezone(KelolaPinjaman::ZONA)->format('H.i').'–'.$jadwal->selesai->setTimezone(KelolaPinjaman::ZONA)->format('H.i'),
+                'ruangan' => $jadwal->ruangan,
+                'judul' => $jadwal->keperluan,
+            ]);
+
+        return Layanan::status() + compact('agenda', 'aktif', 'kegiatan');
     }
 
     private function pilihan(Request $r)

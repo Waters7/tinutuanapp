@@ -3,31 +3,96 @@
 namespace App\Domain\Legalisir;
 
 use App\Domain\Layanan\FormLayanan;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as Query;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class KelolaLegalisir
 {
-    public function index(Request $request)
+    private function kunjungan(string $nim): Query
     {
-        $nim = $request->validate(['nim' => 'nullable|string|max:30'])['nim'] ?? null;
-        $alumni = $nim ? lulusan($nim) : null;
-        $daftar = Legalisir::join('mahasiswa_alumni as m', 'm.id', '=', 'legalisir.mahasiswa_alumni_id')
-            ->select('legalisir.*', 'm.nama', 'm.nim', 'm.no_wa')->latest('legalisir.id')->paginate(30);
-
-        return view('layanan.legalisir', compact('alumni', 'daftar', 'nim'));
+        return DB::table('kunjungan as k')->join('pengunjung as p', 'k.pengunjung_id', '=', 'p.id')
+            ->whereNull('k.deleted_at')->whereNull('p.deleted_at')->where('p.nim', $nim);
     }
 
-    public function baru(FormLayanan $request)
+    private function bolehDiterima(object $alumni): bool
+    {
+        return $alumni->status === 'lulus' && in_array($alumni->tahap_ijazah, [null, '', 'terbit', 'siap_diambil', 'diambil'], true);
+    }
+
+    public function index(Request $request): View
+    {
+        $request->validate(['nim' => 'nullable|string|max:30', 'q' => 'nullable|string|max:255',
+            'status' => ['nullable', Rule::enum(StatusLegalisir::class)]]);
+        $nim = $request->input('nim');
+        $alumni = $nim ? lulusan($nim) : null;
+        $boleh = ! $alumni || $this->bolehDiterima($alumni);
+        $prodi = $nim && ! $alumni ? DB::table('prodi')->orderBy('nama')->pluck('nama', 'kode') : [];
+        $kunjungan = $nim ? $this->kunjungan($nim)->latest('k.waktu_masuk')->limit(10)->get(['k.kode', 'k.waktu_masuk']) : [];
+        $tahapan = StatusLegalisir::cases();
+        $daftar = Legalisir::join('mahasiswa_alumni as m', 'm.id', '=', 'legalisir.mahasiswa_alumni_id')
+            ->leftJoin('kunjungan as k', 'k.id', '=', 'legalisir.kunjungan_id')
+            ->select('legalisir.*', 'm.nama', 'm.nim', 'm.no_wa', 'k.kode as kode_kunjungan')
+            ->when($request->filled('status'), fn (Builder $q) => $q->where('legalisir.status', $request->status))
+            ->when($request->filled('q'), function (Builder $q) use ($request): void {
+                $term = '%'.$request->q.'%';
+                $q->where(fn (Builder $q) => $q->whereLike('m.nama', $term)->orWhereLike('m.nim', $term)
+                    ->orWhereLike('legalisir.nomor', $term)->orWhereLike('legalisir.nomor_ijazah', $term)->orWhereLike('k.kode', $term));
+            })->latest('legalisir.id')->paginate(30)->withQueryString();
+
+        return view('layanan.legalisir', compact('alumni', 'boleh', 'prodi', 'kunjungan', 'tahapan', 'daftar', 'nim'));
+    }
+
+    private function alumni(FormLayanan $request): object
+    {
+        $nim = $request->validated('nim');
+        $query = DB::table('mahasiswa_alumni')->where('nim', $nim);
+        if ($request->boolean('manual')) {
+            $baru = $query->insertOrIgnore([
+                'nim' => $nim, 'nama' => $request->validated('nama'), 'prodi_kode' => $request->validated('prodi_kode'),
+                'status' => 'lulus', 'tahap_ijazah' => 'terbit', 'no_wa' => $request->validated('no_wa'),
+                'nomor_ijazah' => $request->validated('nomor_ijazah'), 'sumber_nomor_ijazah' => 'manual',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            if (! $baru) {
+                throw ValidationException::withMessages(['nim' => 'Data alumni sudah tersedia. Periksa kembali data NIM sebelum menerima permohonan.']);
+            }
+        }
+        $alumni = $query->lockForUpdate()->first();
+        if (! $alumni || ! $this->bolehDiterima($alumni)) {
+            throw ValidationException::withMessages(['nim' => 'Pastikan alumni sudah lulus dan ijazah telah terbit.']);
+        }
+        if (! $request->boolean('manual') && $request->has('nomor_awal') && $request->nomor_awal !== $alumni->nomor_ijazah) {
+            throw ValidationException::withMessages(['nim' => 'Nomor ijazah telah berubah. Periksa kembali data alumni.']);
+        }
+        if (! $alumni->no_wa && $request->filled('no_wa')) {
+            $query->update(['no_wa' => $request->validated('no_wa'), 'updated_at' => now()]);
+        }
+
+        return $alumni;
+    }
+
+    public function baru(FormLayanan $request): RedirectResponse
     {
         $data = $request->validated();
         lulusan($data['nim']);
-        $record = DB::transaction(function () use ($data) {
-            $m = DB::table('mahasiswa_alumni')->where('nim', $data['nim'])->lockForUpdate()->first();
+        $record = DB::transaction(function () use ($request, $data): Legalisir {
+            $m = $this->alumni($request);
             $ijazah = $data['nomor_ijazah'] ?? $m->nomor_ijazah;
-            if ($m->status !== 'lulus' || ! $ijazah || (! empty($m->tahap_ijazah) && ! in_array($m->tahap_ijazah, ['terbit', 'siap_diambil', 'diambil']))) {
-                throw ValidationException::withMessages(['nim' => 'Pastikan alumni sudah lulus dan ijazah telah terbit beserta nomornya.']);
+            if (! $ijazah) {
+                throw ValidationException::withMessages(['nomor_ijazah' => 'Isi nomor ijazah yang sudah terbit.']);
+            }
+            $kunjunganId = null;
+            if ($request->filled('kunjungan')) {
+                $kunjunganId = $this->kunjungan($m->nim)->where('k.kode', $data['kunjungan'])->lockForUpdate()->value('k.id');
+                if (! $kunjunganId) {
+                    throw ValidationException::withMessages(['kunjungan' => 'Kode kunjungan tidak ditemukan untuk NIM ini.']);
+                }
             }
             $sumber = $ijazah === $m->nomor_ijazah ? ($m->sumber_nomor_ijazah ?? 'manual') : 'manual';
             if ($ijazah !== $m->nomor_ijazah) {
@@ -37,16 +102,16 @@ class KelolaLegalisir
             return Legalisir::create([
                 'nomor' => nomor('legalisir'), 'mahasiswa_alumni_id' => $m->id, 'jenis_dokumen' => $data['jenis_dokumen'],
                 'jumlah_lembar' => $data['jumlah_lembar'], 'nomor_ijazah' => $ijazah, 'sumber_nomor_ijazah' => $sumber,
-                'kunjungan_id' => empty($data['kunjungan']) ? null : DB::table('kunjungan')->where('kode', $data['kunjungan'])->value('id'),
+                'kunjungan_id' => $kunjunganId,
             ]);
         });
 
-        return redirect('/panel/legalisir')->with('success', 'Permohonan diterima dengan nomor '.$record->nomor);
+        return redirect()->route('legalisir.index')->with('success', 'Permohonan diterima dengan nomor '.$record->nomor);
     }
 
-    public function tahap(FormLayanan $request, int $id)
+    public function tahap(FormLayanan $request, int $id): RedirectResponse
     {
-        DB::transaction(function () use ($request, $id) {
+        DB::transaction(function () use ($request, $id): void {
             $item = Legalisir::lockForUpdate()->findOrFail($id);
             abort_unless($item->status === $request->status, 409, 'Status permohonan berubah.');
             $berikut = StatusLegalisir::from($item->status)->berikutnya();

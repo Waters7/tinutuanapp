@@ -18,7 +18,7 @@ body{background:#0F1A15;color:#fff}
 #loket strong{font-size:clamp(32px,4.1vw,86px);font-weight:800}
 .foot b{color:#F2B33D}
 #lewat{font-size:clamp(18px,2vw,32px);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#agenda{overflow-wrap:anywhere}
+#agenda{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #slogan{color:#B5C2BA;font-size:14px;font-style:italic}
 #suara{position:fixed;bottom:18px;right:18px;box-shadow:0 8px 24px #0005}
 @media(min-width:751px) and (max-width:1200px){
@@ -58,7 +58,7 @@ body{background:#0F1A15;color:#fff}
         <b>Nomor terlewat</b><span id="lewat" class="grow">{{ $terlewat->implode(" · ") ?: "—" }}</span>
         <span style="color:#B5C2BA">Cek ulang dengan kode kunjungan di kiosk</span>
     </div>
-    <div class="row" style="padding-right:165px"><b style="color:#F2B33D">Agenda</b><span id="agenda"></span></div>
+    <div class="row" style="padding-right:165px;flex-wrap:nowrap"><b id="jenis-agenda" style="color:#F2B33D">Agenda</b><span id="agenda"></span></div>
     <div id="peringatan" role="status" hidden style="color:#F2B33D"></div>
     <button class="btn amber" id="suara">Aktifkan suara</button>
 </div>
@@ -72,17 +72,22 @@ const audio=new PengerasSuara(teks=>{el('peringatan').textContent=teks;el('perin
 el('suara').onclick=async()=>{if(await audio.aktifkan())el('suara').hidden=true};
 let terakhir={{ (int)$terakhir }},sibuk=false,ulang=false;
 const teks=(tag,isi)=>{const item=document.createElement(tag);item.textContent=isi;return item};
-let terlewat = @js($terlewat), agenda = @js($agenda), halaman = 0;
+let terlewat = @js($terlewat), agenda = @js($agenda), kegiatan = @js($kegiatan), halaman = 0;
 function tampilkanInfo() {
     const daftar = el('lewat');
     const lebarNomor = parseFloat(getComputedStyle(daftar).fontSize) * 4.5;
     const kapasitas = Math.max(1, Math.floor(daftar.clientWidth / lebarNomor));
     const awal = halaman % Math.max(1, Math.ceil(terlewat.length / kapasitas)) * kapasitas;
     daftar.textContent = terlewat.slice(awal, awal + kapasitas).join(' · ') || '—';
-    const acara = agenda[halaman % agenda.length];
-    el('agenda').textContent = acara
-        ? acara.mulai.split('-').reverse().join('/') + ' · ' + acara.judul
-        : 'Belum ada agenda akademik terdekat';
+    const bergantian = agenda.length && kegiatan.length;
+    const tampilRuangan = kegiatan.length && (!bergantian || halaman % 2 === 0);
+    const urutan = bergantian ? Math.floor(halaman / 2) : halaman;
+    const daftarAcara = tampilRuangan ? kegiatan : agenda;
+    const acara = daftarAcara[urutan % Math.max(1, daftarAcara.length)];
+    el('jenis-agenda').textContent = tampilRuangan ? 'Kegiatan hari ini' : 'Agenda';
+    el('agenda').textContent = tampilRuangan
+        ? acara.jam + ' · ' + acara.ruangan + ' · ' + acara.judul
+        : acara ? acara.mulai.split('-').reverse().join('/') + ' · ' + acara.judul : 'Belum ada agenda akademik terdekat';
 }
 tampilkanInfo();
 window.addEventListener('resize', tampilkanInfo);
@@ -109,6 +114,7 @@ async function perbarui(){
         el('loket').replaceChildren(...daftar);
         terlewat = data.terlewat;
         agenda = data.agenda;
+        kegiatan = data.kegiatan;
         tampilkanInfo();
         for(const p of data.panggilan){
             if(p.id<=terakhir)continue;

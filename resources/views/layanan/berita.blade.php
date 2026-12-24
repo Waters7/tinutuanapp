@@ -9,7 +9,9 @@
 <h3>Kronologi dan keterangan</h3>
 <div style="white-space:pre-wrap">{{ $item->berita->isi }}</div>
 <h3>Tindakan yang telah diambil</h3>
-@forelse($item->tindakan as $t)<p>{{ $t->catatan }}</p>@empty<p>.............................................................................................................</p>@endforelse
+@forelse($item->tindakan as $t)
+<p><strong>{{ $t->petugas->name }} · {{ $t->created_at->tz('Asia/Makassar')->locale('id')->translatedFormat('d F Y H.i') }} WITA</strong><br>{{ $t->catatan }}</p>
+@empty<p>.............................................................................................................</p>@endforelse
 <table class="ttd"><tr><td>Petugas jaga<br><br><br><br>{{ $item->nama_petugas }}</td><td>Kepala keamanan<br><br><br><br>.............................</td><td>Mengetahui<br><br><br><br>.............................</td></tr></table>
 <h3>Lampiran foto</h3>
 @foreach($item->foto as $foto)

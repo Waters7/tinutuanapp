@@ -6,18 +6,29 @@
 <div><h1>Legalisir</h1><p class="muted">Periksa data lulusan, terima permohonan, lalu catat setiap tahap hingga dokumen diambil.</p></div>
 <div class="split">
 <section class="flow">
+<form class="card row" method="get">
+<label style="flex:1 1 200px">Cari permohonan<input type="search" name="q" placeholder="Nama, NIM, nomor, atau kode kunjungan" value="{{ request('q') }}"></label>
+<label>Tahap<select name="status"><option value="">Semua tahap</option>
+@foreach($tahapan as $tahap)
+<option value="{{ $tahap->value }}" @selected(request('status')===$tahap->value)>{{ ucfirst(str_replace('_',' ',$tahap->value)) }}</option>
+@endforeach
+</select></label>
+<button class="btn" style="align-self:end">Cari</button>
+<a href="{{ route('legalisir.index') }}">Atur ulang</a>
+</form>
 @forelse($daftar as $r)
 <article class="card flow">
 <div class="between"><strong>{{ $r->nomor }}</strong><span class="pill">{{ ucfirst(str_replace('_',' ',$r->status)) }}</span></div>
 <div><h3>{{ $r->nama }} · {{ $r->nim }}</h3><p>{{ ucfirst($r->jenis_dokumen) }} · {{ $r->jumlah_lembar }} lembar</p>
-<small>Nomor ijazah {{ $r->nomor_ijazah }} · {{ strtoupper($r->sumber_nomor_ijazah) }}</small></div>
+<small>Nomor ijazah {{ $r->nomor_ijazah }} · {{ strtoupper($r->sumber_nomor_ijazah) }}</small>
+<small>Diterima {{ $r->created_at?->tz('Asia/Makassar')->format('d M Y H.i') }} WITA @if($r->kode_kunjungan) · Kunjungan {{ $r->kode_kunjungan }} @endif</small></div>
 @if($r->diambil_oleh)
 <small>Diambil oleh {{ $r->diambil_oleh }} · {{ \Illuminate\Support\Carbon::parse($r->diambil_pada)->tz('Asia/Makassar')->format('d M Y H.i') }} WITA</small>
 @else
 @if($r->status==='siap_diambil')
 @include('layanan.wa',['url'=>whatsapp('legalisir',$r->id,$r->no_wa,['nama'=>$r->nama,'nomor'=>$r->nomor])])
 @endif
-<form class="row" method="post" action="/panel/legalisir/{{ $r->id }}">@csrf
+<form class="row" method="post" action="{{ route('legalisir.tahap',$r->id) }}">@csrf
 <input type="hidden" name="status" value="{{ $r->status }}">
 @if($r->status==='siap_diambil')<label>Nama pengambil<input name="diambil_oleh" required></label>@endif
 <button class="btn">{{ ['diterima'=>'Mulai proses','diproses'=>'Sudah ditandatangani','ditandatangani'=>'Siap diambil','siap_diambil'=>'Catat pengambilan'][$r->status] }}</button>
@@ -31,20 +42,47 @@
 </section>
 <aside class="card flow">
 <h2>Permohonan baru</h2>
-<form class="flow" method="get"><label>NIM alumni<input name="nim" value="{{ $nim }}" required></label><button class="btn secondary">Periksa ijazah</button></form>
+<form class="flow" method="get"><label>NIM alumni<input name="nim" maxlength="30" value="{{ $nim }}" required></label><button class="btn secondary">Periksa ijazah</button></form>
+@if($nim)
 @if($alumni)
-<div><h3>{{ $alumni->nama }}</h3><small>{{ $alumni->prodi_kode }} · {{ $alumni->tahap_ijazah??'Periksa ijazah secara manual' }}</small></div>
-<form method="post" action="/panel/legalisir" class="flow">@csrf
+<div><h3>{{ $alumni->nama }}</h3><small>{{ $alumni->prodi_kode }} · {{ ucfirst($alumni->status) }} · {{ str_replace('_',' ',$alumni->tahap_ijazah??'Periksa ijazah secara manual') }}</small></div>
+@else
+<div><h3>Verifikasi manual</h3><p>Data NIM {{ $nim }} belum tersedia. Periksa ijazah asli sebelum mencatat data alumni.</p></div>
+@endif
+@if($boleh)
+@php($ulangi=old('nim')===$nim && !$errors->has('nim'))
+<form method="post" action="{{ route('legalisir.baru') }}" class="flow">@csrf
 <input type="hidden" name="nim" value="{{ $nim }}">
-<label>Nomor ijazah<input name="nomor_ijazah" required value="{{ old('nomor_ijazah',$alumni->nomor_ijazah) }}"></label>
-<label>Jenis dokumen<select name="jenis_dokumen"><option value="ijazah">Ijazah</option><option value="transkrip">Transkrip</option><option value="lainnya">Lainnya</option></select></label>
-<label>Jumlah lembar<input name="jumlah_lembar" type="number" min="1" max="1000" value="1" required></label>
-<label>Kode kunjungan (opsional)<input name="kunjungan"></label>
-<label><input name="terbit" type="checkbox" required> Ijazah telah terbit dan nomor sudah benar.</label>
+@if(!$alumni)
+<input type="hidden" name="manual" value="1">
+<label>Nama sesuai ijazah<input name="nama" required maxlength="255" value="{{ $ulangi?old('nama'):'' }}"></label>
+<label>Program studi<select name="prodi_kode"><option value="">Pilih jika tersedia</option>
+@foreach($prodi as $kode=>$nama)<option value="{{ $kode }}" @selected($ulangi && old('prodi_kode')===$kode)>{{ $nama }}</option>@endforeach
+</select></label>
+@else
+<input type="hidden" name="nomor_awal" value="{{ $alumni->nomor_ijazah }}">
+@endif
+@if(!$alumni?->no_wa)
+<label>WhatsApp alumni (opsional)<input type="tel" name="no_wa" placeholder="08…" value="{{ $ulangi?old('no_wa'):'' }}"></label>
+@endif
+<label>Nomor ijazah<input name="nomor_ijazah" required maxlength="255" value="{{ $ulangi?old('nomor_ijazah'):$alumni?->nomor_ijazah }}"></label>
+<small>Sumber nomor {{ strtoupper($alumni?->sumber_nomor_ijazah??'manual') }}. Perubahan nomor akan disimpan sebagai koreksi manual.</small>
+<label>Jenis dokumen<select name="jenis_dokumen">
+@foreach(['ijazah'=>'Ijazah','transkrip'=>'Transkrip','lainnya'=>'Lainnya'] as $nilai=>$label)
+<option value="{{ $nilai }}" @selected($ulangi && old('jenis_dokumen')===$nilai)>{{ $label }}</option>
+@endforeach
+</select></label>
+<label>Jumlah lembar<input name="jumlah_lembar" type="number" min="1" max="1000" value="{{ $ulangi?old('jumlah_lembar'):1 }}" required></label>
+<label>Kode kunjungan (opsional)<input name="kunjungan" list="kode-kunjungan" value="{{ $ulangi?old('kunjungan'):'' }}"></label>
+<datalist id="kode-kunjungan">
+@foreach($kunjungan as $k)<option value="{{ $k->kode }}">{{ \Illuminate\Support\Carbon::parse($k->waktu_masuk)->tz('Asia/Makassar')->format('d M Y H.i') }} WITA</option>@endforeach
+</datalist>
+<label><input name="terbit" type="checkbox" required> Saya telah memeriksa kelulusan, penerbitan ijazah, dan kebenaran nomornya.</label>
 <button class="btn">Terima permohonan</button>
 </form>
-@elseif($nim)
-<p>NIM belum ada di data lulusan. Impor data alumni terlebih dahulu.</p>
+@else
+<p class="pilihan">Permohonan belum dapat diterima. Status harus lulus dan ijazah harus sudah terbit.</p>
+@endif
 @endif
 </aside>
 </div>

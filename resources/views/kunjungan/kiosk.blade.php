@@ -89,7 +89,7 @@ $kartu = [
             </a>
         </aside>
     </div>
-    <div class="row between" style="margin:-16px 0 -28px"><a href="/kalender?tab=akademik" style="display:flex;align-items:center;height:64px;font-size:14px;font-weight:700">Kalender akademik ↗</a><a href="/" style="display:flex;align-items:center;height:64px;font-size:14px;font-weight:700">Beranda layanan</a></div>
+    <div class="row between" style="margin:-16px 0 -28px"><a href="{{ route('kalender', ['tab' => 'akademik', 'kiosk' => 1]) }}" style="display:flex;align-items:center;height:64px;font-size:14px;font-weight:700">Kalender akademik ↗</a><a href="/" style="display:flex;align-items:center;height:64px;font-size:14px;font-weight:700">Beranda layanan</a></div>
 </div>
 <script>
 const jam=()=>document.getElementById('waktu').textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Makassar'});

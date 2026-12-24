@@ -23,18 +23,38 @@
 .kal .libur{background:#e6ebe8;color:#64756b}
 .kal .kosong{display:block;margin:6px 0;color:#69796e;font-size:12px}
 .kal a.kosong:hover{color:#1f6b4a;text-decoration:underline}
-.kal select{width:auto}
+.kal select{width:auto;max-width:100%}.kal form{min-width:0}
+.kal .kal-tgl{display:inline-grid;place-items:center;color:var(--ink);border-radius:50%;height:31px;width:31px}
+.kal .kal-luar{color:#718176}
+.kal .kal-hari,.kal .kal-tgl:hover{background:var(--green);color:white;text-decoration:none}
+.kal .kal-akademik .tabel{min-width:0}
+.kal .kal-akademik .tabel th:first-child{width:auto}
+.kal .kal-akademik .tabel th{text-align:center}
+.kal .kal-akademik .acara{padding:7px;font-size:12px}
+@media(max-width:740px){.kal .kal-akademik .tabel td,.kal .kal-akademik .tabel th{padding:4px 1px;text-align:center}.kal .kal-akademik .tabel td{height:60px}.kal .kal-akademik .tabel th{font-size:10px;overflow:hidden}.kal .kal-akademik .tabel .acara{font-size:0;border:none;background:var(--warna-acara)!important;padding:0;margin:3px auto;width:7px;height:7px;border-radius:50%}.kal .kal-akademik .acara small{display:none}.kal .tools>.row{width:100%;gap:7px}.kal .tools form{max-width:100%}.kal .tools .btn{padding:10px 12px;font-size:13px}.kal .tabs{width:100%}.kal .tabs a{flex:1;text-align:center}.kal .kal-akademik .tabel th{white-space:nowrap;text-overflow:ellipsis}}
 @media(max-width:1000px){.kal .agenda{grid-template-columns:1fr}.kal{padding:14px;gap:14px}.kal .tabs a{font-size:12px}}
 </style>
 @php
+$kiosk = request()->boolean('kiosk') && session('mode_kiosk');
+$konteks = $kiosk ? ['kiosk' => 1] : [];
 $sebelum = $bulan ? $tanggal->subMonthNoOverflow() : $tanggal->subWeek();
 $sesudah = $bulan ? $tanggal->addMonthNoOverflow() : $tanggal->addWeek();
 $mode = fn ($d) => request()->fullUrlWithQuery(['tanggal'=>$d->toDateString()]);
 @endphp
+@if($kiosk)
+    @include('kunjungan.batas-waktu')
+    <style>
+    .kal .tabs a,.kal .tools a,.kal .tools select,.kal .kal-tgl,.kal .agenda .card a{display:inline-flex;min-width:64px;min-height:64px;align-items:center;justify-content:center}
+    .kal .agenda{grid-template-columns:minmax(0,1fr) 235px}
+    .kal .kal-akademik .tabel td{padding:6px}
+    @media(max-width:920px){.kal .agenda{grid-template-columns:minmax(0,1fr)}}
+    </style>
+@endif
 <div class="kal">
 <header class="row">
-<a class="row" style="align-items:center;text-decoration:none" href="/"><img src="/brand/logo.png" height="40" alt="Poltekkes Manado"><b style="letter-spacing:1px;font-size:20px;border-left:1px solid #c9d3cc;padding-left:16px;color:#1f6b4a">TINUTUAN</b></a>
-<div class="tabs"><a href="/kalender" class="{{ !$akademik?'aktif':'' }}">Kalender ruangan</a><a href="/kalender?tab=akademik" class="{{ $akademik?'aktif':'' }}">Kalender akademik</a></div>
+<a class="row" style="align-items:center;text-decoration:none" href="{{ $kiosk ? '/kiosk' : '/' }}"><img src="/brand/logo.png" height="40" alt="Poltekkes Manado"><b style="letter-spacing:1px;font-size:20px;border-left:1px solid #c9d3cc;padding-left:16px;color:#1f6b4a">TINUTUAN</b></a>
+@if($kiosk)<a class="btn secondary" href="/kiosk">← Kembali ke kiosk</a>@endif
+<div class="tabs"><a href="{{ route('kalender', $konteks) }}" class="{{ !$akademik?'aktif':'' }}">Kalender ruangan</a><a href="{{ route('kalender', ['tab' => 'akademik'] + $konteks) }}" class="{{ $akademik?'aktif':'' }}">Kalender akademik</a></div>
 </header>
 <div class="row tools">
 <div class="row">
@@ -45,11 +65,24 @@ $mode = fn ($d) => request()->fullUrlWithQuery(['tanggal'=>$d->toDateString()]);
 </div>
 @if($akademik)
 <div class="row">
-<a class="btn secondary" href="/kalender/semester.pdf?tanggal={{ $tanggal->toDateString() }}">Unduh PDF semester</a>
-<a class="btn" href="/kalender/akademik.ics">Ikuti kalender · iCal</a>
+<form class="row" method="get" action="{{ route('kalender') }}">
+    <input type="hidden" name="tab" value="akademik">
+    @if($kiosk)<input type="hidden" name="kiosk" value="1">@endif
+<input type="hidden" name="tanggal" value="{{ $tanggal->toDateString() }}">
+    <select aria-label="Program studi" name="prodi" onchange="this.form.submit()">
+        <option value="">Semua prodi</option>
+        @foreach($prodi as $kode => $nama)<option value="{{ $kode }}" @selected($kodeProdi === (string) $kode)>{{ $nama }}</option>@endforeach
+    </select>
+    <noscript><button class="btn secondary">Tampilkan</button></noscript>
+</form>
+@unless($kiosk)
+<a class="btn secondary" href="{{ route('kalender.semester',['tanggal' => $tanggal->toDateString(), 'prodi' => $kodeProdi]) }}"><x-heroicon-o-arrow-down-tray width="18"/>PDF semester</a>
+<a class="btn" href="{{ route('kalender.akademik',['prodi' => $kodeProdi]) }}"><x-heroicon-o-calendar-days width="18"/>Ikuti kalender · iCal</a>
+@endunless
 </div>
 @else
 <form class="row">
+@if($kiosk)<input type="hidden" name="kiosk" value="1">@endif
 <input type="hidden" name="tanggal" value="{{ $tanggal->toDateString() }}">
 <select aria-label="Jenis aset" name="jenis" onchange="this.form.submit()">
 @foreach(\App\Domain\Aset\Aset::JENIS as $j)<option value="{{ $j }}" @selected(request('jenis')===$j)>{{ ucfirst($j) }}</option>@endforeach
@@ -63,9 +96,9 @@ $mode = fn ($d) => request()->fullUrlWithQuery(['tanggal'=>$d->toDateString()]);
 </div>
 @if(!$akademik)
 <div class="row tools"><div class="row"><span class="acara">Disetujui</span><span class="acara tentatif">Tentatif</span><span class="acara libur">Libur</span></div>
-<a href="/pinjam" class="btn">+ Ajukan peminjaman</a></div>
+@unless($kiosk)<a href="/pinjam" class="btn">+ Ajukan peminjaman</a>@endunless</div>
 @endif
-<div class="{{ $akademik?'agenda':'' }}"><div class="bungkus">
+<div class="{{ $akademik?'agenda':'' }}"><div class="bungkus {{ $akademik ? 'kal-akademik' : '' }}">
 <table class="tabel">
 <thead><tr>
 @if(!$akademik)<th>{{ ucfirst(request('jenis','ruangan')) }}</th>@endif
@@ -78,7 +111,7 @@ $mode = fn ($d) => request()->fullUrlWithQuery(['tanggal'=>$d->toDateString()]);
 @foreach($akademik?[null]:$aset as $a)
 <tr>
 @if(!$akademik)
-<td><div class="nama">{{ $a->nama }}</div><small>{{ $a->lokasi }}</small><small><a href="/kalender/ruangan/{{ $a->kode }}.ics">Ikuti · iCal</a></small></td>
+<td><div class="nama">{{ $a->nama }}</div><small>{{ $a->lokasi }}</small>@unless($kiosk)<small><a href="{{ route('kalender.ruangan', $a->kode) }}">Ikuti · iCal</a></small>@endunless</td>
 @endif
 @foreach($minggu as $d)
 @php
@@ -87,10 +120,12 @@ $agendaHari=$agenda->filter(fn($e)=>$e->mulai<=$key && $e->selesai>=$key);
 $libur=$agendaHari->firstWhere('memblokir_layanan',true);
 @endphp
 <td class="{{ $libur?'libur':'' }}">
-@if($bulan)<b style="color:{{ $key===now('Asia/Makassar')->toDateString()?'#1f6b4a':($d->month===$tanggal->month?'#14211b':'#95a29b') }}">{{ $d->day }}</b>@endif
+@if($akademik)
+<a href="{{ $mode($d) }}#agenda-hari" @class(['kal-tgl', 'kal-hari' => $key === $tanggal->toDateString(), 'kal-luar' => $d->month !== $tanggal->month]) aria-label="{{ $d->translatedFormat('j F Y') }}">{{ $d->day }}</a>
+@elseif($bulan)<b>{{ $d->day }}</b>@endif
 @if($akademik)
 @foreach($agendaHari as $e)
-<div class="acara" style="border-left-color:{{ $e->warna }};background:{{ $e->warna }}15;color:#14211b">{{ $e->judul }}
+<div class="acara" style="--warna-acara:{{ $e->warna }};border-left-color:var(--warna-acara);background:{{ $e->warna }}15;color:#14211b">{{ $e->judul }}
 @if($e->memblokir_layanan)<small>Layanan tutup</small>@endif
 </div>
 @endforeach
@@ -107,7 +142,7 @@ $libur=$agendaHari->firstWhere('memblokir_layanan',true);
 @foreach(['pagi','siang'] as $s)
 @php([$mulai,$selesai]=\App\Domain\Aset\KelolaPinjaman::rentang($key,$s))
 @if($mulai->isFuture() && !$slot->contains(fn($p)=>$p->mulai<$selesai && $p->selesai>$mulai))
-@if($pinjam && $a->bisa_dipinjam)
+@if(!$kiosk && $pinjam && $a->bisa_dipinjam)
 <a href="/pinjam?aset={{ $a->id }}&tanggal={{ $key }}&sesi={{ $s }}" class="kosong">+ {{ ucfirst($s) }} kosong</a>
 @else<span class="kosong">{{ ucfirst($s) }} kosong</span>@endif
 @endif
@@ -122,16 +157,19 @@ $libur=$agendaHari->firstWhere('memblokir_layanan',true);
 @if(!$akademik && $aset->isEmpty())<p style="padding:20px">Tidak ada aset yang sesuai.</p>@endif
 </div>
 @if($akademik)
+<div class="stack">
+@include('aset.aktivitas')
 <div class="card"><h2>Agenda terdekat</h2>
 @forelse($dekat as $e)
 <div style="padding:14px 0;border-bottom:1px solid #e4e9e5">
-<b>{{ $e->judul }}</b><p class="muted">{{ $e->mulai }} · {{ $e->sumber }} · {{ $e->prodi_kode ?: 'Semua prodi' }}</p>
+<a href="{{ $mode(\Carbon\CarbonImmutable::parse($e->mulai)) }}">{{ $e->judul }}</a>
+<p class="muted">{{ \Carbon\CarbonImmutable::parse($e->mulai)->translatedFormat('j M Y') }} · {{ \App\Domain\Kalender\SinkronAgenda::SUMBER[$e->sumber] ?? ucfirst($e->sumber) }} · {{ $e->prodi_kode ?: 'Semua prodi' }}</p>
 @if($e->memblokir_layanan)<span class="badge">Layanan tutup</span>@endif
 </div>
 @empty<p>Belum ada agenda mendatang.</p>@endforelse
-</div>
+</div></div>
 @endif
 </div>
-@if(!$akademik)<p class="muted">Kalender publik menampilkan kegiatan dan unit. Pegawai yang masuk dapat memilih slot kosong untuk mengajukan peminjaman.</p>@endif
+@if(!$akademik && !$kiosk)<p class="muted">Kalender publik menampilkan kegiatan dan unit. Pegawai yang masuk dapat memilih slot kosong untuk mengajukan peminjaman.</p>@endif
 </div>
 @endsection

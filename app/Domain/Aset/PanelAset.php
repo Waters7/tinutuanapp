@@ -12,8 +12,9 @@ class PanelAset
     public function index(Request $r)
     {
         $user = $r->user();
+        $petugasAset = $user->hasAnyRole(['admin_umum', 'super_admin']);
         $data = Peminjaman::with(['aset', 'tagihan'])->latest('id');
-        if (! $user->hasAnyRole(['admin_umum', 'super_admin'])) {
+        if (! $petugasAset) {
             $jenis = DB::table('penyetuju_aset')->where('user_id', $user->id)->pluck('jenis');
             $data->where(function ($q) use ($jenis, $user) {
                 $q->whereHas('aset', fn ($a) => $a->whereIn('jenis', $jenis));
@@ -22,7 +23,14 @@ class PanelAset
                 }
             });
         }
-        if ($r->filled('q')) {
+        if ($r->has('kode')) {
+            abort_unless($petugasAset, 403);
+            $r->validate(['kode' => 'required|string|max:100']);
+            $data->where('kode', $r->string('kode')->trim()->upper()->toString())
+                ->whereIn('status', [Status::Disetujui, Status::Dipakai])
+                ->where(fn ($q) => $q->where('jenis', 'pinjam')
+                    ->orWhereHas('tagihan', fn ($tagihan) => $tagihan->where('status', 'terverifikasi')));
+        } elseif ($r->filled('q')) {
             $cari = '%'.$r->string('q').'%';
             $data->where(fn ($q) => $q->whereLike('kode', $cari)->orWhereLike('pemohon', $cari)
                 ->orWhereHas('aset', fn ($a) => $a->whereLike('nama', $cari)));
@@ -38,7 +46,7 @@ class PanelAset
         $p = $daftar->firstWhere('id', $r->integer('pilih')) ?? $daftar->first();
         $aksi = array_filter(['verifikasi', 'setujui', 'bayar'], fn ($a) => $p && KelolaPinjaman::boleh($user, $p, $a));
 
-        return view('aset.panel', compact('kelompok', 'tab', 'daftar', 'p', 'aksi'));
+        return view('aset.panel', compact('kelompok', 'tab', 'daftar', 'p', 'aksi', 'petugasAset'));
     }
 
     public function proses(ProsesRequest $r, int $id)

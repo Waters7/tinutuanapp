@@ -32,6 +32,39 @@ it('mengunci tahapan legalisir dan mempertahankan nomor ijazah saat diterima', f
     $this->get('/panel/legalisir')->assertOk()->assertSee('MANUAL-01');
 });
 
+it('menerima legalisir manual saat PANADA tidak tersedia hanya setelah verifikasi ijazah', function () {
+    config(['tinutuan.panada' => null]);
+    $data = ['nim' => '2020998', 'manual' => 1, 'nama' => 'Alumni Uji', 'prodi_kode' => 'D3GZ', 'no_wa' => '081234567890',
+        'jenis_dokumen' => 'transkrip', 'jumlah_lembar' => 2, 'nomor_ijazah' => 'UJI-061'];
+    $this->actingAs($this->staf)->get('/panel/legalisir?nim=2020998')->assertOk()->assertSee('Verifikasi manual');
+    $this->post('/panel/legalisir', $data)->assertSessionHasErrors('terbit');
+    $data['terbit'] = 'on';
+    $this->post('/panel/legalisir', ['nomor_ijazah' => ''] + $data)->assertSessionHasErrors('nomor_ijazah');
+    $this->post('/panel/legalisir', ['nim' => '2024001'] + $data)->assertSessionHasErrors('nim');
+    $this->post('/panel/legalisir', ['kunjungan' => 'KJ-KELIRU'] + $data)->assertSessionHasErrors('kunjungan');
+    $this->assertDatabaseMissing('mahasiswa_alumni', ['nim' => '2020998']);
+    $this->assertDatabaseCount('legalisir', 0);
+    $this->post('/panel/legalisir', $data)->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('mahasiswa_alumni', ['nim' => '2020998', 'status' => 'lulus', 'tahap_ijazah' => 'terbit',
+        'sumber_nomor_ijazah' => 'manual', 'no_wa' => '081234567890']);
+    $this->get('/panel/legalisir?status=diterima&q=2020998')->assertOk()->assertSee('UJI-061');
+    $this->get('/panel/legalisir?status=diambil')->assertOk()->assertDontSee('UJI-061');
+    $this->post('/panel/legalisir', ['manual' => 0, 'nomor_awal' => 'UJI-LAMA'] + $data)->assertSessionHasErrors('nim');
+    $this->assertDatabaseCount('legalisir', 1);
+});
+
+it('mengaitkan legalisir hanya dengan kunjungan milik alumni yang sesuai', function () {
+    $pengunjung = DB::table('pengunjung')->insertGetId(['kategori' => 'alumni', 'nim' => '2020001', 'nama' => 'Alumni Uji']);
+    DB::table('kunjungan')->insert(['kode' => 'KJ-ALUMNI', 'pengunjung_id' => $pengunjung, 'keperluan' => 'Legalisir', 'waktu_masuk' => now()]);
+    $data = ['nim' => '2020001', 'terbit' => 1, 'jenis_dokumen' => 'ijazah', 'jumlah_lembar' => 1, 'kunjungan' => 'KJ-ALUMNI'];
+    $this->actingAs($this->staf)->get('/panel/legalisir?nim=2020001')->assertOk()->assertSee('KJ-ALUMNI');
+    $this->post('/panel/legalisir', $data)->assertSessionHasNoErrors();
+    $this->get('/panel/legalisir?q=KJ-ALUMNI')->assertOk()->assertSee('Kunjungan KJ-ALUMNI');
+    DB::table('pengunjung')->where('id', $pengunjung)->update(['nim' => '2020998']);
+    $this->post('/panel/legalisir', $data)->assertSessionHasErrors('kunjungan');
+    $this->assertDatabaseCount('legalisir', 1);
+});
+
 it('merekam foto, membatasi tampilan paket dan menyimpan bukti penyerahan', function () {
     $this->actingAs($this->staf)->post('/panel/paket', [
         'foto' => UploadedFile::fake()->image('paket.jpg'), 'kurir' => 'Pos', 'resi' => 'AB-CDE', 'pemilik_pegawai_id' => $this->pegawai->pegawai_id,
@@ -55,6 +88,35 @@ it('mengagendakan surat dan mencatat disposisi', function () {
     $this->get('/panel/surat?q=XYZ')->assertOk()->assertSee('Tindak lanjuti');
     $this->post('/panel/surat/keluar', $isi + ['penandatangan' => 'Direktur', 'tujuan' => 'Kampus', 'kode_klasifikasi' => 'ABC'])->assertSessionHasNoErrors();
     $this->get('/panel/surat?jenis=keluar')->assertOk()->assertSee('ABC');
+});
+
+it('menindaklanjuti disposisi per unit tanpa duplikasi atau perubahan lintas surat', function () {
+    $data = ['perihal' => 'Agenda uji', 'tanggal_surat' => '2026-12-10', 'tanggal_terima' => '2026-12-11', 'asal' => 'Kampus'];
+    $this->actingAs($this->staf);
+    foreach (['UJI-A', 'UJI-B'] as $nomor) {
+        $this->post('/panel/surat/masuk', $data + ['nomor_surat' => $nomor])->assertSessionHasNoErrors();
+    }
+    [$surat, $lain] = SuratMasuk::orderBy('id')->get();
+    [$unit, $kedua] = DB::table('unit_kerja')->orderBy('id')->pluck('id');
+    $baru = route('surat.disposisi', $surat);
+    $input = ['ke_unit_id' => $unit, 'catatan' => 'Periksa surat'];
+    $this->post($baru, $input)->assertSessionHasNoErrors();
+    $this->post($baru, $input)->assertSessionHasErrors('ke_unit_id');
+    $this->post($baru, ['ke_unit_id' => $kedua] + $input)->assertSessionHasNoErrors();
+    $disposisi = $surat->disposisi()->where('ke_unit_id', $unit)->firstOrFail();
+    $url = route('surat.tahap', [$surat, $disposisi->id]);
+    $this->get('/panel/surat?disposisi=belum')->assertOk()->assertDontSee('UJI-A')->assertSee('UJI-B');
+    $this->post(route('surat.tahap', [$lain, $disposisi->id]), ['status' => 'baru'])->assertNotFound();
+    $this->post($url, ['status' => 'diproses'])->assertSessionHasErrors('status');
+    $this->post($url, ['status' => 'baru'])->assertSessionHasNoErrors();
+    $this->post($url, ['status' => 'baru'])->assertSessionHasErrors('status');
+    $this->get('/panel/surat?disposisi=diproses&unit='.$unit)->assertOk()->assertSee('UJI-A')->assertSee('Selesaikan disposisi');
+    $this->get('/panel/surat?disposisi=diproses&unit='.$kedua)->assertOk()->assertDontSee('UJI-A');
+    $this->actingAs($this->pegawai)->post($url, ['status' => 'diproses'])->assertForbidden();
+    $this->actingAs($this->staf)->post($url, ['status' => 'diproses'])->assertSessionHasNoErrors();
+    expect($disposisi->fresh()->status)->toBe('selesai')
+        ->and($surat->disposisi()->where('ke_unit_id', $kedua)->value('status'))->toBe('baru');
+    $this->post($url, ['status' => 'selesai'])->assertSessionHasErrors('status');
 });
 
 it('memeriksa PIN dan membuat draf PDF untuk kejadian berat', function () {

@@ -1,5 +1,6 @@
 <button type="button" class="btn secondary" id="baca">Pindai QR dengan kamera</button>
 <video playsinline muted id="kamera" hidden style="width:100%;border-radius:16px"></video>
+@include('kunjungan.unggah-qr', ['tujuanQr' => request()->is('kiosk/booking') ? 'booking' : 'kunjungan'])
 <p class="tiny" role="status" id="petunjuk"></p>
 <script>
 const video=document.getElementById('kamera'),pesan=document.getElementById('petunjuk'),baca=document.getElementById('baca'),input=document.getElementById('kode');
@@ -9,6 +10,7 @@ function stopCamera(){
     baca.textContent='Pindai QR dengan kamera';
 }
 window.addEventListener('pagehide',stopCamera);
+baca.hidden = !window.isSecureContext || !window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia;
 baca.onclick=async()=>{
     if(!video.hidden){stopCamera();return}
     try{

@@ -4,9 +4,11 @@ use App\Domain\Integrasi\TautanWhatsapp;
 use App\Http\Controllers\AksesController;
 use App\Http\Controllers\DasborController;
 use App\Http\Controllers\MasterController;
+use App\Http\Controllers\PindaiQrController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'akses.beranda')->name('home');
+Route::post('/qr/baca', PindaiQrController::class)->name('qr.baca')->middleware('throttle:20,1');
 Route::middleware('guest')->group(function () {
     Route::view('/login', 'akses.login')->name('login');
     Route::post('/login', [AksesController::class, 'masuk'])->middleware('throttle:8,1');

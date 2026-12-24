@@ -3,9 +3,12 @@
 namespace App\Domain\Keamanan;
 
 use App\Domain\Layanan\FormLayanan;
+use App\Domain\Master\Notifikasi;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -13,6 +16,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KelolaLaporan
 {
@@ -71,7 +76,12 @@ class KelolaLaporan
                 $item->berita()->create(['nomor' => nomor('berita_acara'), 'isi' => $item->kronologi."\n\nPihak terlibat — ".($item->pihak_terlibat ?: 'Belum dicatat')."\nSaksi — ................\nBarang bukti — foto terlampir"]);
                 $this->simpanDraf($item->fresh());
                 foreach (User::role('kepala_keamanan')->where('aktif', true)->get() as $kepala) {
-                    DB::table('notifikasi')->insert(['kanal' => 'email', 'tujuan' => $kepala->email, 'isi' => 'Laporan berat #'.$item->id.' memerlukan tindak lanjut di panel keamanan.', 'status' => 'menunggu', 'terkait_type' => Laporan::class, 'terkait_id' => $item->id, 'created_at' => now(), 'updated_at' => now()]);
+                    $catatan = Notifikasi::create([
+                        'kanal' => 'email', 'tujuan' => $kepala->email, 'status' => 'menunggu',
+                        'isi' => 'Laporan berat #'.$item->id.' memerlukan tindak lanjut di panel keamanan.',
+                        'terkait_type' => Laporan::class, 'terkait_id' => $item->id,
+                    ]);
+                    $kepala->notify(new PeringatanKejadian($catatan));
                 }
             }
         });
@@ -80,19 +90,26 @@ class KelolaLaporan
         return redirect('/lapor')->with('terkirim', true);
     }
 
-    public function index()
+    public function index(Request $request): View
     {
-        $daftar = Laporan::with(['foto', 'tindakan', 'berita'])->latest('id')->paginate(20);
+        $status = $request->enum('status', StatusLaporan::class);
+        $berat = $request->boolean('berat');
+        $jumlahBerat = Laporan::where('tingkat', 'berat')->where('status', StatusLaporan::Baru)->count();
+        $daftar = Laporan::with(['pos:id,nama', 'foto', 'tindakan.petugas:id,name', 'berita'])
+            ->when($request->filled('laporan'), fn ($query) => $query->whereKey($request->integer('laporan')))
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->when($berat, fn ($query) => $query->where('tingkat', 'berat'))
+            ->latest('id')->paginate(20)->withQueryString();
 
-        return view('layanan.keamanan', compact('daftar'));
+        return view('layanan.keamanan', compact('daftar', 'status', 'berat', 'jumlahBerat'));
     }
 
     private function simpanDraf(Laporan $item): string
     {
-        $pos = DB::table('pos_jaga')->find($item->pos_jaga_id);
+        $pos = $item->pos;
         $pdf = Pdf::loadView('layanan.berita', compact('pos', 'item'))->output();
         $path = $item->berita->file_pdf_path ?? 'keamanan/'.Str::uuid().'.pdf';
-        Storage::disk('local')->put($path, $pdf);
+        throw_unless(Storage::disk('local')->put($path, $pdf), RuntimeException::class, 'Berita acara gagal disimpan.');
         $item->berita->update(['file_pdf_path' => $path]);
 
         return $pdf;
@@ -113,10 +130,29 @@ class KelolaLaporan
         return back()->with('success', 'Tindak lanjut tercatat.');
     }
 
-    public function draf(FormLayanan $request, Laporan $item)
+    public function pdf(Laporan $item): StreamedResponse
     {
-        $item->berita()->firstOrFail()->update($request->validated());
+        $path = $item->berita()->firstOrFail()->file_pdf_path;
+        $disk = Storage::disk('local');
+        abort_unless($path && $disk->exists($path), 404);
 
-        return response($this->simpanDraf($item), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename=berita-acara.pdf']);
+        return $disk->response($path, 'berita-acara-'.$item->id.'.pdf', [
+            'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function draf(FormLayanan $request, Laporan $item): Response
+    {
+        $pdf = DB::transaction(function () use ($request, $item): string {
+            $laporan = Laporan::lockForUpdate()->findOrFail($item->id);
+            $laporan->berita()->firstOrFail()->update($request->validated());
+
+            return $this->simpanDraf($laporan);
+        });
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename=berita-acara.pdf',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 }

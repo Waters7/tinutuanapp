@@ -4,17 +4,63 @@
 <style>
 .permintaan{display:grid;grid-template-columns: minmax(0,1.85fr) minmax(310px,1fr);gap:18px;align-items:start}
 .permintaan td{vertical-align:top}.permintaan small{display:block;margin-top:5px;color:#55655d}.permintaan form{display:grid;gap:10px}
+.permintaan.hasil-pindai{grid-template-columns:minmax(0,680px);justify-content:center}
+#detail{display:grid;gap:12px;overflow-wrap:anywhere;scroll-margin-top:12px}
+#detail form,#detail label{min-width:0}
+.pindai-aset{display:grid;gap:12px}
+.pindai-aset .row{justify-content:space-between}
+.pindai-aset form{flex:1 1 300px;max-width:550px;gap:8px}
+.pindai-aset input{flex:1 1 175px}
+.pindai-aset video{width:min(100%,440px);max-height:36dvh;justify-self:center;background:var(--ink);border-radius:12px}
+.kondisi{padding:0;margin:0;min-width:0;border:0}
+.kondisi legend{font-weight:700;font-size:13px;margin-bottom:6px}
+.kondisi .row{gap:6px}.kondisi label{padding:8px;flex:1;gap:5px;font-size:13px}
+.kondisi label:has(:checked){background:var(--green);color:white}
+.kondisi input{accent-color:var(--green)}
+.terlambat{background:#fff6e3;color:#6b4e10}
 @media(max-width:1120px){.permintaan{display:flex;flex-direction:column}.permintaan>.card{width:100%}}
 </style>
 <div class="row" style="justify-content:space-between"><div><h1>Permintaan peminjaman</h1><p class="muted">Periksa jadwal, lalu setujui atau tawarkan jadwal lain. Pemohon dikabari lewat WhatsApp.</p></div>
 <form class="row"><input name="q" style="width:230px" placeholder="Cari kode, nama, atau aset" value="{{ request('q') }}"><button class="btn secondary">Cari</button><a href="/kalender" class="btn">Kalender aset</a></form></div>
-<div class="row" style="margin:16px 0">
+@if($petugasAset)
+<section class="card pindai-aset" aria-labelledby="judul-pindai">
+    <div class="row">
+        <div>
+            <h2 id="judul-pindai">Serah terima dan pengembalian</h2>
+            <p class="muted" id="petunjuk-pindai">Masukkan kode peminjaman atau buka QR pemohon dengan kamera ponsel.</p>
+        </div>
+        <form class="row" action="/panel/peminjaman#detail" method="get" id="form-pindai">
+            <button type="button" class="btn" id="pindai-aset" hidden>
+                <x-heroicon-o-qr-code width="20" aria-hidden="true"/><span>Pindai QR</span>
+            </button>
+            @include('kunjungan.unggah-qr', ['tujuanQr' => 'aset'])
+            <input type="text" aria-label="Kode peminjaman" name="kode" maxlength="100" id="kode-aset" autocomplete="off"
+                   required value="{{ request('kode') }}" placeholder="Contoh PJ-261221-001">
+            <button type="submit" class="btn secondary">Buka</button>
+        </form>
+    </div>
+    <video id="video-aset" aria-label="Pemindai QR peminjaman" muted playsinline hidden></video>
+    <p class="muted" id="pesan-pindai" role="status" hidden></p>
+</section>
+@push('scripts')
+<script src="/aset-pindai.js"></script>
+@endpush
+@endif
+@if(request()->has('kode'))
+<a href="/panel/peminjaman">← Semua permintaan</a>
+@unless($p)
+<p class="flash error" role="alert" id="detail">Kode tidak ditemukan dalam daftar aset yang siap diserahkan atau sedang dipakai. Periksa kembali kode dan status permohonan.</p>
+@endunless
+@else
+<div class="row">
 @foreach($kelompok as $nama=>$items)
 <a class="btn {{ $tab===$nama?'':'secondary' }}" href="{{ request()->fullUrlWithQuery(['tab'=>$nama,'pilih'=>null]) }}">{{ $nama }} {{ $items->count() }}</a>
 @endforeach
 @if(request('q'))<a href="/panel/peminjaman">Hapus filter</a>@endif
 </div>
-<div class="permintaan">
+@endif
+<div @class(['permintaan','hasil-pindai'=>request()->has('kode')])>
+@unless(request()->has('kode'))
 <div class="card" style="overflow:auto;padding:0">
 <table>
 <thead><tr><th>Pemohon</th><th>Aset dan jadwal</th><th>Keperluan</th><th>Cek jadwal</th></tr></thead>
@@ -29,6 +75,7 @@
 @empty<tr><td colspan="4">Belum ada permintaan.</td></tr>@endforelse
 </table>
 </div>
+@endunless
 @if($p)
 <div class="card" id="detail">
 <div class="row" style="justify-content:space-between"><strong>{{ $p->kode }}</strong><span class="badge">{{ ucfirst($p->status->value) }}</span></div>
@@ -36,7 +83,7 @@
 <p>{{ $p->mulai->setTimezone('Asia/Makassar')->translatedFormat('l, j F Y · H:i') }}–{{ $p->selesai->setTimezone('Asia/Makassar')->format('H:i') }} WITA</p>
 <p>{{ $p->pemohon }} · {{ $p->instansi }}</p><p>{{ $p->keperluan }} · {{ $p->jumlah_peserta }} peserta</p>
 @if($p->surat_path)<a href="{{ berkas($p->surat_path) }}">Lihat surat permohonan</a>@endif
-<p>{{ $p->alasan }}</p>
+@if($p->alasan)<p>{{ $p->alasan }}</p>@endif
 @if($p->tawaran)
 <strong>Menunggu jawaban pemohon</strong>
 <p>{{ $p->jadwalTawaran() }}<br>{{ $p->tawaran['alasan'] }}</p>
@@ -77,14 +124,28 @@
 <button name="aksi" value="bayar" class="btn">Verifikasi pembayaran</button>
 <textarea name="alasan" placeholder="Alasan penolakan"></textarea><button name="aksi" value="tolak_bukti" class="btn danger">Tolak bukti</button>
 @elseif((!$t || $t->status==='terverifikasi') && in_array('verifikasi',$aksi))
+<p class="muted">Cocokkan pemohon, aset, dan jadwal sebelum serah terima.</p>
 <button name="aksi" value="pakai" class="btn">Serahkan aset</button>
 @endif
 @elseif($p->status->value==='dipakai' && in_array('verifikasi',$aksi))
-<h3>Catat pengembalian</h3>
-<label>Kondisi<select name="kondisi"><option value="baik">Baik</option><option value="rusak">Rusak</option><option value="hilang">Hilang</option></select></label>
-@if($p->aset->jenis==='kendaraan')<label>Km akhir<input name="km_akhir" type="number" min="0" required></label>@endif
-<label>Foto kondisi<input name="foto" type="file" accept="image/*" capture="environment" required></label>
-<label>Catatan<textarea name="catatan"></textarea></label>
+<div class="row">
+    <h3>Catat pengembalian</h3>
+    @if($p->terlambat())<span class="badge terlambat">Terlambat {{ $p->selesai->locale('id')->diffForHumans(null,true) }}</span>@endif
+</div>
+<p class="muted">Batas pengembalian {{ $p->selesai->setTimezone('Asia/Makassar')->translatedFormat('j F Y · H:i') }} WITA</p>
+<fieldset class="kondisi">
+    <legend>Kondisi</legend>
+    <div class="row">
+        @foreach(['baik','rusak','hilang'] as $kondisi)
+        <label class="btn secondary">
+            <input type="radio" name="kondisi" value="{{ $kondisi }}" required @checked(old('kondisi')===$kondisi)>{{ ucfirst($kondisi) }}
+        </label>
+        @endforeach
+    </div>
+</fieldset>
+@if($p->aset->jenis==='kendaraan')<label>Km akhir<input name="km_akhir" type="number" min="0" max="99999999" value="{{ old('km_akhir') }}" required></label>@endif
+<label>Foto kondisi<input name="foto" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+<label>Catatan<textarea name="catatan" maxlength="500">{{ old('catatan') }}</textarea></label>
 <button name="aksi" value="kembali" class="btn">Simpan pengembalian</button>
 @endif
 </form>

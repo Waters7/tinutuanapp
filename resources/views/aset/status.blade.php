@@ -23,7 +23,7 @@
 @endif
 @if(in_array($p->status->value,['disetujui','dipakai']) && ($p->jenis==='pinjam' || $p->tagihan?->status==='terverifikasi'))
 <div style="text-align:center">
-{!! kode_qr(url('/panel/peminjaman?q='.urlencode($p->kode)), 186) !!}
+{!! kode_qr(url('/panel/peminjaman?kode='.urlencode($p->kode)).'#detail', 186) !!}
 <p>Tunjukkan kode ini saat serah terima dan pengembalian.</p>
 </div>
 @endif

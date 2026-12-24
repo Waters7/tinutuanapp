@@ -7,6 +7,8 @@
 <br><table><tr><td>Poltekkes Kemenkes Manado<br><br><br><br>Pejabat berwenang</td><td>Penyewa<br><br><br><br>{{ $p->pemohon }}</td></tr></table>
 @else
 <h1>Kalender akademik · {{ $awal->translatedFormat('F') }} – {{ $akhir->translatedFormat('F Y') }}</h1>
+<p>{{ $kodeProdi ? 'Prodi '.$kodeProdi.' dan agenda umum' : 'Semua program studi' }}</p>
+@if($agenda->isEmpty())<p>Belum ada agenda pada semester ini.</p>@endif
 <table>@foreach($agenda as $a)<tr><td>{{ $a->mulai }} – {{ $a->selesai }}</td><td>{{ $a->judul }} · {{ $a->prodi_kode ?: 'Semua prodi' }} {{ $a->memblokir_layanan ? '· Layanan tutup' : '' }}</td></tr>@endforeach</table>
 @endisset
 </body></html>

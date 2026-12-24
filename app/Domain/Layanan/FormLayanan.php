@@ -18,10 +18,14 @@ class FormLayanan extends FormRequest
 
         return match ($this->route()->getName()) {
             'legalisir.baru' => [
-                'nim' => 'required|string|max:30|exists:mahasiswa_alumni,nim',
+                'nim' => 'required|string|max:30',
+                'manual' => 'nullable|boolean', 'nama' => [Rule::requiredIf($this->boolean('manual')), 'nullable', 'string', 'max:255'],
+                'prodi_kode' => 'nullable|string|exists:prodi,kode',
+                'no_wa' => ['nullable', 'string', 'regex:/^(?:0|\+?62)8[0-9]{8,11}$/D'],
                 'jenis_dokumen' => 'required|in:ijazah,transkrip,lainnya', 'jumlah_lembar' => 'required|integer|min:1|max:1000',
-                'nomor_ijazah' => 'nullable|string|max:100', 'terbit' => 'accepted',
-                'kunjungan' => 'nullable|string|exists:kunjungan,kode',
+                'nomor_ijazah' => [Rule::requiredIf($this->boolean('manual')), 'nullable', 'string', 'max:255'], 'terbit' => 'accepted',
+                'nomor_awal' => 'nullable|string|max:255',
+                'kunjungan' => 'nullable|string|max:255',
             ],
             'legalisir.tahap' => ['status' => 'required|in:diterima,diproses,ditandatangani,siap_diambil', 'diambil_oleh' => 'required_if:status,siap_diambil|nullable|string|max:255'],
             'paket.baru' => ['foto' => $foto, 'kurir' => $teks, 'resi' => $teks, 'pemilik_pegawai_id' => ['required', Rule::exists('pegawai', 'id')->where('aktif', true)], 'kirim' => 'nullable|boolean'],
@@ -29,6 +33,7 @@ class FormLayanan extends FormRequest
             'surat.masuk' => $surat + ['nomor_surat' => $teks, 'asal' => $teks, 'tanggal_terima' => 'required|date_format:Y-m-d|after_or_equal:tanggal_surat'],
             'surat.keluar' => $surat + ['kode_klasifikasi' => 'required|regex:/^[A-Za-z0-9.-]{1,40}$/', 'tujuan' => $teks, 'penandatangan' => $teks],
             'surat.disposisi' => ['ke_unit_id' => 'required|integer|exists:unit_kerja,id', 'catatan' => $panjang],
+            'surat.tahap' => ['status' => 'required|in:baru,diproses'],
             'lapor.pin' => ['pos_jaga_id' => 'required|integer', 'pin' => 'required|digits_between:4,6'],
             'lapor.baru' => [
                 'petugas_id' => ['required', 'integer', Rule::exists('pegawai', 'id')->where('aktif', true)->where('is_security', true)],

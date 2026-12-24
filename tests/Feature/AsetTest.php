@@ -128,12 +128,20 @@ it('mengikat identitas pegawai lalu memproses serah terima dan pengembalian', fu
     $this->post($url, ['aksi' => 'verifikasi'])->assertSessionDoesntHaveErrors();
     $this->actingAs(User::role('pejabat_penyetuju')->firstOrFail());
     $this->post($url, ['aksi' => 'setujui'])->assertSessionDoesntHaveErrors();
-    $this->actingAs($pegawai)->get('/permohonan/'.$p->kode)->assertOk()->assertSee('Tunjukkan kode');
+    $this->actingAs($pegawai)->get('/permohonan/'.$p->kode)->assertOk()->assertSee('Tunjukkan kode')->assertSee('Kode QR');
+    $pindai = '/panel/peminjaman?kode='.$p->kode;
+    $this->actingAs(User::role('pejabat_penyetuju')->firstOrFail())->get($pindai)->assertForbidden();
     $this->actingAs(User::role('admin_umum')->firstOrFail());
+    $this->get('/panel/peminjaman?kode='.substr($p->kode, 0, -1))->assertOk()
+        ->assertSee('Kode tidak ditemukan')->assertDontSee('Serahkan aset');
+    $this->get(strtolower($pindai))->assertOk()->assertSee($p->kode)->assertSee('Serahkan aset');
+    expect($p->fresh()->status)->toBe(Status::Disetujui);
     $this->post($url, ['aksi' => 'pakai'])->assertSessionDoesntHaveErrors();
+    $this->get($pindai)->assertOk()->assertSee('Catat pengembalian')->assertDontSee('Serahkan aset');
     $this->post($url, ['aksi' => 'kembali', 'kondisi' => 'baik', 'foto' => UploadedFile::fake()->image('kondisi.jpg')])->assertSessionDoesntHaveErrors();
     expect($p->fresh()->status)->toBe(Status::Dikembalikan);
     $this->assertDatabaseHas('pengembalian', ['peminjaman_id' => $p->id, 'kondisi' => 'baik']);
+    $this->get($pindai)->assertOk()->assertSee('Kode tidak ditemukan')->assertDontSee('Catat pengembalian');
 });
 
 it('memerlukan verifikasi keuangan sebelum sewa bisa digunakan', function () {
@@ -144,9 +152,11 @@ it('memerlukan verifikasi keuangan sebelum sewa bisa digunakan', function () {
     $this->post($url, ['aksi' => 'verifikasi'])->assertSessionDoesntHaveErrors();
     $this->post($url, ['aksi' => 'setujui'])->assertSessionDoesntHaveErrors();
     $this->post($url, ['aksi' => 'pakai'])->assertSessionHasErrors('status');
+    $this->get('/panel/peminjaman?kode='.$p->kode)->assertOk()->assertSee('Kode tidak ditemukan')->assertDontSee('Serahkan aset');
     $this->post(KelolaPinjaman::tautan($p), ['bukti' => UploadedFile::fake()->create('bukti.pdf', 10, 'application/pdf')])->assertSessionDoesntHaveErrors();
     $this->actingAs(User::role('keuangan')->firstOrFail())->post($url, ['aksi' => 'bayar'])->assertSessionDoesntHaveErrors();
     expect($p->fresh()->tagihan->status)->toBe('terverifikasi');
+    $this->actingAs(User::role('admin_umum')->firstOrFail())->get('/panel/peminjaman?kode='.$p->kode)->assertOk()->assertSee('Serahkan aset');
     $this->get(KelolaPinjaman::tautan($p).'&pdf=1')->assertOk()->assertHeader('content-type', 'application/pdf');
 });
 
