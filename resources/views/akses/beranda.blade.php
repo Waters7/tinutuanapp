@@ -35,6 +35,7 @@
 <aside>
 <livewire:antrian-lobi/>
 <a href="/booking/status" class="pintas"><span class="simbol"><x-heroicon-o-calendar-days width="28"/></span><span><strong>Punya janji temu?</strong><span>Cek status booking</span></span><x-heroicon-o-chevron-right width="21"/></a>
+<a href="{{ route('legalisir.cek') }}" class="pintas" style="background:#e1f2e5"><span class="simbol"><x-heroicon-o-document-check width="28"/></span><span><strong>Cek legalisir</strong><span>Lihat apakah siap diambil</span></span><x-heroicon-o-chevron-right width="21"/></a>
 </aside>
 </div>
 </main>

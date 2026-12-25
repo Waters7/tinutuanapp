@@ -71,6 +71,9 @@ class RiwayatController extends Controller
                 $detail[] = $label.$data[$key];
             }
         }
+        if (is_string($data['modul'] ?? null) && preg_match('/^[a-z-]{2,32}$/D', $data['modul'])) {
+            $detail[] = ucfirst(str_replace('-', ' ', $data['modul']));
+        }
         if (is_string($data['status'] ?? null) && preg_match('/^[a-z_]{2,32}$/D', $data['status'])) {
             $awal = ucfirst(str_replace('_', ' ', $data['status']));
             if (is_string($data['baru'] ?? null) && preg_match('/^[a-z_]{2,32}$/D', $data['baru'])) {

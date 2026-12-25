@@ -7,6 +7,7 @@ use App\Domain\Aset\Status;
 use App\Domain\Kalender\Agenda;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -296,4 +297,28 @@ it('mewajibkan alasan saat petugas aset membatalkan peminjaman yang disetujui', 
 
     expect($p->fresh())->status->toBe(Status::Batal)->alasan->toBe('Ruang diperbaiki')
         ->and(KelolaPinjaman::cek($this->aset, $this->tanggal, 'pagi'))->toBeNull();
+});
+
+it('membagi daftar permintaan per halaman dan tetap membuka permintaan yang dipilih', function (): void {
+    foreach (range(1, 27) as $i) {
+        $mulai = now()->addDays($i);
+        $item[$i] = Peminjaman::create(['kode' => 'PJ-UJI-'.$i, 'aset_id' => $this->aset->id, 'jenis' => 'pinjam', 'pemohon' => 'Pemohon '.$i,
+            'instansi' => 'HIMA', 'keperluan' => 'Rapat', 'jumlah_peserta' => 5, 'mulai' => $mulai, 'selesai' => $mulai->copy()->addHours(2),
+            'status' => Status::Diajukan, 'akses_hash' => hash('sha256', (string) $i)]);
+    }
+    $this->actingAs(User::role('admin_umum')->firstOrFail());
+
+    $this->get('/panel/peminjaman?pilih='.$item[1]->id)->assertOk()->assertSee('Menunggu 27')
+        ->assertViewHas('daftar', fn ($daftar): bool => $daftar->count() === 25)
+        ->assertViewHas('p', fn (Peminjaman $p): bool => $p->is($item[1]));
+    $this->get('/panel/peminjaman?tab=Menunggu&page=2')->assertOk()->assertSee('Pemohon 2')->assertViewHas('daftar', fn ($daftar): bool => $daftar->count() === 2);
+});
+
+it('menyaring katalog dan menampilkan riwayat kondisi aset', function (): void {
+    $p = Peminjaman::create(['kode' => 'PJ-RIWAYAT', 'aset_id' => $this->aset->id, 'jenis' => 'pinjam', 'pemohon' => 'Pemakai Lama', 'instansi' => 'HIMA', 'keperluan' => 'Rapat',
+        'jumlah_peserta' => 5, 'mulai' => now()->subDays(3), 'selesai' => now()->subDays(3)->addHours(2), 'status' => Status::Dikembalikan, 'akses_hash' => hash('sha256', 'r')]);
+    DB::table('pengembalian')->insert(['peminjaman_id' => $p->id, 'kondisi' => 'rusak', 'catatan' => 'Kursi patah', 'dikembalikan_pada' => now()]);
+    $this->actingAs(User::role('admin_umum')->firstOrFail());
+    $this->get('/panel/aset?q=AULA&id='.$this->aset->id)->assertOk()->assertSee('Pemakai Lama')->assertSee('Kursi patah');
+    $this->get('/panel/aset?jenis=kendaraan')->assertOk()->assertViewHas('daftar', fn ($daftar): bool => $daftar->every('jenis', 'kendaraan'));
 });

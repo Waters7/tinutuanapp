@@ -20,6 +20,7 @@
 <label style="flex:1 1 210px">Cari paket<input name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Kode, resi, kurir, atau nama"></label>
 <button class="btn" style="align-self:end">Cari</button>
 @if(request()->filled('q'))<a href="?status={{ $status }}">Hapus pencarian</a>@endif
+@include('layouts.unduh')
 </form>
 @if($staf && $antrian->count())
 <div class="pilihan">
@@ -98,7 +99,14 @@
 <button type="button" class="btn secondary" data-hapus>Ulangi</button>
 <small data-status role="status"></small>
 </div>
-<button class="btn">Catat serah terima</button></form></details></div>
+<button class="btn">Catat serah terima</button></form></details>
+<details><summary>Perbaiki data</summary>
+<form class="flow" method="post" action="{{ route('paket.koreksi',$p->id) }}" style="width:240px">@csrf
+<label>Kurir<input name="kurir" maxlength="255" value="{{ $p->kurir }}" required></label>
+<label>No. resi<input name="resi" maxlength="255" value="{{ $p->resi }}" required></label>
+<label>NIP pemilik<input name="nip" list="nip-pegawai" value="{{ $p->nip }}" required autocomplete="off"></label>
+<small>Ketik nama atau NIP lalu pilih pegawai.</small>
+<button class="btn secondary">Simpan perbaikan</button></form></details></div>
 @else
 Belum diserahkan
 @endif
@@ -110,6 +118,7 @@ Belum diserahkan
 {{ $daftar->links() }}
 </section>
 @if($staf)
+<datalist id="nip-pegawai">@foreach($pegawai as $p)<option value="{{ $p->nip }}">{{ $p->nama }} · {{ $p->unit }}</option>@endforeach</datalist>
 <aside class="card">
 <form class="flow" action="{{ route('paket.baru') }}" method="post" id="masuk-paket" enctype="multipart/form-data">@csrf
 <h2>Catat paket masuk</h2>

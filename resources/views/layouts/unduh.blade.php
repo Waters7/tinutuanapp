@@ -1,0 +1,1 @@
+<a class="btn secondary" href="{{ request()->fullUrlWithQuery(['format'=>'xlsx','page'=>null,'pilih'=>null]) }}" title="Mengikuti pencarian dan saringan yang dipakai"><x-heroicon-o-arrow-down-tray width="17"/>Unduh Excel</a>

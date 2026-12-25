@@ -2,7 +2,9 @@
 
 namespace App\Domain\Aset;
 
+use App\Domain\Laporan\UnduhData;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -58,16 +60,30 @@ class PanelAset
             $data->where(fn ($q) => $q->whereLike('kode', $cari)->orWhereLike('pemohon', $cari)
                 ->orWhereHas('aset', fn ($a) => $a->whereLike('nama', $cari)));
         }
-        $semua = $data->get();
-        $kelompok = [
-            'Menunggu' => $semua->filter->tentatif(), 'Disetujui' => $semua->where('status', Status::Disetujui),
-            'Sedang dipakai' => $semua->where('status', Status::Dipakai), 'Belum kembali' => $semua->filter->terlambat(),
-            'Selesai' => $semua->where('status', Status::Dikembalikan), 'Ditolak' => $semua->whereIn('status', [Status::Ditolak, Status::Batal]),
+        $grup = [
+            'Menunggu' => (clone $data)->whereIn('status', [Status::Diajukan, Status::Diverifikasi]),
+            'Disetujui' => (clone $data)->where('status', Status::Disetujui),
+            'Sedang dipakai' => (clone $data)->where('status', Status::Dipakai),
+            'Belum kembali' => (clone $data)->where('status', Status::Dipakai)->where('selesai', '<', now()),
+            'Selesai' => (clone $data)->where('status', Status::Dikembalikan),
+            'Ditolak' => (clone $data)->whereIn('status', [Status::Ditolak, Status::Batal]),
         ];
-        $tab = $r->input('tab') ?? collect($kelompok)->filter(fn ($g) => $g->count())->keys()->first() ?? 'Menunggu';
-        $daftar = $kelompok[$tab] ?? collect();
-        $konflik = $r->has('kode') ? [] : $this->daftarBentrok($daftar);
-        $p = $daftar->firstWhere('id', $r->integer('pilih')) ?? $daftar->first();
+        $kelompok = array_map(fn (Builder $q): int => $q->count(), $grup);
+        $tab = $r->input('tab');
+        if (! is_string($tab) || ! isset($grup[$tab])) {
+            $tab = array_key_first(array_filter($kelompok)) ?? 'Menunggu';
+        }
+        if ($r->query('format') === 'xlsx') {
+            return UnduhData::xlsx('peminjaman', ['Kode', 'Jenis', 'Aset', 'Pemohon', 'Instansi', 'Keperluan', 'Peserta', 'Mulai (WITA)', 'Selesai (WITA)', 'Status', 'Alasan', 'Tagihan', 'Status bayar'],
+                (clone $grup[$tab])->limit(UnduhData::BATAS + 1)->get(), fn (Peminjaman $p): array => [
+                    $p->kode, UnduhData::label($p->jenis), $p->aset->nama, $p->pemohon, $p->instansi, $p->keperluan, $p->jumlah_peserta,
+                    UnduhData::waktu($p->mulai), UnduhData::waktu($p->selesai), UnduhData::label($p->status->value), $p->alasan, $p->tagihan?->jumlah, UnduhData::label($p->tagihan?->status),
+                ]);
+        }
+        $daftar = (clone $grup[$tab])->paginate(25)->withQueryString();
+        $konflik = $r->has('kode') ? [] : $this->daftarBentrok($daftar->getCollection());
+        $p = $r->filled('pilih') ? (clone $grup[$tab])->find($r->integer('pilih')) : null;
+        $p ??= $daftar->first();
         $aksi = array_filter(['verifikasi', 'setujui', 'bayar'], fn ($a) => $p && KelolaPinjaman::boleh($user, $p, $a));
         $pengembalian = $petugasAset && $p?->status === Status::Dikembalikan
             ? DB::table('pengembalian')->where('peminjaman_id', $p->id)->whereNull('deleted_at')->first()
@@ -86,13 +102,30 @@ class PanelAset
 
     public function master(Request $r)
     {
-        $daftar = Aset::with('tarif')->get();
-        $a = $daftar->find($r->integer('id')) ?? new Aset;
+        $r->validate(['id' => 'nullable|integer', 'q' => 'nullable|string|max:100', 'jenis' => ['nullable', Rule::in(Aset::JENIS)], 'keadaan' => 'nullable|in:aktif,nonaktif']);
+        $daftar = Aset::with('tarif')->withCount(['peminjaman as dipakai' => fn (Builder $q) => $q->where('status', Status::Dipakai)])
+            ->when($r->filled('jenis'), fn (Builder $q) => $q->where('jenis', $r->input('jenis')))
+            ->when($r->filled('keadaan'), fn (Builder $q) => $q->where('aktif', $r->input('keadaan') === 'aktif'))
+            ->when($r->filled('q'), function (Builder $q) use ($r): void {
+                $cari = '%'.$r->input('q').'%';
+                $q->where(fn (Builder $q) => $q->whereLike('kode', $cari)->orWhereLike('nama', $cari)->orWhereLike('lokasi', $cari));
+            })->orderBy('jenis')->orderBy('nama')->get();
+        if ($r->query('format') === 'xlsx') {
+            return UnduhData::xlsx('aset', ['Kode', 'Nama', 'Jenis', 'Lokasi', 'Kapasitas', 'Jumlah unit', 'Sedang dipakai', 'Aktif', 'Bisa dipinjam', 'Bisa disewa', 'Tarif', 'Satuan', 'Dasar penetapan'],
+                $daftar, fn (Aset $a): array => [
+                    $a->kode, $a->nama, UnduhData::label($a->jenis), $a->lokasi, $a->kapasitas, $a->unit_jumlah, $a->dipakai, $a->aktif ? 'Ya' : 'Tidak',
+                    $a->bisa_dipinjam ? 'Ya' : 'Tidak', $a->bisa_disewa ? 'Ya' : 'Tidak', $a->tarif?->harga, $a->tarif?->satuan, $a->tarif?->dasar_penetapan,
+                ]);
+        }
+        $a = Aset::with('tarif')->find($r->integer('id')) ?? new Aset;
+        $pemakaian = $a->exists ? DB::table('peminjaman as p')->leftJoin('pengembalian as b', fn ($j) => $j->on('b.peminjaman_id', '=', 'p.id')->whereNull('b.deleted_at'))
+            ->where('p.aset_id', $a->id)->whereNull('p.deleted_at')->whereIn('p.status', [Status::Dipakai->value, Status::Dikembalikan->value])
+            ->latest('p.mulai')->limit(10)->get(['p.kode', 'p.pemohon', 'p.instansi', 'p.mulai', 'p.status', 'b.kondisi', 'b.catatan', 'b.km_akhir']) : collect();
         $pejabat = User::role('pejabat_penyetuju')->get();
         $tugas = DB::table('penyetuju_aset')->get()->groupBy('jenis');
         $bolehMenugaskan = $r->user()->hasRole('super_admin');
 
-        return view('aset.master', compact('daftar', 'a', 'pejabat', 'tugas', 'bolehMenugaskan'));
+        return view('aset.master', compact('daftar', 'a', 'pemakaian', 'pejabat', 'tugas', 'bolehMenugaskan'));
     }
 
     public function simpan(Request $r)

@@ -23,6 +23,10 @@
 .rekap-grafik span{height:100%;display:block;background:var(--green);border-radius:inherit}
 .rekap-catatan{padding:16px 22px;border-top:1px solid var(--line);font-size:13px}
 .rekap-isi td.rekap-kosong{padding:40px 18px;text-align:center;font-weight:500}
+.survei{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:28px}
+.survei-baris{margin-top:12px}.survei-baris .rekap-grafik{flex:1;width:auto}.survei-baris>span{min-width:18px}
+.survei-ulasan{padding:12px 0;border-bottom:1px solid var(--line)}.survei-ulasan:last-child{border:0}
+@media(max-width:760px){.survei{grid-template-columns:minmax(0,1fr)}}
 .rekap-kosong svg{display:block;margin:0 auto 14px;color:var(--green)}
 @media(max-width:680px){
     .rekap-isi table{display:block;min-width:0}
@@ -73,6 +77,30 @@
     </div>
     @include('kunjungan.tabel')
 </section>
+@if($survei && $survei['nilai']->isNotEmpty())
+@php($totalSurvei = $survei['nilai']->sum())
+<section class="card survei">
+    <div>
+        <h2>Survei kepuasan</h2>
+        <p class="muted">{{ $totalSurvei }} penilaian · 1 sangat tidak puas, 5 sangat puas</p>
+        @foreach(range(5, 1) as $nilai)
+            @php($suara = (int) ($survei['nilai'][$nilai] ?? 0))
+            <div class="rekap-angka survei-baris"><span>{{ $nilai }}</span>
+                <div class="rekap-grafik" aria-hidden="true"><span style="width:{{ round(100 * $suara / $totalSurvei, 2) }}%"></span></div>
+                <span>{{ $suara }}</span></div>
+        @endforeach
+    </div>
+    <div>
+        <h2>Komentar terbaru</h2>
+        @forelse($survei['komentar'] as $ulasan)
+            <div class="survei-ulasan"><p>{{ $ulasan->komentar }}</p>
+                <small>Nilai {{ $ulasan->nilai }} · {{ $ulasan->keperluan }} · {{ $ulasan->kode }} · {{ \App\Domain\Kunjungan\Layanan::waktu($ulasan->created_at, 'j M Y H.i') }}</small></div>
+        @empty
+            <p class="muted">Belum ada komentar pada periode ini.</p>
+        @endforelse
+    </div>
+</section>
+@endif
 @endsection
 @push('scripts')
 <script>

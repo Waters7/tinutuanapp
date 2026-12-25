@@ -6,6 +6,7 @@ use App\Domain\Aset\Aset;
 use App\Domain\Aset\KelolaPinjaman as K;
 use App\Domain\Aset\Peminjaman;
 use App\Domain\Kunjungan\Ekspor;
+use App\Domain\Laporan\UnduhData;
 use App\Domain\Master\Prodi;
 use App\Http\Requests\AgendaRequest;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -122,11 +123,23 @@ class Kalender
         return Pdf::loadView('aset.pdf', compact('agenda', 'awal', 'akhir', 'kodeProdi'))->download('kalender-semester.pdf');
     }
 
-    public function kelola(Request $r, SinkronAgenda $sinkron): View
+    public function kelola(Request $r, SinkronAgenda $sinkron): View|Response
     {
-        $r->validate(['id' => 'nullable|integer', 'cari' => 'nullable|string|max:120']);
+        $r->validate(['id' => 'nullable|integer', 'cari' => 'nullable|string|max:120', 'jenis' => ['nullable', Rule::in(array_keys(Agenda::WARNA))],
+            'waktu' => 'nullable|in:mendatang,lewat,tutup']);
+        $hari = now(K::ZONA)->toDateString();
         $agenda = Agenda::when($r->filled('cari'), fn (Builder $q): Builder => $q->where('judul', 'like', '%'.$r->input('cari').'%'))
-            ->orderByDesc('mulai')->orderBy('judul')->paginate(15)->withQueryString();
+            ->when($r->filled('jenis'), fn (Builder $q): Builder => $q->where('jenis', $r->input('jenis')))
+            ->when($r->input('waktu') === 'mendatang', fn (Builder $q): Builder => $q->where('selesai', '>=', $hari))
+            ->when($r->input('waktu') === 'lewat', fn (Builder $q): Builder => $q->where('selesai', '<', $hari))
+            ->when($r->input('waktu') === 'tutup', fn (Builder $q): Builder => $q->where('memblokir_layanan', true))
+            ->orderByDesc('mulai')->orderBy('judul');
+        if ($r->query('format') === 'xlsx') {
+            return UnduhData::xlsx('agenda', self::KOLOM, $agenda->limit(UnduhData::BATAS + 1)->get(), fn (Agenda $a): array => [
+                $a->judul, $a->jenis, $a->mulai, $a->selesai, $a->memblokir_layanan ? 1 : 0, $a->prodi_kode,
+            ]);
+        }
+        $agenda = $agenda->paginate(15)->withQueryString();
         $a = $r->filled('id') ? Agenda::findOrFail($r->integer('id')) : new Agenda;
         abort_unless($a->dapatDiubah(), 403);
         $prodi = Prodi::orderBy('nama')->pluck('nama', 'kode');
@@ -149,9 +162,9 @@ class Kalender
     public function simpan(AgendaRequest $r): RedirectResponse
     {
         if ($r->hasFile('excel')) {
-            $jumlah = $this->impor($r->file('excel'));
+            [$jumlah, $dilewati] = $this->impor($r->file('excel'));
 
-            return to_route('kalender.kelola')->with('pesan', "$jumlah agenda berhasil diimpor.");
+            return to_route('kalender.kelola')->with('pesan', "$jumlah agenda berhasil diimpor.".($dilewati ? " $dilewati agenda yang sudah ada dilewati." : ''));
         }
 
         $a = $r->filled('id') ? Agenda::findOrFail($r->integer('id')) : new Agenda;
@@ -170,7 +183,8 @@ class Kalender
         return to_route('kalender.kelola')->with('pesan', 'Kalender diperbarui.');
     }
 
-    private function impor(UploadedFile $berkas): int
+    /** @return array{int, int} Jumlah agenda baru dan agenda yang dilewati karena sudah ada. */
+    private function impor(UploadedFile $berkas): array
     {
         try {
             $pembaca = (new Xlsx)->setReadDataOnly(true);
@@ -186,8 +200,8 @@ class Kalender
             throw ValidationException::withMessages(['excel' => 'Judul kolom belum sesuai. Gunakan templat agenda.']);
         }
 
-        return DB::transaction(function () use ($baris): int {
-            $jumlah = 0;
+        return DB::transaction(function () use ($baris): array {
+            $jumlah = $dilewati = 0;
             foreach ($baris as $index => $row) {
                 if (collect($row)->every(fn (mixed $isi): bool => blank($isi))) {
                     continue;
@@ -201,14 +215,20 @@ class Kalender
                 if ($cek->fails()) {
                     throw ValidationException::withMessages(['excel' => 'Baris '.($index + 2).' · '.$cek->errors()->first()]);
                 }
-                Agenda::create($cek->validated() + ['warna' => Agenda::WARNA[$jenis], 'sumber' => 'impor', 'dibuat_oleh' => auth()->id()]);
+                $data = $cek->validated();
+                if (Agenda::where(['judul' => $data['judul'], 'jenis' => $data['jenis'], 'mulai' => $data['mulai'], 'selesai' => $data['selesai'], 'prodi_kode' => $data['prodi_kode']])->exists()) {
+                    $dilewati++;
+
+                    continue;
+                }
+                Agenda::create($data + ['warna' => Agenda::WARNA[$jenis], 'sumber' => 'impor', 'dibuat_oleh' => auth()->id()]);
                 $jumlah++;
             }
-            if ($jumlah === 0) {
+            if ($jumlah + $dilewati === 0) {
                 throw ValidationException::withMessages(['excel' => 'Isi minimal satu baris agenda.']);
             }
 
-            return $jumlah;
+            return [$jumlah, $dilewati];
         });
     }
 }

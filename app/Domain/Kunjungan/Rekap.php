@@ -47,6 +47,7 @@ class Rekap
         if ($modul === 'kunjungan') {
             $kepala = [ucfirst($kelompok), 'Kunjungan', 'Tunggu (mnt)', 'Layanan (mnt)', 'Terlewat', 'Nilai / 5'];
             [$baris, $tersembunyi] = $this->kunjungan($awal, $akhir, $kelompok, $ringkas);
+            $survei = $ringkas || isset($filter['format']) ? null : $this->survei($awal, $akhir);
         } else {
             $kepala = ['Layanan', 'Status / arah', 'Acuan periode', 'Jumlah'];
             $sumber = $modul === 'ringkasan' ? $pilihan : [$modul => $pilihan[$modul]];
@@ -57,13 +58,30 @@ class Rekap
         $jumlah = array_sum(array_column($baris, $kolomJumlah));
         $sebelum = $awal->subDay()->toDateString();
         $sesudah = $akhir->addDay()->toDateString();
-        $data = compact('pilihan', 'modul', 'periode', 'tanggal', 'kelompok', 'judul', 'baris', 'kepala', 'tersembunyi', 'ringkas', 'kolomJumlah', 'jumlah', 'sebelum', 'sesudah');
+        $data = compact('pilihan', 'modul', 'periode', 'tanggal', 'kelompok', 'judul', 'baris', 'kepala', 'tersembunyi', 'ringkas', 'kolomJumlah', 'jumlah', 'sebelum', 'sesudah') + ['survei' => $survei ?? null];
 
         return match ($filter['format'] ?? null) {
             'pdf' => Pdf::loadView('kunjungan.tabel', $data)->setPaper('a4', 'landscape')->download("$modul-$tanggal.pdf"),
             'xlsx' => Excel::download(new Ekspor([$kepala, ...$baris]), "$modul-$tanggal.xlsx"),
             default => view('kunjungan.laporan', $data),
         };
+    }
+
+    /**
+     * Komentar bebas dapat memuat identitas, sehingga hanya disiapkan untuk pengelola layanan.
+     *
+     * @return array{nilai: Collection<int, int>, komentar: Collection<int, object>}
+     */
+    private function survei(CarbonImmutable $awal, CarbonImmutable $akhir): array
+    {
+        $query = DB::table('survei_kepuasan as s')->join('kunjungan as k', 'k.id', '=', 's.kunjungan_id')
+            ->whereNull('s.deleted_at')->whereNull('k.deleted_at')->whereBetween('k.waktu_masuk', [$awal->utc(), $akhir->utc()]);
+
+        return [
+            'nilai' => (clone $query)->groupBy('s.nilai')->selectRaw('s.nilai, count(*) as jumlah')->pluck('jumlah', 'nilai'),
+            'komentar' => $query->whereNotNull('s.komentar')->where('s.komentar', '!=', '')
+                ->latest('s.id')->limit(20)->get(['s.nilai', 's.komentar', 's.created_at', 'k.kode', 'k.keperluan']),
+        ];
     }
 
     /** @return array{list<array{string, int, ?float, ?float, ?int, ?float}>, bool} */

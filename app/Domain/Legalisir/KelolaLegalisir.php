@@ -2,6 +2,7 @@
 
 namespace App\Domain\Legalisir;
 
+use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class KelolaLegalisir
 {
@@ -25,7 +27,7 @@ class KelolaLegalisir
         return $alumni->status === 'lulus' && in_array($alumni->tahap_ijazah, [null, '', 'terbit', 'siap_diambil', 'diambil'], true);
     }
 
-    public function index(Request $request): View
+    public function index(Request $request): View|BinaryFileResponse
     {
         $request->validate(['nim' => 'nullable|string|max:30', 'q' => 'nullable|string|max:255',
             'status' => ['nullable', Rule::enum(StatusLegalisir::class)]]);
@@ -43,9 +45,18 @@ class KelolaLegalisir
                 $term = '%'.$request->q.'%';
                 $q->where(fn (Builder $q) => $q->whereLike('m.nama', $term)->orWhereLike('m.nim', $term)
                     ->orWhereLike('legalisir.nomor', $term)->orWhereLike('legalisir.nomor_ijazah', $term)->orWhereLike('k.kode', $term));
-            })->latest('legalisir.id')->paginate(30)->withQueryString();
+            })->latest('legalisir.id');
+        if ($request->query('format') === 'xlsx') {
+            return UnduhData::xlsx('legalisir', ['Nomor', 'Nama', 'NIM', 'Jenis dokumen', 'Lembar', 'Nomor ijazah', 'Status', 'Diterima (WITA)', 'Diambil oleh', 'Diambil (WITA)'],
+                $daftar->limit(UnduhData::BATAS + 1)->get(), fn (Legalisir $r): array => [
+                    $r->nomor, $r->nama, $r->nim, UnduhData::label($r->jenis_dokumen), $r->jumlah_lembar, $r->nomor_ijazah,
+                    UnduhData::label($r->status), UnduhData::waktu($r->created_at), $r->diambil_oleh, UnduhData::waktu($r->diambil_pada),
+                ]);
+        }
+        $daftar = $daftar->paginate(30)->withQueryString();
+        $jumlah = Legalisir::selectRaw('status, count(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status');
 
-        return view('layanan.legalisir', compact('alumni', 'boleh', 'prodi', 'kunjungan', 'tahapan', 'daftar', 'nim'));
+        return view('layanan.legalisir', compact('jumlah', 'alumni', 'boleh', 'prodi', 'kunjungan', 'tahapan', 'daftar', 'nim'));
     }
 
     private function alumni(FormLayanan $request): object
@@ -107,6 +118,51 @@ class KelolaLegalisir
         });
 
         return redirect()->route('legalisir.index')->with('success', 'Permohonan diterima dengan nomor '.$record->nomor);
+    }
+
+    public function koreksi(FormLayanan $request, int $id): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $id): void {
+            $item = Legalisir::lockForUpdate()->findOrFail($id);
+            abort_unless($item->dapatDikoreksi(), 409, 'Dokumen sudah ditandatangani.');
+            $item->update($request->validated());
+            audit('legalisir.koreksi', ['id' => $item->id]);
+        });
+
+        return back()->with('success', 'Data permohonan diperbaiki.');
+    }
+
+    public function batal(FormLayanan $request, int $id): RedirectResponse
+    {
+        $nomor = DB::transaction(function () use ($id): string {
+            $item = Legalisir::lockForUpdate()->findOrFail($id);
+            abort_unless($item->status === StatusLegalisir::Diterima->value, 409, 'Permohonan sudah diproses.');
+            $item->delete();
+
+            return $item->nomor;
+        });
+
+        return back()->with('success', 'Permohonan '.$nomor.' dibatalkan. Nomornya tidak dipakai ulang.');
+    }
+
+    public function formCek(): View
+    {
+        return view('layanan.cek-legalisir', ['tahapan' => StatusLegalisir::cases()]);
+    }
+
+    /** Alumni mencocokkan nomor dan NIM. Nama serta nomor ijazah tidak ditampilkan. */
+    public function cek(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['nomor' => 'required|string|max:255', 'nim' => 'required|string|max:30']);
+        $item = Legalisir::whereIn('nomor', [trim($data['nomor']), strtoupper(trim($data['nomor']))])
+            ->whereIn('mahasiswa_alumni_id', DB::table('mahasiswa_alumni')->where('nim', trim($data['nim']))->select('id'))->first();
+        if (! $item) {
+            throw ValidationException::withMessages(['nomor' => 'Nomor legalisir dan NIM tidak cocok. Periksa kembali keduanya.']);
+        }
+
+        return redirect()->route('legalisir.cek')->with('hasil', $item->only('nomor', 'status', 'jenis_dokumen', 'jumlah_lembar') + [
+            'diperbarui' => $item->updated_at->setTimezone('Asia/Makassar')->locale('id')->translatedFormat('j F Y H.i'),
+        ]);
     }
 
     public function tahap(FormLayanan $request, int $id): RedirectResponse

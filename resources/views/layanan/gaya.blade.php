@@ -6,7 +6,7 @@
 .lt h1{font-size:clamp(23px,2.2vw,28px);font-weight:800}
 .lt h2{font-size:19px;font-weight:800}.lt h3{font-size:16px;font-weight:800}
 .lt a:not(.btn){color:var(--hijau);font-weight:700}
-.lt .flow{display:flex;flex-direction:column;gap:14px}.lt .flow>.card{margin:0}
+.lt .flow,.lt.flow{display:flex;flex-direction:column;gap:14px}.lt .flow>.card{margin:0}
 .lt label{display:block;font-weight:700;font-size:13px}
 .lt input:not([type=checkbox],[type=radio]),.lt select,.lt textarea{width:100%;display:block;margin:5px 0 0;font:inherit;font-weight:500;min-height:43px;color:#14211B;background:white;border-radius:10px;border:1px solid #cfd9d2;padding:10px 12px}
 .lt textarea{min-height:88px;resize:vertical}.lt form{margin:0}.lt input[type=checkbox]{width:auto;accent-color:var(--hijau)}

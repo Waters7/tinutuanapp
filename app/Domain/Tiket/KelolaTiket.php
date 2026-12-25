@@ -2,7 +2,9 @@
 
 namespace App\Domain\Tiket;
 
+use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -16,10 +18,19 @@ use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as PenulisXlsx;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KelolaTiket
 {
+    private const BATAS_SELESAI = 30;
+
+    /** @return Builder<User> */
+    private function petugas(): Builder
+    {
+        return User::role(['admin_layanan', 'super_admin'])->where('aktif', true);
+    }
+
     private function daftar(bool $staf): Builder
     {
         return Tiket::with(['pemohon.pegawai.unitKerja', 'petugas'])
@@ -29,7 +40,7 @@ class KelolaTiket
             ])->when(! $staf, fn (Builder $q) => $q->where('pemohon_id', auth()->id()));
     }
 
-    public function index(Request $request): View
+    public function index(Request $request): View|BinaryFileResponse
     {
         $staf = $request->is('panel/*');
         $jenis = Tiket::JENIS;
@@ -40,7 +51,7 @@ class KelolaTiket
             return view('layanan.tiket', compact('staf', 'jenis', 'tenggat'));
         }
         $hari = $tenggat['hari_ini']->toDateString();
-        $daftar = $this->daftar($staf)
+        $query = $this->daftar($staf)
             ->when($staf && $request->boolean('saya'), fn (Builder $q) => $q->where('petugas_id', auth()->id()))
             ->when($request->filled('jenis'), fn (Builder $q) => $request->jenis === 'kontak'
                 ? $q->whereIn('jenis', array_filter(array_keys($jenis), fn (string $nilai): bool => str_starts_with($nilai, 'hubungi_')))
@@ -52,10 +63,23 @@ class KelolaTiket
             })
             ->when($request->prioritas === 'mendesak', fn (Builder $q) => $q->where('mendesak', true))
             ->when($request->prioritas === 'hari_ini', fn (Builder $q) => $q->whereDate('tenggat', $hari))
-            ->when($request->prioritas === 'terlambat', fn (Builder $q) => $q->where('tenggat', '<', $hari)->where('status', '!=', StatusTiket::Selesai->value))
-            ->orderByDesc('mendesak')->orderBy('tenggat')->latest('id')->get()->groupBy('status');
+            ->when($request->prioritas === 'terlambat', fn (Builder $q) => $q->where('tenggat', '<', $hari)->where('status', '!=', StatusTiket::Selesai->value));
+        if ($request->query('format') === 'xlsx') {
+            return UnduhData::xlsx('tiket', ['Kode', 'Jenis', 'Pemohon', 'Unit', 'Rincian', 'Tenggat', 'Mendesak', 'Status', 'Petugas', 'Selesai', 'Total', 'Catatan hasil', 'Dibuat (WITA)'],
+                $query->latest('id')->limit(UnduhData::BATAS + 1)->get(), fn (Tiket $t): array => [
+                    $t->kode, $jenis[$t->jenis] ?? $t->jenis, $t->pemohon->name, $t->pemohon->pegawai?->unitKerja?->nama, $t->rincian, $t->tenggat->toDateString(),
+                    $t->mendesak ? 'Ya' : 'Tidak', UnduhData::label($t->status), $t->petugas?->name, $t->progres_selesai, $t->progres_total, $t->catatan_hasil, UnduhData::waktu($t->created_at),
+                ]);
+        }
+        $selesai = (clone $query)->where('status', StatusTiket::Selesai->value);
+        $daftar = $query->where('status', '!=', StatusTiket::Selesai->value)
+            ->orderByDesc('mendesak')->orderBy('tenggat')->latest('id')->get()
+            ->concat((clone $selesai)->latest('updated_at')->latest('id')->limit(self::BATAS_SELESAI)->get())
+            ->groupBy('status');
+        $jumlahSelesai = $selesai->count();
+        $rekan = $staf ? $this->petugas()->orderBy('name')->pluck('name', 'id') : collect();
 
-        return view('layanan.tiket', compact('staf', 'jenis', 'daftar'));
+        return view('layanan.tiket', compact('staf', 'jenis', 'daftar', 'jumlahSelesai', 'rekan'));
     }
 
     /** @return array{hari_ini: CarbonInterface, besok: CarbonInterface, minggu_ini: CarbonInterface} */
@@ -214,6 +238,40 @@ class KelolaTiket
         });
 
         return back()->with('success', 'Tiket masuk ke pekerjaan Anda.');
+    }
+
+    /** Petugas melepas atau mengalihkan tiketnya. Super admin dapat membantu saat petugas berhalangan. */
+    public function alih(FormLayanan $request, int $id): RedirectResponse
+    {
+        $tujuan = $request->integer('petugas_id') ?: null;
+        DB::transaction(function () use ($id, $tujuan): void {
+            $item = Tiket::lockForUpdate()->findOrFail($id);
+            abort_unless($item->petugas_id === auth()->id() || auth()->user()->hasRole('super_admin'), 403);
+            if ($item->status !== StatusTiket::Proses->value) {
+                throw ValidationException::withMessages(['petugas_id' => 'Hanya tiket yang sedang diproses yang dapat dialihkan.']);
+            }
+            if ($tujuan && ($tujuan === $item->petugas_id || ! $this->petugas()->whereKey($tujuan)->exists())) {
+                throw ValidationException::withMessages(['petugas_id' => 'Pilih petugas aktif lain untuk menerima tiket ini.']);
+            }
+            $lama = $item->petugas_id;
+            $item->update(['petugas_id' => $tujuan, 'status' => $tujuan ? StatusTiket::Proses->value : StatusTiket::Belum->value]);
+            audit('tiket.alih', ['id' => $item->id, 'dari' => $lama, 'ke' => $tujuan]);
+        });
+
+        return redirect()->route('tiket.panel')->with('success', $tujuan ? 'Tiket dialihkan. Progresnya tetap tersimpan.' : 'Tiket dilepas dan dapat diambil petugas lain.');
+    }
+
+    public function batal(FormLayanan $request, int $id): RedirectResponse
+    {
+        DB::transaction(function () use ($id): void {
+            $item = Tiket::where('pemohon_id', auth()->id())->lockForUpdate()->findOrFail($id);
+            if (! $item->dapatDibatalkan()) {
+                throw ValidationException::withMessages(['tiket' => 'Tiket sudah dikerjakan. Hubungi petugas layanan terpadu.']);
+            }
+            $item->delete();
+        });
+
+        return redirect()->route('tiket.saya')->with('success', 'Permintaan bantuan dibatalkan.');
     }
 
     public function progres(FormLayanan $request, int $id): RedirectResponse

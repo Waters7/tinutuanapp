@@ -96,7 +96,8 @@ $mode = fn ($d) => request()->fullUrlWithQuery(['tanggal'=>$d->toDateString()]);
 </div>
 @if(!$akademik)
 <div class="row tools"><div class="row"><span class="acara">Disetujui</span><span class="acara tentatif">Tentatif</span><span class="acara libur">Libur</span></div>
-@unless($kiosk)<a href="/pinjam" class="btn">+ Ajukan peminjaman</a>@endunless</div>
+@if(!$kiosk && ($pinjam || auth()->guest()))<a href="/pinjam" class="btn">+ Ajukan peminjaman</a>@endif
+@if(!$kiosk && auth()->guest())<a href="/sewa" class="btn secondary">Sewa untuk umum</a>@endif</div>
 @endif
 <div class="{{ $akademik?'agenda':'' }}"><div class="bungkus {{ $akademik ? 'kal-akademik' : '' }}">
 <table class="tabel">

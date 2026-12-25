@@ -26,7 +26,7 @@
 </header>
 <section>
 <div class="grid2" style="grid-template-columns:1fr 1fr;gap:4px;background:#e4e9e5;border-radius:14px;padding:4px">
-<a class="btn {{ $sewa?'secondary':'' }}" href="/pinjam">Pinjam (internal)</a><a class="btn {{ $sewa?'':'secondary' }}" href="/sewa">Sewa (pihak luar)</a>
+@if(auth()->guest() || auth()->user()->can('kelola pinjam'))<a class="btn {{ $sewa?'secondary':'' }}" href="/pinjam">Pinjam (internal)</a>@endif<a class="btn {{ $sewa?'':'secondary' }}" href="/sewa">Sewa (pihak luar)</a>
 </div>
 @forelse($aset as $a)
 <label class="pilih">

@@ -53,10 +53,11 @@
 @endunless
 @else
 <div class="row">
-@foreach($kelompok as $nama=>$items)
-<a class="btn {{ $tab===$nama?'':'secondary' }}" href="{{ request()->fullUrlWithQuery(['tab'=>$nama,'pilih'=>null]) }}">{{ $nama }} {{ $items->count() }}</a>
+@foreach($kelompok as $nama=>$jumlah)
+<a class="btn {{ $tab===$nama?'':'secondary' }}" href="{{ request()->fullUrlWithQuery(['tab'=>$nama,'pilih'=>null,'page'=>null]) }}">{{ $nama }} {{ $jumlah }}</a>
 @endforeach
 @if(request('q'))<a href="/panel/peminjaman">Hapus filter</a>@endif
+<a class="btn secondary" href="{{ request()->fullUrlWithQuery(['tab'=>$tab,'format'=>'xlsx','page'=>null,'pilih'=>null]) }}"><x-heroicon-o-arrow-down-tray width="17"/>Unduh Excel</a>
 </div>
 @endif
 <div @class(['permintaan','hasil-pindai'=>request()->has('kode')])>
@@ -74,6 +75,7 @@
 <td><span class="badge">{{ $item->terlambat()?'Terlambat':($bentrok?'Bentrok dengan '.$bentrok:'Kosong') }}</span>@if($item->tawaran)<small>Menunggu jawaban</small>@endif</td></tr>
 @empty<tr><td colspan="4">Belum ada permintaan.</td></tr>@endforelse
 </table>
+@if($daftar->hasPages())<div style="padding:14px 16px">{{ $daftar->links() }}</div>@endif
 </div>
 @endunless
 @if($p)

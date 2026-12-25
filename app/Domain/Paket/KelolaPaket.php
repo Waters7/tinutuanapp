@@ -3,23 +3,25 @@
 namespace App\Domain\Paket;
 
 use App\Domain\Integrasi\TautanWhatsapp;
+use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class KelolaPaket
 {
-    public function index(Request $request, TautanWhatsapp $wa): View
+    public function index(Request $request, TautanWhatsapp $wa): View|BinaryFileResponse
     {
         $request->validate(['q' => 'nullable|string|max:100', 'status' => 'nullable|in:belum_diambil,diambil,semua,lewat,hari_ini,minggu_ini']);
         $staf = $request->is('panel/*');
         $status = $request->query('status', 'belum_diambil');
         $query = Paket::join('pegawai as p', 'p.id', '=', 'paket.pemilik_pegawai_id')
             ->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
-            ->select('paket.*', 'p.nama', 'p.no_wa', 'u.nama as unit')->latest('tiba_pada');
+            ->select('paket.*', 'p.nama', 'p.nip', 'p.no_wa', 'u.nama as unit')->latest('tiba_pada');
         if (! $staf) {
             abort_unless($request->user()->pegawai_id, 403);
             $query->where('pemilik_pegawai_id', $request->user()->pegawai_id);
@@ -46,6 +48,13 @@ class KelolaPaket
             $cari = '%'.$request->q.'%';
             $query->where(fn (Builder $q) => $q->whereLike('paket.kode', $cari)->orWhereLike('resi', $cari)
                 ->orWhereLike('kurir', $cari)->orWhereLike('p.nama', $cari)->orWhereLike('diambil_oleh', $cari));
+        }
+        if ($request->query('format') === 'xlsx') {
+            return UnduhData::xlsx('paket', ['Kode', 'Kurir', 'Resi', 'Pemilik', 'Unit', 'Tiba (WITA)', 'Status', 'Diambil oleh', 'Diambil (WITA)'],
+                $query->limit(UnduhData::BATAS + 1)->get(), fn (Paket $p): array => [
+                    $p->kode, $p->kurir, $p->resi, $p->nama, $p->unit, UnduhData::waktu($p->tiba_pada),
+                    UnduhData::label($p->status), $p->diambil_oleh, UnduhData::waktu($p->diambil_pada),
+                ]);
         }
         $daftar = $query->paginate(25)->withQueryString();
         $pegawai = $staf ? DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
@@ -88,6 +97,23 @@ class KelolaPaket
         }
 
         return $response;
+    }
+
+    public function koreksi(FormLayanan $request, int $id): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $id): void {
+            $item = Paket::lockForUpdate()->findOrFail($id);
+            abort_if($item->status === StatusPaket::Diambil->value, 409, 'Paket sudah diserahkan.');
+            $item->fill($request->safe()->only(['kurir', 'resi']));
+            $item->pemilik_pegawai_id = (int) DB::table('pegawai')->where('nip', $request->validated('nip'))->value('id');
+            if ($item->isDirty('pemilik_pegawai_id')) {
+                $item->fill(['wa_dikirim_pada' => null, 'wa_pengingat_terakhir' => null]);
+            }
+            $item->save();
+            audit('paket.koreksi', ['id' => $item->id]);
+        });
+
+        return back()->with('success', 'Data paket diperbaiki. Kabari pemilik bila penerimanya berubah.');
     }
 
     public function serah(FormLayanan $request, int $id): RedirectResponse

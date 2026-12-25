@@ -2,6 +2,7 @@
 
 namespace App\Domain\Surat;
 
+use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -9,10 +10,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class KelolaSurat
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|BinaryFileResponse
     {
         $request->validate(['q' => 'nullable|string|max:255', 'tanggal' => 'nullable|date_format:Y-m-d',
             'jenis' => 'nullable|in:masuk,keluar', 'disposisi' => 'nullable|in:belum,baru,diproses,selesai',
@@ -51,8 +53,20 @@ class KelolaSurat
                 }
             });
         }
-        $daftar = $data->latest('id')->paginate(30)->withQueryString();
         $unit = DB::table('unit_kerja')->orderBy('nama')->pluck('nama', 'id');
+        if ($request->query('format') === 'xlsx') {
+            $isi = $data->latest('id')->limit(UnduhData::BATAS + 1)->get();
+
+            return $masuk
+                ? UnduhData::xlsx('surat-masuk', ['Nomor agenda', 'Nomor surat', 'Asal', 'Perihal', 'Tanggal surat', 'Tanggal terima', 'Disposisi'], $isi, fn (SuratMasuk $s): array => [
+                    $s->nomor_agenda, $s->nomor_surat, $s->asal, $s->perihal, $s->tanggal_surat, $s->tanggal_terima,
+                    $s->disposisi->map(fn (Disposisi $d): string => ($unit[$d->ke_unit_id] ?? '—').' ('.$d->status.')')->implode('; '),
+                ])
+                : UnduhData::xlsx('surat-keluar', ['Nomor surat', 'Klasifikasi', 'Tujuan', 'Perihal', 'Penandatangan', 'Tanggal surat'], $isi, fn (SuratKeluar $s): array => [
+                    $s->nomor_surat, $s->kode_klasifikasi, $s->tujuan, $s->perihal, $s->penandatangan, $s->tanggal_surat,
+                ]);
+        }
+        $daftar = $data->latest('id')->paginate(30)->withQueryString();
 
         return view('layanan.surat', compact('daftar', 'masuk', 'unit'));
     }
@@ -68,6 +82,24 @@ class KelolaSurat
             : SuratKeluar::create($data + ['nomor_surat' => nomor('surat_keluar', $data['kode_klasifikasi'])]));
 
         return back()->with('success', 'Nomor tercatat '.($surat->nomor_agenda ?? $surat->nomor_surat));
+    }
+
+    /** Nomor agenda dan nomor surat keluar tetap. Berkas lama dicatat di audit bila diganti. */
+    public function ubah(FormLayanan $request, int $id): RedirectResponse
+    {
+        $data = $request->safe()->except('file');
+        if ($request->hasFile('file')) {
+            $data['file_path'] = unggah($request->file('file'), 'surat');
+        }
+        DB::transaction(function () use ($request, $id, $data): void {
+            $model = $request->routeIs('surat.masuk.ubah') ? new SuratMasuk : new SuratKeluar;
+            $surat = $model->newQuery()->lockForUpdate()->findOrFail($id);
+            $berkasLama = isset($data['file_path']) ? $surat->file_path : null;
+            $surat->update($data);
+            audit($surat->getTable().'.ubah', ['id' => $surat->id] + array_filter(['berkas_lama' => $berkasLama]));
+        });
+
+        return back()->with('success', 'Data surat diperbarui.');
     }
 
     public function disposisi(FormLayanan $request, SuratMasuk $surat): RedirectResponse

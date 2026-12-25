@@ -23,13 +23,28 @@
 </select></label>
 @endif
 <button class="btn" style="align-self:end">Cari</button>
-<a href="{{ route('surat.index',['jenis'=>$masuk?'masuk':'keluar']) }}">Atur ulang</a></form>
+<a href="{{ route('surat.index',['jenis'=>$masuk?'masuk':'keluar']) }}">Atur ulang</a>
+@include('layouts.unduh')</form>
 @forelse($daftar as $r)
 <article class="card flow">
 <div class="between"><b>{{ $r->nomor_surat }}</b><span class="pill">{{ $r->tanggal_surat }}</span></div>
 <div><h3>{{ $r->perihal }}</h3><p>{{ $r->asal??$r->tujuan }}</p>
 <small>{{ $masuk?'Agenda '.$r->nomor_agenda.' · Diterima '.$r->tanggal_terima:'Ditandatangani '.$r->penandatangan }}</small></div>
 @if($r->file_path)<a href="{{ berkas($r->file_path) }}">Buka surat PDF</a>@endif
+<details @if(old('ubah_id')==$r->id) open @endif><summary>Ubah data{{ $r->file_path?'':' atau lampirkan PDF' }}</summary>
+<form class="flow" method="post" enctype="multipart/form-data" action="{{ route($masuk?'surat.masuk.ubah':'surat.keluar.ubah',$r->id) }}">@csrf
+<input type="hidden" name="ubah_id" value="{{ $r->id }}">
+@php($kolom=$masuk?['nomor_surat'=>'Nomor surat','asal'=>'Asal surat','perihal'=>'Perihal']:['tujuan'=>'Tujuan','penandatangan'=>'Penandatangan','perihal'=>'Perihal'])
+@foreach($kolom as $nama=>$label)
+<label>{{ $label }}<input name="{{ $nama }}" maxlength="255" required value="{{ old('ubah_id')==$r->id?old($nama):$r->$nama }}"></label>
+@endforeach
+<div class="row">
+@foreach($masuk?['tanggal_surat'=>'Tanggal surat','tanggal_terima'=>'Tanggal diterima']:['tanggal_surat'=>'Tanggal surat'] as $nama=>$label)
+<label>{{ $label }}<input type="date" name="{{ $nama }}" required value="{{ old('ubah_id')==$r->id?old($nama):$r->$nama }}"></label>
+@endforeach
+</div>
+<label>{{ $r->file_path?'Ganti surat PDF (opsional)':'Surat PDF' }}<input type="file" accept=".pdf" name="file"></label>
+<button class="btn secondary">Simpan perubahan</button></form></details>
 @if($masuk)
 @forelse($r->disposisi as $d)
 <div class="pilihan">
@@ -62,18 +77,19 @@
 @endforelse
 {{ $daftar->links() }}
 </section>
+@php($isian=fn($kolom,$awal='')=>old('ubah_id')?$awal:old($kolom,$awal))
 <aside class="card"><form method="post" class="flow" enctype="multipart/form-data" action="{{ route($masuk?'surat.masuk':'surat.keluar') }}">@csrf
 <h2>Catat surat {{ $masuk?'masuk':'keluar' }}</h2>
 @if($masuk)
-<label>Nomor surat<input name="nomor_surat" value="{{ old('nomor_surat') }}" required></label><label>Asal surat<input name="asal" value="{{ old('asal') }}" required></label>
-<label>Tanggal diterima<input type="date" name="tanggal_terima" value="{{ old('tanggal_terima',now('Asia/Makassar')->toDateString()) }}" required></label>
+<label>Nomor surat<input name="nomor_surat" value="{{ $isian('nomor_surat') }}" required></label><label>Asal surat<input name="asal" value="{{ $isian('asal') }}" required></label>
+<label>Tanggal diterima<input type="date" name="tanggal_terima" value="{{ $isian('tanggal_terima',now('Asia/Makassar')->toDateString()) }}" required></label>
 @else
-<label>Kode klasifikasi<input name="kode_klasifikasi" value="{{ old('kode_klasifikasi') }}" required></label>
-<label>Tujuan<input name="tujuan" value="{{ old('tujuan') }}" required></label>
-<label>Penandatangan<input name="penandatangan" value="{{ old('penandatangan') }}" required></label>
+<label>Kode klasifikasi<input name="kode_klasifikasi" value="{{ $isian('kode_klasifikasi') }}" required></label>
+<label>Tujuan<input name="tujuan" value="{{ $isian('tujuan') }}" required></label>
+<label>Penandatangan<input name="penandatangan" value="{{ $isian('penandatangan') }}" required></label>
 @endif
-<label>Tanggal surat<input type="date" name="tanggal_surat" value="{{ old('tanggal_surat',now('Asia/Makassar')->toDateString()) }}" required></label>
-<label>Perihal<input name="perihal" value="{{ old('perihal') }}" required></label>
+<label>Tanggal surat<input type="date" name="tanggal_surat" value="{{ $isian('tanggal_surat',now('Asia/Makassar')->toDateString()) }}" required></label>
+<label>Perihal<input name="perihal" value="{{ $isian('perihal') }}" required></label>
 <label>Surat PDF (opsional)<input type="file" accept=".pdf" name="file"></label>
 <button class="btn">Simpan dan buat nomor</button></form></aside>
 </div></div>

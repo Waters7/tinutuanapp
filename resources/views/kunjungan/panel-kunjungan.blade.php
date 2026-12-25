@@ -8,8 +8,11 @@
             <option value="">Semua kunjungan</option>
             <option value="berkunjung" @selected(request('status')==='berkunjung')>Masih berkunjung hari ini ({{ $berkunjung }})</option>
         </select>
-        <button class="btn secondary">Cari</button></form>
+        <input style="width:auto" type="date" name="tanggal" aria-label="Tanggal kunjungan" value="{{ request('tanggal') }}">
+        <button class="btn secondary">Cari</button>
+        @if(request()->anyFilled(['cari','status','tanggal']))<a href="{{ route('kunjungan.panel') }}">Atur ulang</a>@endif</form>
     @if($vip)<a class="btn" href="/panel/kunjungan/vip">Catat tamu VIP</a>@endif
+    @include('layouts.unduh')
     <a class="btn secondary" href="/kiosk">Buka kiosk</a>
 </div>
 <div class="card" style="overflow:auto">
@@ -40,7 +43,7 @@
             </td>
         </tr>
         @empty
-        <tr><td colspan="6">{{ request()->anyFilled(['cari','status']) ? 'Tidak ada kunjungan yang sesuai.' : 'Belum ada kunjungan.' }}</td></tr>
+        <tr><td colspan="6">{{ request()->anyFilled(['cari','status','tanggal']) ? 'Tidak ada kunjungan yang sesuai.' : 'Belum ada kunjungan.' }}</td></tr>
         @endforelse
         </tbody>
     </table>

@@ -71,6 +71,28 @@ class Layanan
         }, 3);
     }
 
+    /** Menutup layanan di loket ini lalu memberi nomor di layanan lain untuk kunjungan yang sama. */
+    public static function alihkan(int $loket, int $nomor, int $jenis): string
+    {
+        return DB::transaction(function () use ($loket, $nomor, $jenis): string {
+            abort_unless(DB::table('loket')->where('aktif', 1)->lockForUpdate()->find($loket), 404);
+            $a = Antrian::where('loket_id', $loket)->where('tanggal', self::hari())
+                ->whereIn('status', ['dipanggil', 'dilayani'])->whereKey($nomor)->lockForUpdate()->first();
+            if (! $a) {
+                throw ValidationException::withMessages(['aksi' => 'Antrian telah berubah. Periksa kembali nomor yang aktif.']);
+            }
+            if ((int) DB::table('jenis_layanan')->where('id', $jenis)->value('loket_id') === $loket) {
+                throw ValidationException::withMessages(['tujuan' => 'Pilih layanan di loket lain.']);
+            }
+            $now = now('UTC');
+            $a->update(['status' => 'selesai', 'mulai_layan' => $a->mulai_layan ?? $a->dipanggil_pada, 'selesai_pada' => $now]);
+            $baru = self::ambil($a->kunjungan_id, $jenis);
+            audit('antrian.alih', ['id' => $a->id, 'ke' => $baru->id]);
+
+            return $baru->kode_tampil;
+        }, 3);
+    }
+
     /** Mencatat tamu yang pulang tanpa diselesaikan melalui loket. */
     public static function keluar(int $id): string
     {

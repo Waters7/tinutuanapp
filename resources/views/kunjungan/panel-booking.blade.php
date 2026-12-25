@@ -37,8 +37,10 @@
             <option value="{{ $s }}" @selected(request('status')===$s)>{{ ucfirst(str_replace('_',' ',$s)) }}</option>
         @endforeach
     </select>
+    <input type="date" name="tanggal" aria-label="Tanggal janji temu" value="{{ request('tanggal') }}">
     <button class="btn secondary">Saring</button>
-    @if(request()->anyFilled(['pilih','cari','status']))<a href="{{ route('booking.panel') }}">Semua janji temu</a>@endif
+    @include('layouts.unduh')
+    @if(request()->anyFilled(['pilih','cari','status','tanggal']))<a href="{{ route('booking.panel') }}">Semua janji temu</a>@endif
 </form>
 @if(session('booking_url') && !$data->contains('id',session('booking_id')))
     <a href="{{ session('booking_url') }}">Lihat booking yang baru diperbarui</a>

@@ -4,17 +4,20 @@
 @include('layanan.gaya')
 <div class="lt flow">
 <div><h1>Legalisir</h1><p class="muted">Periksa data lulusan, terima permohonan, lalu catat setiap tahap hingga dokumen diambil.</p></div>
+<nav class="tabs" aria-label="Tahap legalisir">
+<a href="{{ request()->fullUrlWithQuery(['status'=>null,'page'=>null]) }}" @class(['on'=>!request('status')])>Semua {{ $jumlah->sum() }}</a>
+@foreach($tahapan as $tahap)
+<a href="{{ request()->fullUrlWithQuery(['status'=>$tahap->value,'page'=>null]) }}" @class(['on'=>request('status')===$tahap->value])>{{ ucfirst(str_replace('_',' ',$tahap->value)) }} {{ $jumlah[$tahap->value]??0 }}</a>
+@endforeach
+</nav>
 <div class="split">
 <section class="flow">
 <form class="card row" method="get">
 <label style="flex:1 1 200px">Cari permohonan<input type="search" name="q" placeholder="Nama, NIM, nomor, atau kode kunjungan" value="{{ request('q') }}"></label>
-<label>Tahap<select name="status"><option value="">Semua tahap</option>
-@foreach($tahapan as $tahap)
-<option value="{{ $tahap->value }}" @selected(request('status')===$tahap->value)>{{ ucfirst(str_replace('_',' ',$tahap->value)) }}</option>
-@endforeach
-</select></label>
+<input type="hidden" name="status" value="{{ request('status') }}">
 <button class="btn" style="align-self:end">Cari</button>
 <a href="{{ route('legalisir.index') }}">Atur ulang</a>
+@include('layouts.unduh')
 </form>
 @forelse($daftar as $r)
 <article class="card flow">
@@ -33,6 +36,17 @@
 @if($r->status==='siap_diambil')<label>Nama pengambil<input name="diambil_oleh" required></label>@endif
 <button class="btn">{{ ['diterima'=>'Mulai proses','diproses'=>'Sudah ditandatangani','ditandatangani'=>'Siap diambil','siap_diambil'=>'Catat pengambilan'][$r->status] }}</button>
 </form>
+@if($r->dapatDikoreksi())
+<details><summary>Perbaiki{{ $r->status==='diterima'?' atau batalkan':'' }}</summary>
+<form class="row" method="post" action="{{ route('legalisir.koreksi',$r->id) }}">@csrf
+<label>Jenis dokumen<select name="jenis_dokumen">@foreach(['ijazah'=>'Ijazah','transkrip'=>'Transkrip','lainnya'=>'Lainnya'] as $nilai=>$label)<option value="{{ $nilai }}" @selected($r->jenis_dokumen===$nilai)>{{ $label }}</option>@endforeach</select></label>
+<label>Jumlah lembar<input name="jumlah_lembar" type="number" min="1" max="1000" value="{{ $r->jumlah_lembar }}" required></label>
+<button class="btn secondary" style="align-self:end">Simpan perbaikan</button></form>
+@if($r->status==='diterima')
+<form method="post" action="{{ route('legalisir.batal',$r->id) }}" style="margin-top:12px" onsubmit="return confirm('Batalkan permohonan {{ $r->nomor }}? Nomornya tidak dipakai ulang.')">@csrf<button class="btn danger">Batalkan permohonan</button></form>
+@endif
+</details>
+@endif
 @endif
 </article>
 @empty

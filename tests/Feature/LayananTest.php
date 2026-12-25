@@ -287,3 +287,100 @@ it('membatasi pengingat paket ke paket terlambat dan mencatat klik WhatsApp tanp
     $this->get(route('paket.ingatkan', $item))->assertConflict();
     expect(DB::table('notifikasi')->where('terkait_type', 'pengingat')->count())->toBe(1);
 });
+
+it('mengalihkan atau melepas tiket tanpa menghilangkan progres', function (): void {
+    $rekan = User::factory()->create(['aktif' => true])->assignRole('admin_layanan');
+    $this->actingAs($this->pegawai)->post('/tiket', ['jenis' => 'scan', 'rincian' => 'Pindai arsip', 'progres_total' => 12, 'tenggat' => 'hari_ini'])->assertSessionHasNoErrors();
+    $item = Tiket::firstOrFail();
+    $url = '/panel/tiket/'.$item->id;
+    $this->actingAs($this->staf)->post($url.'/alih')->assertForbidden();
+    $this->post($url.'/ambil')->assertSessionHasNoErrors();
+    $this->post($url.'/progres', ['progres_selesai' => 5])->assertSessionHasNoErrors();
+    $this->actingAs($rekan)->post($url.'/alih', ['petugas_id' => $rekan->id])->assertForbidden();
+
+    $this->actingAs($this->staf)->get('/panel/tiket')->assertSee('Lepas atau alihkan tiket')->assertSee($rekan->name);
+    $this->post($url.'/alih', ['petugas_id' => $this->pegawai->id])->assertSessionHasErrors('petugas_id');
+    $this->post($url.'/alih', ['petugas_id' => $rekan->id])->assertSessionHasNoErrors();
+    expect($item->fresh())->petugas_id->toBe($rekan->id)->status->toBe('proses')->progres_selesai->toBe(5);
+
+    $this->actingAs(User::role('super_admin')->firstOrFail())->post($url.'/alih')->assertSessionHasNoErrors();
+    expect($item->fresh())->petugas_id->toBeNull()->status->toBe('belum')->progres_selesai->toBe(5);
+    $this->actingAs($this->pegawai)->post('/tiket/'.$item->id.'/batal')->assertSessionHasErrors('tiket');
+});
+
+it('membatalkan tiket milik sendiri sebelum dikerjakan', function (): void {
+    $this->actingAs($this->pegawai)->post('/tiket', ['jenis' => 'lainnya', 'rincian' => 'Salah kirim', 'tenggat' => 'besok'])->assertSessionHasNoErrors();
+    $item = Tiket::firstOrFail();
+    $this->get('/tiket')->assertSee('Batalkan permintaan');
+    $this->actingAs(User::role('super_admin')->firstOrFail())->post('/tiket/'.$item->id.'/batal')->assertNotFound();
+
+    $this->actingAs($this->pegawai)->post('/tiket/'.$item->id.'/batal')->assertSessionHasNoErrors();
+
+    $this->assertSoftDeleted($item);
+    $this->actingAs($this->staf)->get('/panel/tiket')->assertOk()->assertDontSee('Salah kirim');
+});
+
+it('membatasi tiket selesai di papan kerja tanpa mengubah jumlahnya', function (): void {
+    foreach (range(1, 32) as $i) {
+        Tiket::create(['kode' => 'TK-S'.$i, 'jenis' => 'lainnya', 'pemohon_id' => $this->pegawai->id, 'rincian' => 'Arsip', 'tenggat' => now(), 'status' => 'selesai']);
+    }
+
+    $this->actingAs($this->staf)->get('/panel/tiket')->assertOk()->assertViewHas('jumlahSelesai', 32)
+        ->assertViewHas('daftar', fn ($daftar): bool => $daftar['selesai']->count() === 30)->assertSee('Menampilkan 30 tiket terbaru');
+});
+
+it('memperbaiki, membatalkan dan mengecek legalisir tanpa membuka data pribadi', function (): void {
+    $this->actingAs($this->staf)->post('/panel/legalisir', ['nim' => '2020001', 'terbit' => 1, 'jenis_dokumen' => 'ijazah', 'jumlah_lembar' => 1, 'nomor_ijazah' => 'IJZ-77'])->assertSessionHasNoErrors();
+    $r = Legalisir::firstOrFail();
+    $this->post('/panel/legalisir/'.$r->id.'/koreksi', ['jenis_dokumen' => 'transkrip', 'jumlah_lembar' => 4])->assertSessionHasNoErrors();
+    expect($r->fresh())->jenis_dokumen->toBe('transkrip')->jumlah_lembar->toBe(4);
+
+    $this->post('/legalisir/cek', ['nomor' => $r->nomor, 'nim' => '2024001'])->assertSessionHasErrors('nomor');
+    $this->post('/legalisir/cek', ['nomor' => strtolower($r->nomor), 'nim' => '2020001'])->assertRedirect(route('legalisir.cek'));
+    $this->get('/legalisir/cek')->assertOk()->assertSee($r->nomor)->assertSee('4 lembar')->assertDontSee('IJZ-77')->assertDontSee('Mamahit');
+
+    $this->post('/panel/legalisir/'.$r->id, ['status' => 'diterima'])->assertSessionHasNoErrors();
+    $this->post('/panel/legalisir/'.$r->id.'/batal')->assertStatus(409);
+    $this->post('/panel/legalisir', ['nim' => '2020001', 'terbit' => 1, 'jenis_dokumen' => 'ijazah', 'jumlah_lembar' => 1])->assertSessionHasNoErrors();
+    $lain = Legalisir::latest('id')->firstOrFail();
+    $this->post('/panel/legalisir/'.$lain->id.'/batal')->assertSessionHasNoErrors();
+    $this->assertSoftDeleted($lain);
+});
+
+it('memperbaiki pemilik paket dan mengulang penanda pemberitahuan', function (): void {
+    [$lama, $baru] = DB::table('pegawai')->where('aktif', true)->orderBy('id')->limit(2)->get();
+    $paket = Paket::create(['kode' => 'PK-UJI', 'kurir' => 'JNE', 'resi' => '123', 'pemilik_pegawai_id' => $lama->id, 'foto_path' => 'paket/x.jpg', 'tiba_pada' => now(), 'wa_dikirim_pada' => now(), 'status' => 'belum_diambil']);
+    $url = route('paket.koreksi', $paket->id);
+    $this->actingAs($this->staf)->post($url, ['kurir' => 'JNE', 'resi' => '124', 'nip' => 'TIDAK-ADA'])->assertSessionHasErrors('nip');
+    $this->post($url, ['kurir' => 'JNE', 'resi' => '124', 'nip' => $baru->nip])->assertSessionHasNoErrors();
+    expect($paket->fresh())->pemilik_pegawai_id->toBe($baru->id)->resi->toBe('124')->wa_dikirim_pada->toBeNull();
+    $paket->fresh()->update(['status' => 'diambil']);
+    $this->post($url, ['kurir' => 'JNE', 'resi' => '125', 'nip' => $lama->nip])->assertStatus(409);
+});
+
+it('melampirkan surat susulan tanpa mengubah nomor agenda', function (): void {
+    $isi = ['perihal' => 'Undangan', 'tanggal_surat' => '2026-12-10', 'nomor_surat' => 'A-1', 'asal' => 'Dinas', 'tanggal_terima' => '2026-12-11'];
+    $this->actingAs($this->staf)->post('/panel/surat/masuk', $isi)->assertSessionHasNoErrors();
+    $surat = SuratMasuk::firstOrFail();
+    $pdf = UploadedFile::fake()->createWithContent('surat.pdf', "%PDF-1.4\n%%EOF");
+    $this->post(route('surat.masuk.ubah', $surat->id), ['asal' => 'Dinas Kesehatan', 'nomor_agenda' => 'PALSU', 'file' => $pdf] + $isi)->assertSessionHasNoErrors();
+    $ubah = $surat->fresh();
+    expect($ubah)->asal->toBe('Dinas Kesehatan')->nomor_agenda->toBe($surat->nomor_agenda)->file_path->not->toBeNull();
+    Storage::disk('local')->assertExists($ubah->file_path);
+    $this->actingAs($this->pegawai)->post(route('surat.masuk.ubah', $surat->id), $isi)->assertForbidden();
+});
+
+it('mencatat perkembangan, menyaring dan membuat berita acara untuk kejadian ringan', function (): void {
+    $item = Laporan::create(['pos_jaga_id' => DB::table('pos_jaga')->value('id'), 'nama_petugas' => 'Penjaga', 'kategori' => 'fasilitas', 'tingkat' => 'ringan',
+        'lokasi' => 'Gedung Uji', 'waktu_kejadian' => '2026-12-20 16:30:00', 'kronologi' => 'Lampu padam', 'ip_hash' => 'x', 'status' => 'baru']);
+    $this->actingAs(User::role('kepala_keamanan')->firstOrFail());
+    $url = '/panel/laporan-kejadian/'.$item->id;
+    $this->post($url.'/tindak', ['status' => 'baru', 'catatan' => 'Diperiksa'])->assertSessionHasNoErrors();
+    $this->post($url.'/tindak', ['status' => 'ditindaklanjuti', 'catatan' => 'Menunggu suku cadang', 'catat' => 1])->assertSessionHasNoErrors();
+    expect($item->fresh()->status)->toBe('ditindaklanjuti')->and($item->tindakan()->count())->toBe(2);
+    $this->get('/panel/laporan-kejadian?mulai=2026-12-21&sampai=2026-12-21&q=lampu')->assertOk()->assertSee('Gedung Uji')->assertSee('Perkembangan');
+    $this->get('/panel/laporan-kejadian?sampai=2026-12-20')->assertOk()->assertDontSee('Gedung Uji');
+    $this->post($url.'/berita')->assertSessionHasNoErrors();
+    Storage::disk('local')->assertExists($item->berita()->firstOrFail()->file_pdf_path);
+    $this->post($url.'/berita')->assertStatus(409);
+});

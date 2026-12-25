@@ -2,11 +2,15 @@
 
 namespace App\Domain\Keamanan;
 
+use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
 use App\Domain\Master\Notifikasi;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -17,6 +21,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KelolaLaporan
@@ -73,8 +78,7 @@ class KelolaLaporan
                 $item->foto()->create(['path' => unggah($file, 'keamanan')]);
             }
             if ($item->tingkat === 'berat') {
-                $item->berita()->create(['nomor' => nomor('berita_acara'), 'isi' => $item->kronologi."\n\nPihak terlibat — ".($item->pihak_terlibat ?: 'Belum dicatat')."\nSaksi — ................\nBarang bukti — foto terlampir"]);
-                $this->simpanDraf($item->fresh());
+                $this->buatBerita($item);
                 foreach (User::role('kepala_keamanan')->where('aktif', true)->get() as $kepala) {
                     $catatan = Notifikasi::create([
                         'kanal' => 'email', 'tujuan' => $kepala->email, 'status' => 'menunggu',
@@ -90,8 +94,10 @@ class KelolaLaporan
         return redirect('/lapor')->with('terkirim', true);
     }
 
-    public function index(Request $request): View
+    public function index(Request $request): View|BinaryFileResponse
     {
+        $request->validate(['q' => 'nullable|string|max:100', 'kategori' => 'nullable|in:pelanggaran,fasilitas,keamanan', 'pos' => 'nullable|integer',
+            'mulai' => 'nullable|date_format:Y-m-d', 'sampai' => 'nullable|date_format:Y-m-d|after_or_equal:mulai']);
         $status = $request->enum('status', StatusLaporan::class);
         $berat = $request->boolean('berat');
         $jumlahBerat = Laporan::where('tingkat', 'berat')->where('status', StatusLaporan::Baru)->count();
@@ -99,9 +105,43 @@ class KelolaLaporan
             ->when($request->filled('laporan'), fn ($query) => $query->whereKey($request->integer('laporan')))
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when($berat, fn ($query) => $query->where('tingkat', 'berat'))
-            ->latest('id')->paginate(20)->withQueryString();
+            ->when($request->filled('kategori'), fn ($query) => $query->where('kategori', $request->input('kategori')))
+            ->when($request->filled('pos'), fn ($query) => $query->where('pos_jaga_id', $request->integer('pos')))
+            ->when($request->filled('mulai'), fn ($query) => $query->where('waktu_kejadian', '>=', CarbonImmutable::parse($request->input('mulai'), 'Asia/Makassar')->utc()))
+            ->when($request->filled('sampai'), fn ($query) => $query->where('waktu_kejadian', '<', CarbonImmutable::parse($request->input('sampai'), 'Asia/Makassar')->addDay()->utc()))
+            ->when($request->filled('q'), function ($query) use ($request): void {
+                $cari = '%'.$request->input('q').'%';
+                $query->where(fn (Builder $q) => $q->whereLike('lokasi', $cari)->orWhereLike('kronologi', $cari)->orWhereLike('nama_petugas', $cari));
+            })->latest('id');
+        if ($request->query('format') === 'xlsx') {
+            return UnduhData::xlsx('laporan-kejadian', ['ID', 'Waktu kejadian (WITA)', 'Pos', 'Petugas', 'Kategori', 'Tingkat', 'Lokasi', 'Kronologi', 'Pihak terlibat', 'Status', 'Tindak lanjut', 'Berita acara'],
+                $daftar->limit(UnduhData::BATAS + 1)->get(), fn (Laporan $l): array => [
+                    $l->id, UnduhData::waktu($l->waktu_kejadian), $l->pos->nama, $l->nama_petugas, UnduhData::label($l->kategori), UnduhData::label($l->tingkat),
+                    $l->lokasi, $l->kronologi, $l->pihak_terlibat, UnduhData::label($l->status), $l->tindakan->pluck('catatan')->implode("\n"), $l->berita?->nomor,
+                ]);
+        }
+        $daftar = $daftar->paginate(20)->withQueryString();
+        $pos = DB::table('pos_jaga')->orderBy('nama')->pluck('nama', 'id');
 
-        return view('layanan.keamanan', compact('daftar', 'status', 'berat', 'jumlahBerat'));
+        return view('layanan.keamanan', compact('pos', 'daftar', 'status', 'berat', 'jumlahBerat'));
+    }
+
+    private function buatBerita(Laporan $item): void
+    {
+        $item->berita()->create(['nomor' => nomor('berita_acara'), 'isi' => $item->kronologi."\n\nPihak terlibat — ".($item->pihak_terlibat ?: 'Belum dicatat')."\nSaksi — ................\nBarang bukti — foto terlampir"]);
+        $this->simpanDraf($item->fresh());
+    }
+
+    /** Kejadian ringan atau sedang juga dapat memerlukan berita acara. */
+    public function berita(FormLayanan $request, int $id): RedirectResponse
+    {
+        DB::transaction(function () use ($id): void {
+            $item = Laporan::lockForUpdate()->findOrFail($id);
+            abort_if($item->berita()->exists(), 409, 'Berita acara sudah dibuat.');
+            $this->buatBerita($item);
+        });
+
+        return back()->with('success', 'Draf berita acara dibuat.');
     }
 
     private function simpanDraf(Laporan $item): string
@@ -121,7 +161,9 @@ class KelolaLaporan
             $item = Laporan::lockForUpdate()->findOrFail($id);
             abort_unless($request->status === $item->status, 409);
             $item->tindakan()->create(['oleh' => auth()->id(), 'catatan' => $request->catatan]);
-            $item->update(['status' => StatusLaporan::from($item->status)->berikutnya()->value]);
+            if (! ($request->boolean('catat') && $item->status === StatusLaporan::Ditindaklanjuti->value)) {
+                $item->update(['status' => StatusLaporan::from($item->status)->berikutnya()->value]);
+            }
             if ($item->berita) {
                 $this->simpanDraf($item);
             }

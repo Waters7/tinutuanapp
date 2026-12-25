@@ -16,6 +16,17 @@
         <button class="btn secondary" name="aksi" value="lewati" @disabled(!$aktif)>Lewati</button>
         <button class="btn" name="aksi" value="selesai" @disabled(!$aktif)>Selesai</button>
     </div>
+    @if($aktif && $layananLain->isNotEmpty())
+    <div class="card stack">
+        <div><h2>Teruskan ke loket lain</h2><p class="tiny">Layanan di sini selesai dan pengunjung mendapat nomor baru dengan kode kunjungan yang sama.</p></div>
+        <div class="row">
+            <select name="tujuan" aria-label="Layanan tujuan" class="grow"><option value="">Pilih layanan</option>
+                @foreach($layananLain as $l)<option value="{{ $l->id }}">{{ $l->nama }} · {{ $l->loket }}</option>@endforeach
+            </select>
+            <button class="btn secondary" name="aksi" value="alihkan">Teruskan</button>
+        </div>
+    </div>
+    @endif
 </div>
 <div class="loketkanan">
     <div class="card grow">

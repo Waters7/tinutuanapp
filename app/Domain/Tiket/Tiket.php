@@ -30,6 +30,11 @@ class Tiket extends Transaksi
         ], JSON_THROW_ON_ERROR));
     }
 
+    public function dapatDibatalkan(): bool
+    {
+        return $this->status === StatusTiket::Belum->value && ! $this->progres_selesai;
+    }
+
     public function pemohon()
     {
         return $this->belongsTo(User::class, 'pemohon_id');

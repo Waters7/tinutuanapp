@@ -22,6 +22,12 @@
 <form method="post" action="{{ route('tiket.ambil',$item->id) }}">@csrf<button class="btn" style="width:100%">Ambil tiket</button></form>
 @else
 <small>{{ $item->jenis==='scan'?'Antarkan dokumen fisik ke meja layanan terpadu dan sebutkan kode tiket ini.':'Menunggu diambil petugas layanan terpadu' }}</small>
+@if($item->dapatDibatalkan())
+<details><summary>Batalkan permintaan</summary>
+<form method="post" action="{{ route('tiket.batal',$item->id) }}" class="flow">@csrf
+<small>Tiket akan hilang dari daftar petugas dan tidak dapat dikembalikan.</small>
+<button class="btn danger">Ya, batalkan {{ $item->kode }}</button></form></details>
+@endif
 @endif
 @else
 <div>
@@ -31,6 +37,16 @@
 <small>{{ $item->terhubung }} terhubung · {{ $item->tidak_aktif }} tidak aktif · {{ $item->kontak_count - $item->terhubung - $item->tidak_aktif }} belum</small>
 @endif
 </div>
+@if($aktif && isset($rekan) && ($edit || ($staf && auth()->user()->hasRole('super_admin'))))
+<details><summary>Lepas atau alihkan tiket</summary>
+<form method="post" action="{{ route('tiket.alih',$item->id) }}" class="flow">@csrf
+<label>Diteruskan kepada<select name="petugas_id">
+<option value="">Lepas, siapa saja dapat mengambil</option>
+@foreach($rekan->except($item->petugas_id) as $id=>$nama)<option value="{{ $id }}">{{ $nama }}</option>@endforeach
+</select></label>
+<small>Progres dan catatan yang sudah disimpan tetap ada.</small>
+<button class="btn secondary">Simpan perubahan petugas</button></form></details>
+@endif
 @if(!$aktif)
 @if($item->catatan_hasil)<div><b>Catatan hasil</b><p style="white-space:pre-wrap">{{ $item->catatan_hasil }}</p></div>@endif
 @if($item->hasil_path)<a href="{{ berkas($item->hasil_path) }}">Unduh hasil PDF</a>@endif

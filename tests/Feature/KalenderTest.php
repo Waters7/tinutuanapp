@@ -93,17 +93,21 @@ it('menerima lembar dari templat agenda dan menggunakan warna sesuai jenis', fun
         $buku->getActiveSheet()->fromArray(['Libur akhir tahun', 'libur', '2026-12-30', '2026-12-31', 1], null, 'A2', true);
         (new Penulis($buku))->save($path);
         $buku->disconnectWorksheets();
-        $berkas = UploadedFile::fake()->createWithContent('agenda.xlsx', file_get_contents($path));
+        $berkas = UploadedFile::fake()->createWithContent('agenda.xlsx', $isi = file_get_contents($path));
     } finally {
         unlink($path);
     }
 
+    $jumlah = DB::table('kalender_akademik')->count();
     $response = $this->post(route('kalender.simpan'), ['aksi' => 'impor', 'excel' => $berkas]);
 
     $response->assertRedirect(route('kalender.kelola'))->assertSessionHasNoErrors();
     $this->assertDatabaseHas('kalender_akademik', [
         'sumber' => 'impor', 'judul' => 'Libur akhir tahun', 'memblokir_layanan' => 1, 'warna' => '#9A3928',
     ]);
+    $ulang = UploadedFile::fake()->createWithContent('agenda.xlsx', $isi);
+    $this->post(route('kalender.simpan'), ['aksi' => 'impor', 'excel' => $ulang])->assertSessionHas('pesan', '0 agenda berhasil diimpor. 1 agenda yang sudah ada dilewati.');
+    $this->assertDatabaseCount('kalender_akademik', $jumlah + 1);
 });
 
 it('membatalkan seluruh impor ketika ada kode prodi yang tidak terdaftar', function (): void {
@@ -149,4 +153,14 @@ it('menayangkan kegiatan ruangan yang terkonfirmasi hari ini tanpa data pemohon'
     $response->assertOk()->assertJsonCount(1, 'kegiatan')
         ->assertJsonPath('kegiatan.0.judul', 'Rapat prodi')->assertJsonPath('kegiatan.0.jam', '08.00–12.00')
         ->assertJsonPath('kegiatan.0.ruangan', $aset->nama)->assertDontSee('Nama privat');
+});
+
+it('menawarkan peminjaman hanya kepada pengguna yang dapat mengajukannya', function (): void {
+    $this->seed();
+    $this->get('/kalender')->assertOk()->assertSee('href="/pinjam"', false)->assertSee('href="/sewa"', false);
+    $this->actingAs(User::role('pegawai')->firstOrFail())->get('/kalender')->assertOk()->assertSee('href="/pinjam"', false);
+    $this->actingAs(User::role('keuangan')->firstOrFail());
+    foreach (['/kalender', '/sewa'] as $url) {
+        $this->get($url)->assertOk()->assertDontSee('href="/pinjam"', false);
+    }
 });

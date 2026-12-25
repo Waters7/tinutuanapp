@@ -30,6 +30,7 @@
 </select></label>
 <button class="btn" style="align-self:end">Terapkan</button>
 <a href="{{ route('tiket.panel') }}">Atur ulang</a>
+@include('layouts.unduh')
 </form>
 <nav class="tabs">
 @foreach([''=>'Semua','kontak'=>'Hubungi kontak']+$jenis as $k=>$judul)
@@ -40,7 +41,8 @@
 <div class="papan">
 @foreach($statuses as $status=>$teks)
 <div class="kolom flow">
-<h2>{{ $teks }} <span class="pill">{{ count($daftar[$status]??[]) }}</span></h2>
+<h2>{{ $teks }} <span class="pill">{{ $status==='selesai'?$jumlahSelesai:count($daftar[$status]??[]) }}</span></h2>
+@if($status==='selesai' && $jumlahSelesai>count($daftar[$status]??[]))<small>Menampilkan {{ count($daftar[$status]) }} tiket terbaru. Gunakan pencarian untuk tiket lama.</small>@endif
 @forelse($daftar[$status]??[] as $item)
 @include('layanan.kartu-tiket')
 @empty
@@ -134,10 +136,11 @@ $panduan = [
 <div class="flow">
 <nav class="tiga">
 @foreach($statuses as $id=>$label)
-<a href="{{ request('status')===$id?'/tiket':'?status='.$id }}" class="{{ request('status')===$id?'on':'' }}">{{ $label }}<strong>{{ count($daftar[$id]??[]) }}</strong></a>
+<a href="{{ request('status')===$id?'/tiket':'?status='.$id }}" class="{{ request('status')===$id?'on':'' }}">{{ $label }}<strong>{{ $id==='selesai'?$jumlahSelesai:count($daftar[$id]??[]) }}</strong></a>
 @endforeach
 </nav>
 @if(request('status'))<a href="/tiket">Tampilkan semua tiket</a>@endif
+@if($daftar->isNotEmpty())<div>@include('layouts.unduh')</div>@endif
 @foreach($statuses as $status=>$teks)
 @if(!request('status')||request('status')===$status)
 @foreach($daftar[$status]??[] as $item)

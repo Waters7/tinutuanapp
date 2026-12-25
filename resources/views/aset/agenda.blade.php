@@ -33,7 +33,15 @@
         </div>
         <form class="row" method="get" action="{{ route('kalender.kelola') }}">
             <input type="search" style="flex:1" name="cari" aria-label="Cari judul agenda" placeholder="Cari judul agenda" value="{{ request('cari') }}" maxlength="120">
+            <select name="jenis" style="width:auto" aria-label="Jenis agenda"><option value="">Semua jenis</option>
+                @foreach($warna as $jenis => $kode)<option value="{{ $jenis }}" @selected(request('jenis')===$jenis)>{{ ucfirst(str_replace('_',' ',$jenis)) }}</option>@endforeach
+            </select>
+            <select name="waktu" style="width:auto" aria-label="Waktu agenda">
+                @foreach([''=>'Semua waktu','mendatang'=>'Berjalan dan mendatang','lewat'=>'Sudah lewat','tutup'=>'Layanan tutup'] as $nilai => $label)<option value="{{ $nilai }}" @selected(request('waktu','')===$nilai)>{{ $label }}</option>@endforeach
+            </select>
             <button class="btn secondary">Cari</button>
+            @include('layouts.unduh')
+            @if(request()->anyFilled(['cari','jenis','waktu']))<a href="{{ route('kalender.kelola') }}">Atur ulang</a>@endif
         </form>
         <ul class="ag-list">
         @forelse($agenda as $item)

@@ -263,3 +263,49 @@ it('menolak pembatalan booking yang jadwalnya sudah lewat', function (): void {
 
     $this->assertDatabaseHas('booking', ['status' => 'menunggu']);
 });
+
+it('menampilkan komentar survei kepada pengelola tetapi tidak kepada pimpinan', function (): void {
+    $kunjungan = Layanan::kunjungi(['nama' => 'Tamu', 'kategori' => 'tamu', 'keperluan' => 'Konsultasi']);
+    $this->post('/antrian/survei', ['kode' => $kunjungan->kode, 'nilai' => 4, 'komentar' => 'Petugas ramah'])->assertSessionHasNoErrors();
+
+    $this->actingAs(User::role('admin_layanan')->firstOrFail())->get('/panel/laporan')->assertOk()->assertSee('Petugas ramah')->assertSee('1 penilaian');
+    $this->get('/panel/laporan?tanggal='.now('Asia/Makassar')->subDay()->toDateString())->assertOk()->assertDontSee('Petugas ramah');
+    $this->actingAs(User::role('pimpinan')->firstOrFail())->get('/panel/laporan')->assertOk()->assertDontSee('Petugas ramah')->assertDontSee('Survei kepuasan');
+});
+
+it('menyaring kunjungan menurut tanggal WITA', function (): void {
+    $this->travelTo(now('Asia/Makassar')->setTime(7, 30));
+    Layanan::kunjungi(['nama' => 'Tamu Pagi', 'kategori' => 'tamu', 'keperluan' => 'Rapat']);
+    $hari = Layanan::hari();
+    $this->travel(1)->days();
+    Layanan::kunjungi(['nama' => 'Tamu Esok', 'kategori' => 'tamu', 'keperluan' => 'Rapat']);
+
+    $this->actingAs(User::role('resepsionis')->firstOrFail())->get('/panel/kunjungan?tanggal='.$hari)
+        ->assertOk()->assertSee('Tamu Pagi')->assertDontSee('Tamu Esok');
+});
+
+it('meneruskan pengunjung ke loket lain dengan kunjungan yang sama', function (): void {
+    $kunjungan = Layanan::kunjungi(['nama' => 'Tamu', 'kategori' => 'tamu', 'keperluan' => 'Legalisir', 'jenis_layanan_id' => 1]);
+    $this->actingAs(User::where('email', 'petugas_loket@tinutuan.test')->firstOrFail());
+    $isi = ['id' => 1, 'kecepatan' => '0.95'];
+    $this->post('/panel/loket', $isi + ['aksi' => 'berikut'])->assertSessionHasNoErrors();
+    $this->get('/panel/loket')->assertOk()->assertSee('Teruskan ke loket lain');
+    $this->post('/panel/loket', $isi + ['aksi' => 'alihkan', 'nomor' => 1])->assertSessionHasErrors('tujuan');
+    $this->post('/panel/loket', $isi + ['aksi' => 'alihkan', 'nomor' => 1, 'tujuan' => 1])->assertSessionHasErrors('tujuan');
+    $this->assertDatabaseHas('antrian', ['id' => 1, 'status' => 'dipanggil']);
+
+    $this->post('/panel/loket', $isi + ['aksi' => 'alihkan', 'nomor' => 1, 'tujuan' => 2])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('antrian', ['id' => 1, 'status' => 'selesai']);
+    $this->assertDatabaseHas('antrian', ['id' => 2, 'status' => 'menunggu', 'loket_id' => 2, 'kunjungan_id' => $kunjungan->id]);
+    expect($kunjungan->fresh()->waktu_keluar)->toBeNull();
+    $this->post('/panel/loket', $isi + ['aksi' => 'alihkan', 'nomor' => 1, 'tujuan' => 2])->assertSessionHasErrors('aksi');
+});
+
+it('menyaring booking menurut jadwal akhir', function (): void {
+    $dasar = ['pengunjung_id' => Layanan::catat(['nama' => 'Tamu', 'kategori' => 'tamu']), 'keperluan' => 'Rapat', 'pegawai_tujuan_id' => DB::table('pegawai')->value('id')];
+    DB::table('booking')->insert($dasar + ['kode' => 'BK-GESER', 'jadwal_usulan' => '2026-12-28 01:00:00', 'jadwal_final' => '2026-12-29 01:00:00']);
+    $this->actingAs(User::role('admin_layanan')->firstOrFail());
+    $this->get('/panel/booking?tanggal=2026-12-29')->assertOk()->assertSee('BK-GESER');
+    $this->get('/panel/booking?tanggal=2026-12-28')->assertOk()->assertDontSee('BK-GESER');
+});

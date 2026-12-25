@@ -2,12 +2,20 @@
 @section('title','Katalog aset')
 @section('content')
 <h1>Katalog aset dan tarif</h1>
+<form class="row" method="get">
+<input style="width:auto" type="search" name="q" maxlength="100" aria-label="Cari aset" placeholder="Kode, nama atau lokasi" value="{{ request('q') }}">
+<select style="width:auto" name="jenis" aria-label="Jenis aset"><option value="">Semua jenis</option>@foreach(\App\Domain\Aset\Aset::JENIS as $j)<option value="{{ $j }}" @selected(request('jenis')===$j)>{{ ucfirst($j) }}</option>@endforeach</select>
+<select style="width:auto" name="keadaan" aria-label="Keadaan aset"><option value="">Aktif dan nonaktif</option><option value="aktif" @selected(request('keadaan')==='aktif')>Aktif</option><option value="nonaktif" @selected(request('keadaan')==='nonaktif')>Nonaktif</option></select>
+<button class="btn secondary">Saring</button>
+@if(request()->anyFilled(['q','jenis','keadaan']))<a href="{{ route('aset.master') }}">Atur ulang</a>@endif
+@include('layouts.unduh')
+</form>
 <div class="grid2">
 <div class="card" style="overflow:auto">
 <table><tr><th>Kode</th><th>Nama</th><th>Lokasi</th></tr>
-@foreach($daftar as $item)
-<tr><td><a href="?id={{ $item->id }}">{{ $item->kode }}</a></td><td>{{ $item->nama }} {{ $item->aktif?'':'(nonaktif)' }}</td><td>{{ $item->lokasi }}</td></tr>
-@endforeach
+@forelse($daftar as $item)
+<tr @if($item->is($a)) style="background:#eaf5ee" @endif><td><a href="{{ request()->fullUrlWithQuery(['id'=>$item->id]) }}">{{ $item->kode }}</a></td><td>{{ $item->nama }} {{ $item->aktif?'':'(nonaktif)' }}<br><span class="muted">{{ $item->dipakai }} dari {{ $item->unit_jumlah }} dipakai</span></td><td>{{ $item->lokasi }}</td></tr>
+@empty<tr><td colspan="3">Tidak ada aset yang sesuai.</td></tr>@endforelse
 </table>
 <p><a href="/panel/aset">+ Tambah aset</a></p>
 </div>
@@ -23,12 +31,23 @@
 @foreach(['aktif'=>'Aktif','bisa_dipinjam'=>'Bisa dipinjam','bisa_disewa'=>'Bisa disewa'] as $flag=>$label)
 <label><input style="width:auto" type="checkbox" name="{{ $flag }}" value="1" @checked($a->$flag ?? ($flag!=='bisa_disewa'))> {{ $label }}</label>
 @endforeach
-<label>Tarif sewa (Rp)<input name="harga" type="number" value="{{ $a->tarif?->harga }}"></label>
+<label>Tarif sewa (Rp)<input name="harga" type="number" value="{{ old('harga',$a->tarif?->harga) }}"></label>
 <label>Per<select name="satuan"><option>hari</option><option @selected($a->tarif?->satuan==='jam')>jam</option></select></label>
-<label>Dasar penetapan<input name="dasar_penetapan" value="{{ $a->tarif?->dasar_penetapan }}"></label>
+<label>Dasar penetapan<input name="dasar_penetapan" value="{{ old('dasar_penetapan',$a->tarif?->dasar_penetapan) }}"></label>
 <button class="btn">Simpan aset</button>
 </div></form>
 </div>
+@if($a->exists)
+<section class="card" style="overflow:auto">
+<h2>Riwayat pemakaian {{ $a->nama }}</h2>
+<table><tr><th>Kode</th><th>Pemakai</th><th>Mulai · WITA</th><th>Kondisi kembali</th></tr>
+@forelse($pemakaian as $pakai)
+<tr><td>{{ $pakai->kode }}</td><td>{{ $pakai->pemohon }}<br><span class="muted">{{ $pakai->instansi }}</span></td>
+<td>{{ \App\Domain\Kunjungan\Layanan::waktu($pakai->mulai,'d M Y H.i') }}</td>
+<td>@if($pakai->kondisi)<span class="badge">{{ ucfirst($pakai->kondisi) }}</span> {{ $pakai->catatan }} @if($pakai->km_akhir)<span class="muted">Km akhir {{ number_format($pakai->km_akhir,0,',','.') }}</span>@endif @else <span class="muted">Belum kembali</span>@endif</td></tr>
+@empty<tr><td colspan="4">Belum pernah dipakai.</td></tr>@endforelse
+</table></section>
+@endif
 @if($bolehMenugaskan)
 <form class="card" method="post">@csrf
 <h2>Pejabat penyetuju</h2>
