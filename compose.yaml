@@ -15,6 +15,10 @@ x-aplikasi: &aplikasi
       max-size: 10m
       max-file: "5"
 
+# Image dasar memeriksa server web, yang tidak berjalan di antrean dan penjadwal.
+x-tanpa-web: &tanpa-web
+  disable: true
+
 services:
   web:
     <<: *aplikasi
@@ -33,10 +37,12 @@ services:
     <<: *aplikasi
     command: ["php", "artisan", "queue:work", "database", "--sleep=3", "--tries=3", "--timeout=60", "--max-time=3600"]
     stop_grace_period: 90s
+    healthcheck: *tanpa-web
 
   penjadwal:
     <<: *aplikasi
     command: ["php", "artisan", "schedule:work"]
+    healthcheck: *tanpa-web
 
   db:
     image: mysql:8.4
