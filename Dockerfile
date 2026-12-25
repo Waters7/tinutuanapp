@@ -1,5 +1,6 @@
 FROM dunglas/frankenphp:1-php8.4-bookworm AS dasar
-RUN install-php-extensions pdo_mysql gd intl zip exif bcmath pcntl opcache \
+# Dua proses saja supaya kompilasi tidak menghabiskan memori server yang dipakai bersama situs lain.
+RUN IPE_PROCESSOR_COUNT=2 install-php-extensions pdo_mysql gd intl zip exif bcmath pcntl opcache \
     && apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 # Klien bawaan Debian adalah MariaDB dan tidak mengenal opsi yang dipakai tinutuan:cadangkan.
 COPY --from=mysql:8.4 /usr/bin/mysqldump /usr/local/bin/mysqldump
