@@ -89,7 +89,7 @@ class Rekap
                 $join->on('s.kunjungan_id', '=', 'k.id')->whereNull('s.deleted_at');
             })
             ->whereBetween('k.waktu_masuk', [$awal->utc(), $akhir->utc()])->whereNull('k.deleted_at')
-            ->select(['k.id', 'k.keperluan', 'p.kategori', 'g.nama as tujuan', 's.nilai'])
+            ->select(['k.id', 'k.keperluan', 'p.kategori', DB::raw('coalesce(g.nama, k.tujuan_lain) as tujuan'), 's.nilai'])
             ->selectRaw(($ringkas ? RekapLayanan::IDENTITAS : 'k.pengunjung_id').' as identitas')->get();
         $antrian = DB::table('antrian')->whereBetween('tanggal', [$awal->toDateString(), $akhir->toDateString()])
             ->whereNull('deleted_at')->get(['kunjungan_id', 'status', 'created_at', 'mulai_layan', 'selesai_pada'])->groupBy('kunjungan_id');

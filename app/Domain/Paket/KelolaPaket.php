@@ -25,8 +25,7 @@ class KelolaPaket
             ->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
             ->select('paket.*', 'u.nama as unit')->selectRaw('coalesce(paket.no_hp, p.no_wa) as nomor_wa')->latest('tiba_pada');
         if (! $staf) {
-            abort_unless($request->user()->pegawai_id, 403);
-            $query->where('pemilik_pegawai_id', $request->user()->pegawai_id);
+            $query->where('pemilik_pegawai_id', $request->user()->saringanPegawai());
         }
         $hari = now('Asia/Makassar')->startOfDay()->toImmutable();
         $menunggu = (clone $query)->where('status', StatusPaket::BelumDiambil->value);

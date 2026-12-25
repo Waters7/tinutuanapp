@@ -31,7 +31,8 @@
 #kategori input{position:absolute;width:1px;height:1px;opacity:0}
 #kategori label:has(:checked){background:#14211b;color:#fff;border-color:#14211b}
 #kategori label:focus-within{outline:3px solid #f2b33d;outline-offset:2px}
-#cari{margin-top:6px}
+#bertemu input{margin-top:6px}
+#bertemu small{display:block;margin-top:6px;font-weight:500;color:#55655D}
 #booking :is(input:not([type=radio]),textarea){font-size:16px}
 #booking .tiny{line-height:1.45}
 </style>
@@ -66,27 +67,11 @@
                 <p>Belum ada loket yang dibuka untuk booking.</p>
                 @endforelse
             </fieldset>
-            <details id="bertemu" class="stack" @if(old('pegawai_tujuan_id')) open @endif>
-            <summary>Bertemu pegawai atau pejabat</summary>
-            <div class="stack" style="margin-top:12px">
-            <label id="pencarian" hidden>Cari pejabat atau unit
-                <input type="search" placeholder="Nama, jabatan, atau unit kerja" id="cari">
+            <label id="bertemu">Atau bertemu siapa?
+                <input name="tujuan_lain" id="tujuan-lain" maxlength="150" autocomplete="off" value="{{ old('tujuan_lain') }}"
+                       placeholder="Tulis nama, jabatan, atau unit" data-jadwal="{{ route('booking.jadwal.umum') }}">
+                <small class="tiny">Permintaan bertemu dikonfirmasi lebih dulu oleh admin.</small>
             </label>
-            <div class="pilihan" id="daftar-pegawai">
-                @forelse($tujuan as $t)
-                <label>
-                    <b>{{ strtoupper(implode('',array_map(fn($s)=>mb_substr($s,0,1),array_slice(explode(' ',$t->jabatan ?: $t->nama),0,3)))) }}</b>
-                    <span>{{ $t->jabatan ?: 'Pegawai' }}<small>{{ $t->nama }}{{ $t->unit?' · '.$t->unit:'' }}</small></span>
-                    <input type="radio" name="pegawai_tujuan_id" value="{{ $t->id }}"
-                            data-jadwal="{{ route('booking.jadwal', $t->id) }}"
-                            data-nama="Bertemu {{ $t->jabatan ? $t->jabatan.' · ' : '' }}{{ $t->nama }}" @checked(old('pegawai_tujuan_id')==$t->id)>
-                </label>
-                @empty
-                <p>Belum ada pegawai yang tersedia.</p>
-                @endforelse
-                <p id="kosong" hidden>Pegawai tidak ditemukan.</p>
-            </div>
-            </div></details>
             <a href="{{ route('booking.status') }}">Sudah punya kode? Cek status booking</a>
         </section>
         <section id="s2" class="stack">
@@ -132,7 +117,7 @@
     </main>
     <footer>
         <p class="tiny" role="status" id="ringkas" style="margin-bottom:8px"></p>
-        <button class="btn" type="submit" id="next" @disabled($tujuan->isEmpty() && $layanan->isEmpty())>Simpan booking</button>
+        <button class="btn" type="submit" id="next">Simpan booking</button>
     </footer>
 </form>
 <script>
@@ -140,10 +125,13 @@ const el = id => document.getElementById(id);
 const form = el('booking'), next = el('next'), ringkas = el('ringkas'), jadwal = el('jadwal');
 let langkah = 1, tujuan, permintaan = 0;
 
+const ketikan = el('tujuan-lain');
+
 function pilihTujuan() {
-    const pilihan = form.querySelector('.pilihan input:checked');
+    const pilihan = form.querySelector('.pilihan input:checked') || (ketikan.value.trim() ? ketikan : null);
     if (tujuan && tujuan !== pilihan) jadwal.value = '';
     tujuan = pilihan;
+    ketikan.dataset.nama = 'Bertemu ' + ketikan.value.trim();
     next.disabled = !tujuan;
     ringkas.textContent = tujuan?.dataset.nama || '';
     el('tujuan').textContent = ringkas.textContent;
@@ -151,19 +139,12 @@ function pilihTujuan() {
 }
 const pilihanTujuan = document.querySelectorAll('.pilihan input');
 pilihanTujuan.forEach(input => input.onchange = () => {
-    pilihanTujuan.forEach(lain => { if (lain !== input) lain.checked = false; });
+    ketikan.value = '';
     pilihTujuan();
 });
-el('cari').oninput = event => {
-    const kata = event.target.value.trim().toLowerCase();
-    document.querySelectorAll('#daftar-pegawai label').forEach(label => {
-        label.hidden = !label.textContent.toLowerCase().includes(kata);
-    });
-    if (tujuan?.closest('label').hidden) {
-        tujuan.checked = false;
-        pilihTujuan();
-    }
-    el('kosong').hidden = !!document.querySelector('#daftar-pegawai label:not([hidden])');
+ketikan.oninput = () => {
+    if (ketikan.value.trim()) pilihanTujuan.forEach(input => { input.checked = false; });
+    pilihTujuan();
 };
 
 function tombol(wadah, teks, tersedia, pilih) {
@@ -283,7 +264,7 @@ window.addEventListener('pageshow', event => {
 });
 form.noValidate = true;
 el('jadwal-manual').hidden = true;
-for (const id of ['tahapan','pencarian','pilih-jadwal','konfirmasi']) el(id).hidden = false;
+for (const id of ['tahapan','pilih-jadwal','konfirmasi']) el(id).hidden = false;
 kategori();
 tampil(1);
 if (tujuan && jadwal.value) tampil(2, @js(!$errors->has('jadwal_usulan')));

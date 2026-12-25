@@ -71,7 +71,7 @@
                     <div>
                         <p class="tiny">Kode booking</p>
                         <strong class="kode">{{ $booking->kode }}</strong>
-                        <p>{{ $booking->layanan ? 'Layanan '.$booking->layanan : ($booking->jabatan ?: $booking->nama) }}</p>
+                        <p>{{ $booking->layanan ? 'Layanan '.$booking->layanan : ($booking->jabatan ?: $booking->nama ?? $booking->tujuan_lain) }}</p>
                         <p class="tiny">{{ $booking->jabatan ? $booking->nama : '' }}{{ $booking->unit ? ($booking->jabatan ? ' · ' : '').$booking->unit : '' }}</p>
                     </div>
                 </div>

@@ -107,15 +107,15 @@ class PanelKunjungan
         $data = DB::table('booking as b')->join('pengunjung as p', 'p.id', '=', 'b.pengunjung_id')
             ->leftJoin('pegawai as g', 'g.id', '=', 'b.pegawai_tujuan_id')
             ->leftJoin('jenis_layanan as j', 'j.id', '=', 'b.jenis_layanan_id')->whereNull('b.deleted_at')
-            ->when(! $kelola, fn ($q) => $q->where('b.pegawai_tujuan_id', $r->user()->pegawai_id))
+            ->when(! $kelola, fn ($q) => $q->where('b.pegawai_tujuan_id', $r->user()->saringanPegawai()))
             ->when($r->filled('pilih'), fn ($q) => $q->where('b.id', $r->integer('pilih')))
             ->when($r->filled('cari'), function ($q) use ($r): void {
                 $kata = '%'.$r->string('cari')->toString().'%';
-                $q->where(fn ($cari) => $cari->whereLike('b.kode', $kata)->orWhereLike('p.nama', $kata)->orWhereLike('g.nama', $kata)->orWhereLike('j.nama', $kata));
+                $q->where(fn ($cari) => $cari->whereLike('b.kode', $kata)->orWhereLike('p.nama', $kata)->orWhereLike('g.nama', $kata)->orWhereLike('j.nama', $kata)->orWhereLike('b.tujuan_lain', $kata));
             })
             ->when($r->filled('status'), fn ($q) => $q->where('b.status', $r->string('status')->toString()))
             ->when($r->filled('tanggal'), fn ($q) => $this->padaTanggal($q, DB::raw('coalesce(b.jadwal_final, b.jadwal_usulan)'), $r->input('tanggal')))
-            ->select(['b.*', 'p.nama', 'p.kategori', 'p.instansi', 'p.no_wa'])->selectRaw('coalesce(g.nama, j.nama) as tujuan')->latest('b.id');
+            ->select(['b.*', 'p.nama', 'p.kategori', 'p.instansi', 'p.no_wa'])->selectRaw('coalesce(g.nama, j.nama, b.tujuan_lain) as tujuan')->latest('b.id');
         if ($r->query('format') === 'xlsx') {
             return UnduhData::xlsx('booking', ['Kode', 'Pemohon', 'Kategori', 'Instansi', 'WhatsApp', 'Tujuan', 'Keperluan', 'Usulan jadwal (WITA)', 'Jadwal (WITA)', 'Status', 'Alasan'],
                 $data->limit(UnduhData::BATAS + 1)->get(), fn (object $b): array => [
@@ -141,7 +141,7 @@ class PanelKunjungan
             ->when($r->filled('cari'), function ($q) use ($r) {
                 $kata = '%'.$r->string('cari')->toString().'%';
                 $q->where(fn ($q) => $q->where('p.nama', 'like', $kata)->orWhere('k.kode', 'like', $kata)->orWhere('p.nim', 'like', $kata));
-            })->select(['k.*', 'p.nama', 'p.nim', 'p.kategori', 'g.nama as tujuan'])
+            })->select(['k.*', 'p.nama', 'p.nim', 'p.kategori', DB::raw('coalesce(g.nama, k.tujuan_lain) as tujuan')])
             ->selectSub(DB::table('antrian')->whereColumn('kunjungan_id', 'k.id')->whereNull('deleted_at')
                 ->whereIn('status', StatusAntrian::AKTIF)->selectRaw('max(kode_tampil)'), 'nomor_aktif')
             ->latest('k.id');

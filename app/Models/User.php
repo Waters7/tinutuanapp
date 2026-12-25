@@ -76,6 +76,15 @@ class User extends Authenticatable implements FilamentUser
         return $this->belongsTo(Pegawai::class);
     }
 
+    /**
+     * Nilai saringan untuk data milik pegawai ini. Akun tanpa data pegawai mendapat 0 yang tidak cocok dengan siapa pun,
+     * karena saringan bernilai null justru menampilkan semua data yang tidak memiliki pegawai.
+     */
+    public function saringanPegawai(): int
+    {
+        return (int) $this->pegawai_id;
+    }
+
     /** Mencari akun dari nama pengguna atau email yang diketik saat masuk. */
     public static function untukMasuk(string $akun): ?self
     {

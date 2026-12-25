@@ -99,12 +99,7 @@
                         @endforeach
                     </select></label>
                 @endunless
-                <label @class(['lebar'=>$vip])>Pegawai tujuan (opsional)<select name="pegawai_tujuan_id" id="pegawai">
-                    <option value="">Pilih pegawai</option>
-                    @foreach($pegawai as $p)
-                        <option @selected(old('pegawai_tujuan_id') == $p->id) value="{{ $p->id }}">{{ $p->nama }}{{ $p->jabatan ? ' · '.$p->jabatan : '' }}</option>
-                    @endforeach
-                </select></label>
+                <label @class(['lebar'=>$vip])>Bertemu siapa (opsional)<input name="tujuan_lain" id="pegawai" value="{{ old('tujuan_lain') }}" maxlength="150" autocomplete="off" placeholder="Tulis nama, jabatan, atau unit"></label>
                 <label class="lebar">Keperluan<input id="keperluan" name="keperluan" value="{{ old('keperluan') }}" maxlength="255" pattern=".*\S.*" required placeholder="Tuliskan tujuan kunjungan"></label>
             </div>
         </section>
@@ -115,7 +110,7 @@
                 <dl id="ringkasan" hidden>
                     <div><dt>Nama pengunjung</dt><dd id="cek-nama"></dd></div>
                     <div id="data-layanan" hidden><dt>Layanan</dt><dd id="cek-layanan"></dd></div>
-                    <div id="data-pegawai" hidden><dt>Pegawai tujuan</dt><dd id="cek-pegawai"></dd></div>
+                    <div id="data-pegawai" hidden><dt>Bertemu</dt><dd id="cek-pegawai"></dd></div>
                     <div><dt>Keperluan</dt><dd id="cek-keperluan"></dd></div>
                 </dl>
                 <div class="foto stack">
@@ -146,5 +141,5 @@
 </main>
 @endsection
 @push('scripts')
-<script src="/kunjungan-kamera.js"></script>
+<script src="/kunjungan-kamera.js?v={{ config('tinutuan.versi') }}"></script>
 @endpush

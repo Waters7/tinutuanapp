@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Keamanan\Laporan;
+use App\Domain\Kunjungan\Layanan;
+use App\Domain\Laporan\RingkasanPanel;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
@@ -92,4 +94,34 @@ it('meminta ganti lagi setelah kata sandi diatur orang lain', function (): void 
     $user->update(['password' => 'dari-super-admin']);
 
     expect($user->fresh()->belumLengkap())->toBe(['sandi']);
+});
+
+it('menjelaskan akun yang belum terhubung ke data pegawai pada halaman paket saya', function (string $peran, string $petunjuk): void {
+    DB::table('paket')->insert([
+        'kode' => 'PK-TANPA-PEMILIK', 'nama_penerima' => 'Orang Lain', 'foto_path' => 'paket/contoh.jpg', 'status' => 'belum_diambil', 'tiba_pada' => now(),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $pengguna = User::role($peran)->firstOrFail();
+    $pengguna->update(['pegawai_id' => null]);
+
+    $this->actingAs($pengguna)->get('/paket')->assertOk()
+        ->assertSee('Akun ini belum terhubung ke data pegawai')->assertSee($petunjuk)->assertDontSee('PK-TANPA-PEMILIK');
+})->with([
+    'super admin' => ['super_admin', 'Semua paket yang diterima ada di'],
+    'pegawai' => ['pegawai', 'Minta super admin mengisi Data pegawai'],
+]);
+
+it('tidak memperlihatkan booking layanan kepada pegawai tanpa data pegawai', function (): void {
+    $pengunjung = Layanan::catat(['nama' => 'Tamu Layanan', 'kategori' => 'tamu', 'no_wa' => '081234567890']);
+    DB::table('booking')->insert([
+        'kode' => 'BK-LAYANAN', 'pengunjung_id' => $pengunjung, 'jenis_layanan_id' => 1, 'keperluan' => 'Urusan pribadi tamu',
+        'jadwal_usulan' => now()->addDay(), 'status' => 'menunggu', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $pegawai = User::role('pegawai')->firstOrFail();
+    $pegawai->update(['pegawai_id' => null]);
+    $this->actingAs($pegawai);
+
+    $this->get('/panel/booking')->assertOk()->assertDontSee('BK-LAYANAN')->assertDontSee('Tamu Layanan');
+    $this->get('/panel')->assertOk()->assertDontSee('Tamu Layanan')->assertDontSee('Urusan pribadi tamu');
+    expect(app(RingkasanPanel::class)->lencana($pegawai)['/panel/booking'] ?? 0)->toBe(0);
 });

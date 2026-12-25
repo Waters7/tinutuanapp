@@ -209,7 +209,7 @@
         for (const id of ['layanan', 'pegawai']) {
             const field = id === 'layanan' ? service : el('pegawai');
             el('data-'+id).hidden = !field?.value;
-            el('cek-'+id).textContent = field?.value ? field.selectedOptions[0].text : '';
+            el('cek-'+id).textContent = field?.value ? (field.selectedOptions?.[0].text ?? field.value.trim()) : '';
         }
         showPreview();
     }

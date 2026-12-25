@@ -14,6 +14,11 @@
 <div class="lt flow">
 <div class="between"><h1>{{ $staf?'Daftar paket':'Paket saya' }}</h1>@if($staf)<a class="btn" href="{{ route('paket.terima') }}">Terima paket</a>@endif</div>
 <p class="muted">{{ $staf?'Kabari penerima lewat WhatsApp, lalu catat serah terima saat paket diambil.':'Sebutkan kode paket saat mengambilnya di lokasi yang tertulis.' }}</p>
+@if(!$staf && !auth()->user()->pegawai_id)
+<div class="card"><b>Akun ini belum terhubung ke data pegawai</b>
+@can('kelola paket')<p class="muted">Paket untuk Anda belum dapat ditampilkan. Semua paket yang diterima ada di <a href="{{ route('paket.panel') }}">Daftar paket</a>.</p>
+@else<p class="muted">Paket untuk Anda belum dapat ditampilkan. Minta super admin mengisi Data pegawai pada akun Anda di menu Pengguna.</p>@endcan</div>
+@endif
 @php($ringkasan=['belum_diambil'=>'Belum diambil','hari_ini'=>'Tiba hari ini','lewat'=>'Lewat 3 hari','minggu_ini'=>'Diambil minggu ini'])
 <section class="stats">@foreach($ringkasan as $filter=>$judul)
 <a href="?status={{ $filter }}" class="card {{ $filter==='lewat'&&$statistik[$filter]?'lewat':'' }}" @if($filter===$status) aria-current="page" style="outline:2px solid var(--hijau)" @endif>{{ $judul }}<strong>{{ $statistik[$filter] }}</strong></a>

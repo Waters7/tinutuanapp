@@ -31,7 +31,7 @@ class RingkasanPanel
         }
         if ($user->can('kelola booking') || $user->can('lihat booking sendiri')) {
             $jumlah['/panel/booking'] = DB::table('booking')->whereNull('deleted_at')->where('status', 'menunggu')
-                ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('pegawai_tujuan_id', $user->pegawai_id));
+                ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('pegawai_tujuan_id', $user->saringanPegawai()));
         }
         if ($user->can('kelola peminjaman')) {
             $jumlah['/panel/peminjaman'] = DB::table('peminjaman')->whereNull('deleted_at')->where('status', 'diajukan')

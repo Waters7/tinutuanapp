@@ -72,7 +72,7 @@
             @if(!in_array($b->status,['ditolak','dibatalkan','hadir']))
             <details @if(($fokus && !session('booking_id')) || $gagal) open @endif>
                 <summary>Tinjau booking</summary>
-                <form method="post" action="{{ route('booking.keputusan', $b->id) }}" data-jadwal="{{ $b->jenis_layanan_id ? route('booking.jadwal.layanan', $b->jenis_layanan_id) : route('booking.jadwal', $b->pegawai_tujuan_id) }}">
+                <form method="post" action="{{ route('booking.keputusan', $b->id) }}" data-jadwal="{{ $b->jenis_layanan_id ? route('booking.jadwal.layanan', $b->jenis_layanan_id) : ($b->pegawai_tujuan_id ? route('booking.jadwal', $b->pegawai_tujuan_id) : route('booking.jadwal.umum')) }}">
                     @csrf
                     <input type="hidden" name="booking_id" value="{{ $b->id }}">
                     <input type="hidden" name="status_awal" value="{{ $b->status }}">

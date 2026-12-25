@@ -142,7 +142,7 @@ it('memindahkan slot saat jadwal berubah dan menolak keputusan dari tampilan lam
     $hari = Layanan::hari();
     $data = ['nama' => 'Tamu Privat', 'kategori' => 'tamu', 'keperluan' => 'Diskusi internal',
         'no_wa' => '081234567890', 'pegawai_tujuan_id' => 1];
-    $this->get('/booking')->assertOk()->assertSee('Bagian Umum');
+    $this->get('/booking')->assertOk()->assertDontSee('Bagian Umum');
     $this->post('/booking', $data + ['jadwal_usulan' => $hari.'T10:00'])->assertSessionHasNoErrors();
     $this->post('/booking', $data + ['jadwal_usulan' => $hari.'T10:30'])->assertSessionHasNoErrors();
     $kode = DB::table('booking')->where('id', 1)->value('kode');
@@ -314,7 +314,7 @@ it('menyaring booking menurut jadwal akhir', function (): void {
 it('menjadwalkan kedatangan layanan terpadu dan memberi nomor antrian saat tiba', function (): void {
     $data = ['nama' => 'Sinta Mamahit', 'kategori' => 'alumni', 'nim' => '2020001', 'keperluan' => 'Legalisir 5 lembar',
         'no_wa' => '081234567890', 'jenis_layanan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'];
-    $this->get('/booking')->assertOk()->assertSee('Legalisir')->assertSee('Bertemu pegawai atau pejabat');
+    $this->get('/booking')->assertOk()->assertSee('Legalisir')->assertSee('Atau bertemu siapa?');
     foreach (range(1, 3) as $urutan) {
         $this->post('/booking', $data)->assertSessionHasNoErrors();
     }
@@ -399,4 +399,40 @@ it('menolak booking tanpa urusan, dengan dua urusan, atau untuk loket yang ditut
     $this->post('/booking', $data + ['jenis_layanan_id' => 1])->assertSessionHasErrors('jadwal_usulan');
     $this->getJson('/booking/jadwal/layanan/1')->assertNotFound();
     $this->assertDatabaseCount('booking', 0);
+});
+
+it('menerima tujuan yang diketik bebas sampai tamu check-in', function (): void {
+    $pegawai = DB::table('pegawai')->value('nama');
+    $this->get('/booking')->assertOk()->assertSee('Tulis nama, jabatan, atau unit')->assertDontSee($pegawai);
+    $this->getJson('/booking/jadwal?tanggal='.Layanan::hari())->assertOk()->assertJsonPath('0.jam.10:00', true);
+    $data = ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Kerja sama', 'no_wa' => '081234567890',
+        'tujuan_lain' => ' Subbag Akademik ', 'jadwal_usulan' => Layanan::hari().'T10:00'];
+    $this->post('/booking', $data)->assertSessionHasNoErrors();
+    $this->post('/booking', $data)->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('booking', ['id' => 2, 'tujuan_lain' => 'Subbag Akademik', 'pegawai_tujuan_id' => null, 'jenis_layanan_id' => null, 'status' => 'menunggu']);
+    $kode = DB::table('booking')->value('kode');
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertSee('Subbag Akademik');
+
+    $this->actingAs(User::role('super_admin')->firstOrFail());
+    $this->get('/panel')->assertOk()->assertSee('Subbag Akademik');
+    $this->get('/panel/booking?cari=akademik')->assertOk()->assertSee($kode)->assertSee(route('booking.jadwal.umum'));
+    $this->post('/panel/booking/1', ['status' => 'dijadwalkan_ulang', 'alasan' => 'Ada rapat', 'jadwal_final' => Layanan::hari().'T11:00'])->assertSessionHasNoErrors();
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasNoErrors();
+    $this->get('/panel/kunjungan')->assertOk()->assertSee('Subbag Akademik');
+    $this->get('/panel/laporan?kelompok=tujuan')->assertOk()->assertSee('Subbag Akademik');
+});
+
+it('tidak menghubungkan nama yang diketik ke data pegawai dan menolak dua urusan', function (): void {
+    $data = ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Diskusi', 'no_wa' => '081234567890', 'jadwal_usulan' => Layanan::hari().'T10:00',
+        'tujuan_lain' => DB::table('pegawai')->value('nama')];
+
+    $this->post('/booking', $data)->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('booking', ['tujuan_lain' => $data['tujuan_lain'], 'pegawai_tujuan_id' => null]);
+    $this->post('/booking', $data + ['jenis_layanan_id' => 1])->assertSessionHasErrors('tujuan_lain');
+});
+
+it('mencatat tujuan yang diketik di buku tamu', function (): void {
+    $this->get('/kiosk/daftar/tamu')->assertOk()->assertSee('Bertemu siapa (opsional)');
+    $this->post('/kiosk/kunjungan', ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Rapat', 'tujuan_lain' => 'Wadir III'])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('kunjungan', ['tujuan_lain' => 'Wadir III', 'pegawai_tujuan_id' => null]);
 });

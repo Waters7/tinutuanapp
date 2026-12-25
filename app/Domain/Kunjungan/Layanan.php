@@ -33,7 +33,7 @@ class Layanan
             $kunjungan = Kunjungan::create([
                 'kode' => nomor('kunjungan'), 'waktu_masuk' => now('UTC'), 'dibuat_oleh' => auth()->id(),
                 'pengunjung_id' => $booking?->pengunjung_id ?? self::catat($data),
-                'keperluan' => $data['keperluan'], 'pegawai_tujuan_id' => $data['pegawai_tujuan_id'] ?? null,
+                'keperluan' => $data['keperluan'], 'pegawai_tujuan_id' => $data['pegawai_tujuan_id'] ?? null, 'tujuan_lain' => $data['tujuan_lain'] ?? null,
                 'is_vip' => $vip, 'booking_id' => $booking?->id, 'foto_path' => $data['foto_path'] ?? null,
             ]);
             if (! empty($data['jenis_layanan_id'])) {
