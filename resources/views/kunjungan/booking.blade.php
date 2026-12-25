@@ -43,34 +43,51 @@
         <div class="row between" style="margin-bottom:12px">
             <img class="logo" src="/brand/logo.png" alt="Poltekkes Kemenkes Manado" id="logo">
             <button type="button" id="back" hidden aria-label="Kembali ke langkah sebelumnya">←</button>
-            <span class="brand">TINUTUAN</span>
+            <span class="brand">@include('layouts.tanda')</span>
         </div>
         <div id="tahapan" hidden>
-            <p class="tiny">Janji temu · langkah <span id="langkah">1</span> dari 3</p>
+            <p class="tiny">Booking kedatangan, langkah <span id="langkah">1</span> dari 3</p>
             <div class="progress"><span class="on"></span><span></span><span></span></div>
         </div>
     </header>
     <main>
         <section id="s1" class="stack">
-            <h1>Mau bertemu siapa?</h1>
+            <h1>Datang untuk urusan apa?</h1>
+            <fieldset class="pilihan">
+                <legend>Layanan Terpadu</legend>
+                @forelse($layanan as $l)
+                <label>
+                    <b>{{ mb_substr($l->nama,0,1) }}</b>
+                    <span>{{ $l->nama }}<small>Nomor antrian diberikan saat Anda tiba</small></span>
+                    <input type="radio" name="jenis_layanan_id" value="{{ $l->id }}" data-jadwal="{{ route('booking.jadwal.layanan', $l->id) }}"
+                            data-nama="Layanan {{ $l->nama }}" @checked(old('jenis_layanan_id')==$l->id)>
+                </label>
+                @empty
+                <p>Belum ada loket yang dibuka untuk booking.</p>
+                @endforelse
+            </fieldset>
+            <details id="bertemu" class="stack" @if(old('pegawai_tujuan_id')) open @endif>
+            <summary>Bertemu pegawai atau pejabat</summary>
+            <div class="stack" style="margin-top:12px">
             <label id="pencarian" hidden>Cari pejabat atau unit
                 <input type="search" placeholder="Nama, jabatan, atau unit kerja" id="cari">
             </label>
-            <div class="pilihan">
+            <div class="pilihan" id="daftar-pegawai">
                 @forelse($tujuan as $t)
                 <label>
                     <b>{{ strtoupper(implode('',array_map(fn($s)=>mb_substr($s,0,1),array_slice(explode(' ',$t->jabatan ?: $t->nama),0,3)))) }}</b>
                     <span>{{ $t->jabatan ?: 'Pegawai' }}<small>{{ $t->nama }}{{ $t->unit?' · '.$t->unit:'' }}</small></span>
-                    <input type="radio" required name="pegawai_tujuan_id" value="{{ $t->id }}"
+                    <input type="radio" name="pegawai_tujuan_id" value="{{ $t->id }}"
                             data-jadwal="{{ route('booking.jadwal', $t->id) }}"
-                            data-nama="{{ $t->jabatan ? $t->jabatan.' · ' : '' }}{{ $t->nama }}" @checked(old('pegawai_tujuan_id')==$t->id)>
+                            data-nama="Bertemu {{ $t->jabatan ? $t->jabatan.' · ' : '' }}{{ $t->nama }}" @checked(old('pegawai_tujuan_id')==$t->id)>
                 </label>
                 @empty
                 <p>Belum ada pegawai yang tersedia.</p>
                 @endforelse
                 <p id="kosong" hidden>Pegawai tidak ditemukan.</p>
             </div>
-            <a href="{{ route('booking.status') }}">Sudah punya kode? Cek status booking →</a>
+            </div></details>
+            <a href="{{ route('booking.status') }}">Sudah punya kode? Cek status booking</a>
         </section>
         <section id="s2" class="stack">
             <h1>Kapan Anda datang?</h1>
@@ -81,7 +98,7 @@
                 <p class="tiny">Tanggal dicoret saat libur atau tidak tersedia.</p>
                 <b>Pilih jam · WITA</b>
                 <div id="jam" role="group" aria-label="Pilih jam di zona WITA"></div>
-                <p class="tiny">Setiap janji 30 menit. Jam dicoret sudah terisi atau telah lewat.</p>
+                <p class="tiny">Jam yang dicoret sudah penuh atau telah lewat.</p>
                 <button type="button" id="ulang" class="btn secondary" hidden>Muat ulang jadwal</button>
             </div>
             <label id="jadwal-manual">Tanggal dan jam (WITA)
@@ -96,7 +113,7 @@
                 <legend>Anda datang sebagai</legend>
                 <div id="kategori">
                     @foreach(\App\Domain\Kunjungan\FormKunjungan::KATEGORI as $k=>$n)
-                    <label><input name="kategori" type="radio" required value="{{ $k }}" @checked(old('kategori','mitra')===$k)>{{ $n }}</label>
+                    <label><input name="kategori" type="radio" required value="{{ $k }}" @checked(old('kategori','alumni')===$k)>{{ $n }}</label>
                     @endforeach
                 </div>
             </fieldset>
@@ -107,41 +124,45 @@
             <label>Nomor WhatsApp
                 <input type="tel" required name="no_wa" autocomplete="tel" placeholder="081234567890" value="{{ old('no_wa') }}"
                        pattern="(?:\+?62|0)8[0-9]{8,11}" title="Contoh nomor Indonesia yang valid 081234567890">
-                <small class="tiny">Konfirmasi dikirim ke nomor ini.</small>
+                <small class="tiny">Dipakai untuk konfirmasi dan pembatalan booking.</small>
             </label>
-            <label>Keperluan<textarea required name="keperluan" rows="3" maxlength="255" placeholder="Contoh, membahas kerja sama praktik klinik">{{ old('keperluan') }}</textarea></label>
+            <label>Keperluan<textarea required name="keperluan" rows="3" maxlength="255" placeholder="Contoh, legalisir ijazah 5 lembar">{{ old('keperluan') }}</textarea></label>
         </section>
     </main>
     <footer>
         <p class="tiny" role="status" id="ringkas" style="margin-bottom:8px"></p>
-        <button class="btn" type="submit" id="next" @disabled($tujuan->isEmpty())>Kirim permintaan</button>
+        <button class="btn" type="submit" id="next" @disabled($tujuan->isEmpty() && $layanan->isEmpty())>Simpan booking</button>
     </footer>
 </form>
 <script>
 const el = id => document.getElementById(id);
 const form = el('booking'), next = el('next'), ringkas = el('ringkas'), jadwal = el('jadwal');
-let langkah = 1, pegawai, permintaan = 0;
+let langkah = 1, tujuan, permintaan = 0;
 
-function pilihPegawai() {
-    const pilihan = form.querySelector('input[name=pegawai_tujuan_id]:checked');
-    if (pegawai && pegawai !== pilihan) jadwal.value = '';
-    pegawai = pilihan;
-    next.disabled = !pegawai;
-    ringkas.textContent = pegawai?.dataset.nama || '';
-    el('tujuan').textContent = 'Bertemu ' + ringkas.textContent;
+function pilihTujuan() {
+    const pilihan = form.querySelector('.pilihan input:checked');
+    if (tujuan && tujuan !== pilihan) jadwal.value = '';
+    tujuan = pilihan;
+    next.disabled = !tujuan;
+    ringkas.textContent = tujuan?.dataset.nama || '';
+    el('tujuan').textContent = ringkas.textContent;
     el('pegawai').textContent = ringkas.textContent;
 }
-document.querySelectorAll('.pilihan input').forEach(input => input.onchange = pilihPegawai);
+const pilihanTujuan = document.querySelectorAll('.pilihan input');
+pilihanTujuan.forEach(input => input.onchange = () => {
+    pilihanTujuan.forEach(lain => { if (lain !== input) lain.checked = false; });
+    pilihTujuan();
+});
 el('cari').oninput = event => {
     const kata = event.target.value.trim().toLowerCase();
-    document.querySelectorAll('.pilihan label').forEach(label => {
+    document.querySelectorAll('#daftar-pegawai label').forEach(label => {
         label.hidden = !label.textContent.toLowerCase().includes(kata);
     });
-    if (pegawai?.closest('label').hidden) {
-        pegawai.checked = false;
-        pilihPegawai();
+    if (tujuan?.closest('label').hidden) {
+        tujuan.checked = false;
+        pilihTujuan();
     }
-    el('kosong').hidden = !!document.querySelector('.pilihan label:not([hidden])');
+    el('kosong').hidden = !!document.querySelector('#daftar-pegawai label:not([hidden])');
 };
 
 function tombol(wadah, teks, tersedia, pilih) {
@@ -187,7 +208,7 @@ async function muatJadwal(kembaliKeData = false) {
     el('ulang').hidden = true;
     ringkas.textContent = 'Memeriksa ketersediaan jadwal…';
     try {
-        const respons = await fetch(pegawai.dataset.jadwal, {headers:{Accept:'application/json'}, cache:'no-store'});
+        const respons = await fetch(tujuan.dataset.jadwal, {headers:{Accept:'application/json'}, cache:'no-store'});
         if (!respons.ok) throw new Error();
         const daftar = await respons.json();
         if (id !== permintaan) return;
@@ -205,7 +226,7 @@ async function muatJadwal(kembaliKeData = false) {
         }
         if (!pertama) {
             jadwal.value = '';
-            ringkas.textContent = 'Belum ada waktu tersedia. Pilih pegawai lain atau coba lagi nanti.';
+            ringkas.textContent = 'Belum ada waktu tersedia. Pilih urusan lain atau coba lagi nanti.';
             el('ulang').hidden = false;
             return;
         }
@@ -214,7 +235,7 @@ async function muatJadwal(kembaliKeData = false) {
         if (jadwal.value && kembaliKeData) tampil(3);
     } catch {
         if (id !== permintaan) return;
-        ringkas.textContent = 'Jadwal belum dapat dimuat. Coba lagi atau pilih pegawai lain.';
+        ringkas.textContent = 'Jadwal belum dapat dimuat. Coba lagi atau pilih urusan lain.';
         el('ulang').hidden = false;
     }
 }
@@ -226,9 +247,9 @@ function tampil(n, pulihkan = false) {
     document.querySelectorAll('.progress span').forEach((bar,i) => bar.classList.toggle('on', i < n));
     el('back').hidden = n === 1;
     el('logo').hidden = n !== 1;
-    next.textContent = ['','Lanjut pilih jadwal','Lanjut isi data','Kirim permintaan'][n];
+    next.textContent = ['','Lanjut pilih jadwal','Lanjut isi data','Simpan booking'][n];
     el('langkah').textContent = n;
-    if (n === 1) pilihPegawai();
+    if (n === 1) pilihTujuan();
     if (n === 2) muatJadwal(pulihkan);
     if (n === 3) ringkas.textContent = '';
     window.scrollTo(0,0);
@@ -264,6 +285,6 @@ el('jadwal-manual').hidden = true;
 for (const id of ['tahapan','pencarian','pilih-jadwal','konfirmasi']) el(id).hidden = false;
 kategori();
 tampil(1);
-if (pegawai && jadwal.value) tampil(2, @js(!$errors->has('jadwal_usulan')));
+if (tujuan && jadwal.value) tampil(2, @js(!$errors->has('jadwal_usulan')));
 </script>
 @endsection

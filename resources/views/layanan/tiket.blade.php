@@ -55,7 +55,7 @@
 <section class="hp">
 <header class="tiket"><div class="between">
 @if($buat)<a href="{{ route('tiket.saya') }}" aria-label="Kembali ke tiket saya"><x-heroicon-o-arrow-left width="24"/></a>@else<img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado">@endif
-<b>TINUTUAN</b></div>
+<b>@include('layouts.tanda')</b></div>
 <h1>{{ $buat?'Minta bantuan':'Tiket bantuan saya' }}</h1>
 <span>{{ auth()->user()->name }} · {{ auth()->user()->pegawai?->unitKerja?->nama ?? auth()->user()->pegawai?->jabatan }}</span></header>
 @if($buat)

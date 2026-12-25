@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Master\FormatNomor;
 use App\Domain\Master\ImporMaster;
+use App\Domain\Master\Perangkat;
 use App\Domain\Master\PosJaga;
 use App\Http\Requests\PengaturanRequest;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +22,7 @@ class MasterController extends Controller
             'jenisImpor' => self::IMPOR,
             'format' => FormatNomor::whereIn('jenis', ['legalisir', 'surat_masuk', 'surat_keluar', 'berita_acara'])->get(),
             'pos' => PosJaga::orderBy('nama')->get(),
+            'perangkat' => Perangkat::where('jenis', 'kiosk')->orderBy('nama')->get(),
             'aktivitas' => DB::table('activity_log as a')->leftJoin('users as u', 'u.id', '=', 'a.causer_id')
                 ->orderByDesc('a.id')->limit(12)->get(['a.description', 'a.created_at', 'u.name']),
         ]);
@@ -56,6 +58,17 @@ class MasterController extends Controller
             }
             $pos->save();
             audit('Pengaturan pos jaga', ['pos_id' => $pos->id]);
+        } elseif ($jenis === 'perangkat') {
+            $perangkat = isset($data['id']) ? Perangkat::where('jenis', 'kiosk')->findOrFail($data['id']) : new Perangkat(['jenis' => 'kiosk']);
+            $kodeBaru = ! $perangkat->exists || $request->boolean('kode_baru');
+            $perangkat->nama = $data['nama'];
+            $perangkat->aktif = $kodeBaru || $request->boolean('aktif');
+            $kode = $kodeBaru ? $perangkat->buatKode() : null;
+            $perangkat->save();
+            audit('Pengaturan perangkat buku tamu', ['perangkat_id' => $perangkat->id, 'aktif' => $perangkat->aktif, 'kode_baru' => $kodeBaru]);
+            if ($kode) {
+                return redirect('/panel/pengaturan#perangkat')->with('kode_perangkat', ['nama' => $perangkat->nama, 'kode' => $kode]);
+            }
         }
 
         return back()->with('sukses', 'Pengaturan berhasil disimpan.');

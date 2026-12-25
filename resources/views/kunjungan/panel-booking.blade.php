@@ -26,8 +26,8 @@
 @endpush
 @section('content')
 <div class="row between" style="justify-content:space-between">
-    <h1>{{ $kelola?'Booking janji temu':'Janji temu saya' }}</h1>
-    <a class="btn" href="{{ route('booking.form') }}">Buat janji temu</a>
+    <h1>{{ $kelola?'Booking kedatangan':'Janji temu saya' }}</h1>
+    <a class="btn" href="{{ route('booking.form') }}">Buat booking</a>
 </div>
 <form class="row janji-filter" action="{{ route('booking.panel') }}">
     <input type="search" name="cari" maxlength="100" value="{{ request('cari') }}" aria-label="Cari booking" placeholder="Kode, nama pemohon atau tujuan">
@@ -59,7 +59,7 @@
     @endphp
     <tr id="janji-{{ $b->id }}">
         <td data-label="Pemohon"><strong>{{ $b->nama }}</strong><a href="{{ $tautan }}">{{ $b->kode }}</a></td>
-        <td data-label="Tujuan">{{ $b->tujuan }}<small>{{ $b->keperluan }}</small></td>
+        <td data-label="Tujuan">{{ $b->jenis_layanan_id ? 'Layanan '.$b->tujuan : $b->tujuan }}<small>{{ $b->keperluan }}</small></td>
         <td data-label="Jadwal WITA">
             <strong>{{ \App\Domain\Kunjungan\Layanan::waktu($saat,'d M Y · H.i') }}</strong>
             @if($saat !== $b->jadwal_usulan)<small>Usulan awal {{ \App\Domain\Kunjungan\Layanan::waktu($b->jadwal_usulan,'d M Y · H.i') }}</small>@endif
@@ -72,7 +72,7 @@
             @if(!in_array($b->status,['ditolak','dibatalkan','hadir']))
             <details @if(($fokus && !session('booking_id')) || $gagal) open @endif>
                 <summary>Tinjau booking</summary>
-                <form method="post" action="{{ route('booking.keputusan', $b->id) }}" data-jadwal="{{ route('booking.jadwal', $b->pegawai_tujuan_id) }}">
+                <form method="post" action="{{ route('booking.keputusan', $b->id) }}" data-jadwal="{{ $b->jenis_layanan_id ? route('booking.jadwal.layanan', $b->jenis_layanan_id) : route('booking.jadwal', $b->pegawai_tujuan_id) }}">
                     @csrf
                     <input type="hidden" name="booking_id" value="{{ $b->id }}">
                     <input type="hidden" name="status_awal" value="{{ $b->status }}">

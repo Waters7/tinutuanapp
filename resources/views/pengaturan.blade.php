@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title','Pengaturan')
 @section('content')
-<div class="row" style="justify-content:space-between"><div><h1>Pengaturan</h1><p class="muted">Data kampus, format dokumen dan akses pos jaga</p></div>
+<div class="row" style="justify-content:space-between"><div><h1>Pengaturan</h1><p class="muted">Data kampus, format dokumen, perangkat buku tamu dan akses pos jaga</p></div>
 <a class="btn" href="/panel/master/pegawai">Kelola data master</a></div>
 <section class="card stack">
 <h2>Impor Excel</h2><p class="muted">Gunakan templat sesuai jenis data. Impor unit dan prodi sebelum pegawai dan mahasiswa. Pertahankan format teks untuk NIP dan NIM.</p>
@@ -19,6 +19,24 @@
 <label style="flex:3 1 240px">Format<input name="format" value="{{ $item->format }}" required></label>
 <button class="btn secondary">Simpan</button></form>
 @endforeach
+</section>
+<section class="card stack" id="perangkat"><h2>Perangkat buku tamu</h2><p class="muted">Buku tamu hanya terbuka di perangkat yang terdaftar di sini, misalnya komputer resepsionis.</p>
+@if($baru=session('kode_perangkat'))
+<div role="status" class="stack" style="background:#eaf5ee;border-radius:16px;padding:18px"><span>Kode aktivasi untuk {{ $baru['nama'] }}</span><strong style="font-size:30px;letter-spacing:.08em">{{ $baru['kode'] }}</strong>
+<span>Di perangkat resepsionis, buka <strong>{{ url('/kiosk') }}</strong>, pilih “Petugas: daftarkan perangkat ini”, lalu masukkan kode. Berlaku {{ \App\Domain\Master\Perangkat::MENIT_KODE }} menit untuk satu perangkat dan hanya ditampilkan sekali.</span></div>
+@endif
+@foreach($perangkat as $p)
+<form method="post" action="/panel/pengaturan/perangkat" class="row" style="align-items:end">@csrf
+<input type="hidden" name="id" value="{{ $p->id }}">
+<label style="flex:2 1 180px">Nama perangkat<input name="nama" value="{{ $p->nama }}" maxlength="180" required></label>
+<span style="flex:1 1 130px;padding:12px 0" class="muted">{{ !$p->aktif?'Dinonaktifkan':(!$p->menungguAktivasi()?'Terdaftar':($p->kodeKedaluwarsa()?'Kode kedaluwarsa':'Menunggu kode dimasukkan')) }}</span>
+<label style="padding:12px 0"><input type="checkbox" name="aktif" value="1" @checked($p->aktif)> Aktif</label>
+<button class="btn secondary">Simpan</button>
+<button class="btn secondary" name="kode_baru" value="1" @if(!$p->menungguAktivasi()) onclick="return confirm('Perangkat yang sekarang terdaftar akan langsung kehilangan akses. Buat kode baru?')" @endif>Buat kode baru</button></form>
+@endforeach
+<form method="post" action="/panel/pengaturan/perangkat" class="row" style="align-items:end">@csrf
+<label style="flex:2 1 180px">Nama perangkat<input name="nama" placeholder="Komputer resepsionis" maxlength="180" required></label>
+<button class="btn">Tambah dan buat kode</button></form>
 </section>
 <section class="card stack"><h2>Pos jaga</h2><p class="muted">PIN berisi 4–6 digit. Biarkan kosong untuk mempertahankan PIN pos yang sudah terdaftar.</p>
 @foreach([...$pos,null] as $p)

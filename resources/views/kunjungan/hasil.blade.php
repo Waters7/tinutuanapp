@@ -3,7 +3,7 @@
 @section('content')
 <div class="wrap">
     <header class="row between">
-        <span class="brand">TINUTUAN</span>
+        <span class="brand">@include('layouts.tanda')</span>
         <span class="muted">Kunjungan tercatat · {{ \App\Domain\Kunjungan\Layanan::waktu($kunjungan->waktu_masuk) }} WITA</span>
     </header>
     <div><h1>Terima kasih, {{ $orang->nama }}</h1><p>{{ ucfirst($orang->kategori) }} · {{ $kunjungan->keperluan }}</p></div>

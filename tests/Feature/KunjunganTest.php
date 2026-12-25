@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 beforeEach(function () {
     $this->seed();
     $this->travelTo(now('Asia/Makassar')->next('Monday')->setTime(8, 0));
+    daftarkanKiosk();
 });
 
 it('membuat kunjungan, memanggil ulang, lalu mengganti nomor terlewat satu kali', function () {
@@ -110,7 +111,7 @@ it('mengembalikan isian kiosk saat foto melebihi 24 megapiksel', function () {
     $this->assertDatabaseCount('kunjungan', 0);
 });
 
-it('membuka kiosk dan display untuk tamu serta menjaga akses loket dan hasil pribadi', function () {
+it('membuka kiosk di perangkat terdaftar dan display untuk tamu serta menjaga akses loket dan hasil pribadi', function () {
     $this->get('/kiosk')->assertOk()->assertSee('Ada keperluan apa hari ini?');
     $this->get('/kiosk/daftar/tamu')->assertOk()->assertSee('resetIdle');
     $this->post('/kiosk/kunjungan', [
@@ -236,7 +237,7 @@ it('membatalkan booking hanya dengan nomor WhatsApp pemohon dan membuka jadwalny
         'pegawai_tujuan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'];
     $this->post('/booking', $data)->assertSessionHasNoErrors();
     $kode = DB::table('booking')->value('kode');
-    $this->get('/booking/status?kode='.$kode)->assertSee('Batalkan janji temu');
+    $this->get('/booking/status?kode='.$kode)->assertSee('Batalkan kedatangan');
 
     $this->post('/booking/batal', ['kode' => $kode, 'no_wa' => '081234567891'])->assertSessionHasErrors('no_wa');
     $this->post('/booking/batal', ['kode' => 'BK-000000-999', 'no_wa' => '081234567890'])
@@ -308,4 +309,34 @@ it('menyaring booking menurut jadwal akhir', function (): void {
     $this->actingAs(User::role('admin_layanan')->firstOrFail());
     $this->get('/panel/booking?tanggal=2026-12-29')->assertOk()->assertSee('BK-GESER');
     $this->get('/panel/booking?tanggal=2026-12-28')->assertOk()->assertDontSee('BK-GESER');
+});
+
+it('menjadwalkan kedatangan layanan terpadu dan memberi nomor antrian saat tiba', function (): void {
+    $data = ['nama' => 'Sinta Mamahit', 'kategori' => 'alumni', 'nim' => '2020001', 'keperluan' => 'Legalisir 5 lembar',
+        'no_wa' => '081234567890', 'jenis_layanan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'];
+    $this->get('/booking')->assertOk()->assertSee('Legalisir')->assertSee('Bertemu pegawai atau pejabat');
+    foreach (range(1, 3) as $urutan) {
+        $this->post('/booking', $data)->assertSessionHasNoErrors();
+    }
+    $this->post('/booking', $data)->assertSessionHasErrors('jadwal_usulan');
+    $this->getJson('/booking/jadwal/layanan/1?tanggal='.Layanan::hari())
+        ->assertJsonPath('0.jam.10:00', false)->assertJsonPath('0.jam.10:30', true);
+
+    $kode = DB::table('booking')->value('kode');
+    $this->assertDatabaseHas('booking', ['kode' => $kode, 'status' => 'disetujui', 'pegawai_tujuan_id' => null]);
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertSee('Layanan Legalisir')->assertDontSee('Tunggu konfirmasi');
+    $this->actingAs(User::role('admin_layanan')->firstOrFail())->get('/panel/booking?cari=Legalisir')->assertOk()->assertSee($kode);
+
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('antrian', ['jenis_layanan_id' => 1, 'kode_tampil' => 'L-001']);
+});
+
+it('menolak booking tanpa urusan, dengan dua urusan, atau untuk loket yang ditutup', function (): void {
+    $data = ['nama' => 'Tamu', 'kategori' => 'tamu', 'keperluan' => 'Tanya', 'no_wa' => '081234567890', 'jadwal_usulan' => Layanan::hari().'T10:00'];
+    $this->post('/booking', $data)->assertSessionHasErrors('pegawai_tujuan_id');
+    $this->post('/booking', $data + ['pegawai_tujuan_id' => 1, 'jenis_layanan_id' => 1])->assertSessionHasErrors('pegawai_tujuan_id');
+    DB::table('loket')->update(['aktif' => false]);
+    $this->post('/booking', $data + ['jenis_layanan_id' => 1])->assertSessionHasErrors('jadwal_usulan');
+    $this->getJson('/booking/jadwal/layanan/1')->assertNotFound();
+    $this->assertDatabaseCount('booking', 0);
 });

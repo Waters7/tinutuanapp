@@ -35,7 +35,7 @@ body{background:#0F1A15;color:#fff}
 <div class="wrap">
     <header class="row between">
         <div class="row"><div class="lencana"><img src="/brand/logo.png" class="logo" alt="Kemenkes Poltekkes Manado"></div>
-            <div><span class="brand">TINUTUAN</span><div id="slogan" class="desktop">Macam-macam urusan dapat kami tangani</div></div>
+            <div><span class="brand">@include('layouts.tanda', ['putih' => true])</span><div id="slogan" class="desktop">Macam-macam urusan dapat kami tangani</div></div>
         </div>
         <div class="row">
             <div class="lencana desktop"><img class="logo" src="/brand/slogan.png" alt="Bergerak, Inovatif, Berdampak"></div>

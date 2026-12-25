@@ -64,12 +64,6 @@ class DatabaseSeeder extends Seeder
         if (! DB::table('pos_jaga')->exists()) {
             DB::table('pos_jaga')->insert(['nama' => 'Pos Utama', 'pin_hash' => Hash::make($test ? '1234' : config('tinutuan.pin'))] + $stamp);
         }
-        foreach (['loket'] as $jenis) {
-            $token = $test ? $jenis.'-uji' : config('tinutuan.'.$jenis);
-            if ($token && ! DB::table('perangkat')->where('jenis', $jenis)->exists()) {
-                DB::table('perangkat')->insert(['nama' => ucfirst($jenis).' Lobi', 'jenis' => $jenis, 'token_hash' => hash('sha256', $token)] + $stamp);
-            }
-        }
         foreach ([['2024001', 'Anita Wuisan', 'aktif'], ['2020001', 'Sinta Mamahit', 'lulus']] as [$nim,$nama,$status]) {
             DB::table('mahasiswa_alumni')->insertOrIgnore(compact('nim', 'nama', 'status') + ['angkatan' => substr($nim, 0, 4), 'prodi_kode' => 'D3GZ', 'tahun_lulus' => $status === 'lulus' ? 2023 : null, 'nomor_ijazah' => $status === 'lulus' ? 'DEMO/2023/001' : null, 'tahap_ijazah' => $status === 'lulus' ? 'terbit' : null, 'sumber_nomor_ijazah' => 'manual'] + $stamp);
         }

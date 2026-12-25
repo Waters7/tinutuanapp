@@ -13,24 +13,43 @@ class Janji
 {
     public const JAM = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '13:30', '14:00', '14:30'];
 
-    public static function jadwal(int $pegawai, ?int $kecuali = null): Builder
+    /** Banyaknya kedatangan yang diterima per jam. Pegawai hanya menerima satu tamu. */
+    public const KAPASITAS = ['pegawai_tujuan_id' => 1, 'jenis_layanan_id' => 3];
+
+    private static function jadwal(string $kolom, int $tujuan, ?int $kecuali = null): Builder
     {
-        return DB::table('booking')->whereNull('deleted_at')->where('pegawai_tujuan_id', $pegawai)
+        return DB::table('booking')->whereNull('deleted_at')->where($kolom, $tujuan)
             ->when($kecuali, fn ($q) => $q->where('id', '!=', $kecuali))
             ->whereIn('status', ['menunggu', 'disetujui', 'dijadwalkan_ulang', 'hadir']);
     }
 
-    /** @return list<array{tanggal: string, label: string, jam: array<string, bool>}> */
-    public static function ketersediaan(int $pegawai, ?string $tanggal = null): array
+    private static function tujuan(string $kolom): Builder
     {
-        abort_unless(DB::table('pegawai')->where('aktif', 1)->where('id', $pegawai)->exists(), 404);
+        return $kolom === 'pegawai_tujuan_id'
+            ? DB::table('pegawai')->where('aktif', 1)
+            : self::layanan();
+    }
+
+    /** Layanan terpadu yang loketnya sedang dibuka untuk booking. */
+    public static function layanan(): Builder
+    {
+        return DB::table('jenis_layanan')->whereIn('loket_id', DB::table('loket')->where('aktif', 1)->select('id'));
+    }
+
+    /**
+     * @param  'pegawai_tujuan_id'|'jenis_layanan_id'  $kolom
+     * @return list<array{tanggal: string, label: string, jam: array<string, bool>}>
+     */
+    public static function ketersediaan(string $kolom, int $tujuan, ?string $tanggal = null): array
+    {
+        abort_unless(self::tujuan($kolom)->where('id', $tujuan)->exists(), 404);
         $sekarang = CarbonImmutable::now('Asia/Makassar');
         $awal = $tanggal ? CarbonImmutable::parse($tanggal, 'Asia/Makassar') : $sekarang->startOfDay();
         $akhir = $tanggal ? $awal : $awal->addDays(13);
-        $terisi = self::jadwal($pegawai)
+        $terisi = self::jadwal($kolom, $tujuan)
             ->whereRaw('coalesce(jadwal_final,jadwal_usulan) between ? and ?', [$awal->utc(), $akhir->endOfDay()->utc()])
             ->get(['jadwal_final', 'jadwal_usulan'])
-            ->map(fn (object $b): string => Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i'));
+            ->map(fn (object $b): string => Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i'))->countBy();
         $libur = Agenda::where('memblokir_layanan', true)->where('mulai', '<=', $akhir->toDateString())
             ->where('selesai', '>=', $awal->toDateString())->get(['mulai', 'selesai']);
         $hari = [];
@@ -43,7 +62,7 @@ class Janji
             $jam = [];
             foreach (self::JAM as $j) {
                 $slot = $tgl.'T'.$j;
-                $jam[$j] = ! $tutup && $slot > $sekarang->format('Y-m-d\TH:i') && ! $terisi->contains($slot);
+                $jam[$j] = ! $tutup && $slot > $sekarang->format('Y-m-d\TH:i') && $terisi->get($slot, 0) < self::KAPASITAS[$kolom];
             }
             $hari[] = ['tanggal' => $tgl, 'label' => $d->locale('id')->translatedFormat('D, j M'), 'jam' => $jam];
         }
@@ -51,30 +70,35 @@ class Janji
         return $hari;
     }
 
-    private static function pastikan(int $pegawai, string $jadwal, ?int $kecuali = null): CarbonImmutable
+    private static function pastikan(string $kolom, int $tujuan, string $jadwal, ?int $kecuali = null): CarbonImmutable
     {
         $saat = CarbonImmutable::parse($jadwal, 'Asia/Makassar');
-        $tujuan = DB::table('pegawai')->where('aktif', 1)->lockForUpdate()->find($pegawai);
-        if (! $tujuan || ! $saat->isFuture() || ! $saat->isWeekday() || ! in_array($saat->format('H:i'), self::JAM)
+        $ada = self::tujuan($kolom)->lockForUpdate()->find($tujuan);
+        if (! $ada || ! $saat->isFuture() || ! $saat->isWeekday() || ! in_array($saat->format('H:i'), self::JAM)
             || Agenda::libur($saat->toDateString())
-            || self::jadwal($pegawai, $kecuali)->whereRaw('coalesce(jadwal_final,jadwal_usulan) = ?', [$saat->utc()->toDateTimeString()])->lockForUpdate()->first()) {
+            || self::jadwal($kolom, $tujuan, $kecuali)->whereRaw('coalesce(jadwal_final,jadwal_usulan) = ?', [$saat->utc()->toDateTimeString()])
+                ->lockForUpdate()->get(['id'])->count() >= self::KAPASITAS[$kolom]) {
             throw ValidationException::withMessages([($kecuali ? 'jadwal_final' : 'jadwal_usulan') => 'Jadwal tidak tersedia. Pilih hari kerja dan jam lain.']);
         }
 
         return $saat->utc();
     }
 
+    /** Kedatangan untuk layanan terpadu langsung disetujui, sedangkan janji dengan pegawai menunggu konfirmasi. */
     public static function buat(array $data): string
     {
         return DB::transaction(function () use ($data) {
-            $waktu = self::pastikan($data['pegawai_tujuan_id'], $data['jadwal_usulan']);
+            $kolom = empty($data['jenis_layanan_id']) ? 'pegawai_tujuan_id' : 'jenis_layanan_id';
+            $status = $kolom === 'jenis_layanan_id' ? 'disetujui' : 'menunggu';
+            $waktu = self::pastikan($kolom, (int) $data[$kolom], $data['jadwal_usulan']);
             $kode = nomor('booking');
             DB::table('booking')->insert([
-                'pengunjung_id' => Layanan::catat($data), 'pegawai_tujuan_id' => $data['pegawai_tujuan_id'],
+                'pengunjung_id' => Layanan::catat($data), $kolom => $data[$kolom], 'status' => $status,
+                'jadwal_final' => $status === 'disetujui' ? $waktu : null,
                 'kode' => $kode, 'jadwal_usulan' => $waktu, 'keperluan' => $data['keperluan'],
                 'created_at' => now('UTC'), 'updated_at' => now('UTC'), 'dibuat_oleh' => auth()->id(),
             ]);
-            audit('booking.menunggu', compact('kode'));
+            audit('booking.'.$status, compact('kode'));
 
             return $kode;
         }, 3);
@@ -100,7 +124,8 @@ class Janji
                 default => $data['jadwal_final'],
             };
             DB::table('booking')->where('id', $id)->update([
-                'status' => $data['status'], 'jadwal_final' => $jadwal ? self::pastikan($b->pegawai_tujuan_id, $jadwal, $id) : null,
+                'status' => $data['status'], 'jadwal_final' => $jadwal
+                    ? self::pastikan($b->jenis_layanan_id ? 'jenis_layanan_id' : 'pegawai_tujuan_id', $b->jenis_layanan_id ?? $b->pegawai_tujuan_id, $jadwal, $id) : null,
                 'alasan' => $data['alasan'] ?? null, 'diputuskan_oleh' => auth()->id(), 'updated_at' => now('UTC'),
             ]);
             audit('booking.'.$data['status'], compact('id'));

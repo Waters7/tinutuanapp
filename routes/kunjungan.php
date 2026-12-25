@@ -21,7 +21,7 @@ RateLimiter::for('cek-antrian', fn (Request $r) => [
 ]);
 RateLimiter::for('booking-publik', fn (Request $r) => Limit::perHour(5)->by($r->ip()));
 
-Route::middleware('throttle:kiosk-kunjungan')->prefix('kiosk')->group(function () {
+Route::middleware(['throttle:kiosk-kunjungan', 'perangkat'])->prefix('kiosk')->group(function () {
     Route::get('/', function () {
         if (! request()->boolean('ringkas')) {
             session()->forget('kunjungan_terakhir');
@@ -102,22 +102,28 @@ Route::get('/booking', function () {
     $tujuan = DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
         ->where('p.aktif', 1)->orderBy('p.nama')->get(['p.id', 'p.nama', 'p.jabatan', 'u.nama as unit']);
 
-    return view('kunjungan.booking', compact('tujuan'));
+    return view('kunjungan.booking', compact('tujuan') + ['layanan' => Janji::layanan()->orderBy('id')->get(['id', 'nama'])]);
 })->name('booking.form');
 Route::get('/booking/jadwal/{pegawai}', function (Request $r, int $pegawai) {
     $data = $r->validate(['tanggal' => 'sometimes|required|date_format:Y-m-d']);
 
-    return response()->json(Janji::ketersediaan($pegawai, $data['tanggal'] ?? null))->header('Cache-Control', 'no-store');
+    return response()->json(Janji::ketersediaan('pegawai_tujuan_id', $pegawai, $data['tanggal'] ?? null))->header('Cache-Control', 'no-store');
 })->whereNumber('pegawai')->middleware('throttle:40,1,jadwal-booking')->name('booking.jadwal');
+Route::get('/booking/jadwal/layanan/{jenis}', function (Request $r, int $jenis) {
+    $data = $r->validate(['tanggal' => 'sometimes|required|date_format:Y-m-d']);
+
+    return response()->json(Janji::ketersediaan('jenis_layanan_id', $jenis, $data['tanggal'] ?? null))->header('Cache-Control', 'no-store');
+})->whereNumber('jenis')->middleware('throttle:40,1,jadwal-booking')->name('booking.jadwal.layanan');
 Route::post('/booking', function (FormKunjungan $r) {
     return redirect()->route('booking.status', ['kode' => Janji::buat($r->validated())]);
 })->middleware('throttle:booking-publik')->name('booking.kirim');
 Route::get('/booking/status', function (Request $r) {
     $r->validate(['kode' => 'nullable|string|max:60']);
-    $booking = $r->filled('kode') ? DB::table('booking as b')->join('pegawai as p', 'p.id', '=', 'b.pegawai_tujuan_id')
+    $booking = $r->filled('kode') ? DB::table('booking as b')->leftJoin('pegawai as p', 'p.id', '=', 'b.pegawai_tujuan_id')
+        ->leftJoin('jenis_layanan as j', 'j.id', '=', 'b.jenis_layanan_id')
         ->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
         ->where('b.kode', strtoupper($r->kode))->whereNull('b.deleted_at')
-        ->first(['b.kode', 'b.status', 'b.alasan', 'b.jadwal_usulan', 'b.jadwal_final', 'p.nama', 'p.jabatan', 'u.nama as unit']) : null;
+        ->first(['b.kode', 'b.status', 'b.alasan', 'b.jadwal_usulan', 'b.jadwal_final', 'p.nama', 'p.jabatan', 'u.nama as unit', 'j.nama as layanan']) : null;
 
     return response()->view('kunjungan.status', compact('booking'))->header('Cache-Control', 'no-store');
 })->middleware('throttle:25,1,status-booking')->name('booking.status');
@@ -125,7 +131,7 @@ Route::post('/booking/batal', function (Request $r) {
     $data = $r->validate(['kode' => 'required|string|max:60', 'no_wa' => 'required|string|max:20']);
     $kode = Janji::batalkan(strtoupper(trim($data['kode'])), $data['no_wa']);
 
-    return redirect()->route('booking.status', compact('kode'))->with('pesan', 'Janji temu dibatalkan. Jadwalnya dibuka kembali.');
+    return redirect()->route('booking.status', compact('kode'))->with('pesan', 'Jadwal kedatangan dibatalkan. Jadwalnya dibuka kembali.');
 })->middleware('throttle:5,1,batal-booking')->name('booking.batal');
 
 Route::middleware('throttle:display-publik')->group(function () {

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 120" role="img" aria-label="TINUTUAN">
+  <path fill="#F2B33D" d="M24 54V38a22 22 0 0 1 22-22h2v38Z"/>
+  <path fill="#5FA83A" d="M52 54V26C52 13 60 6 70 4c4 10 4 20-2 28v22Z"/>
+  <path fill="#FFD766" d="M72 54V40a13 13 0 0 1 26 0v14Z"/>
+  <path fill="#FFFFFF" d="M8 60h104a52 46 0 0 1-31 42v6a6 6 0 0 1-6 6H45a6 6 0 0 1-6-6v-6A52 46 0 0 1 8 60Z"/>
+  <g transform="translate(138 17)" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14H52M30 14V74"/><path d="M70 14V74"/><path d="M92 74V14L134 74V14"/><path d="M156 14V50a22 22 0 0 0 44 0V14"/><path d="M216 14H260M238 14V74"/><path d="M276 14V50a22 22 0 0 0 44 0V14"/><path d="M342 74V38a22 22 0 0 1 44 0V74M342 54H386"/><path d="M408 74V14L450 74V14"/></g>
+</svg>

@@ -105,16 +105,17 @@ class PanelKunjungan
         ]);
         $kelola = $r->user()->hasAnyRole(['super_admin', 'admin_layanan']);
         $data = DB::table('booking as b')->join('pengunjung as p', 'p.id', '=', 'b.pengunjung_id')
-            ->join('pegawai as g', 'g.id', '=', 'b.pegawai_tujuan_id')->whereNull('b.deleted_at')
+            ->leftJoin('pegawai as g', 'g.id', '=', 'b.pegawai_tujuan_id')
+            ->leftJoin('jenis_layanan as j', 'j.id', '=', 'b.jenis_layanan_id')->whereNull('b.deleted_at')
             ->when(! $kelola, fn ($q) => $q->where('b.pegawai_tujuan_id', $r->user()->pegawai_id))
             ->when($r->filled('pilih'), fn ($q) => $q->where('b.id', $r->integer('pilih')))
             ->when($r->filled('cari'), function ($q) use ($r): void {
                 $kata = '%'.$r->string('cari')->toString().'%';
-                $q->where(fn ($cari) => $cari->whereLike('b.kode', $kata)->orWhereLike('p.nama', $kata)->orWhereLike('g.nama', $kata));
+                $q->where(fn ($cari) => $cari->whereLike('b.kode', $kata)->orWhereLike('p.nama', $kata)->orWhereLike('g.nama', $kata)->orWhereLike('j.nama', $kata));
             })
             ->when($r->filled('status'), fn ($q) => $q->where('b.status', $r->string('status')->toString()))
             ->when($r->filled('tanggal'), fn ($q) => $this->padaTanggal($q, DB::raw('coalesce(b.jadwal_final, b.jadwal_usulan)'), $r->input('tanggal')))
-            ->select(['b.*', 'p.nama', 'p.kategori', 'p.instansi', 'p.no_wa', 'g.nama as tujuan'])->latest('b.id');
+            ->select(['b.*', 'p.nama', 'p.kategori', 'p.instansi', 'p.no_wa'])->selectRaw('coalesce(g.nama, j.nama) as tujuan')->latest('b.id');
         if ($r->query('format') === 'xlsx') {
             return UnduhData::xlsx('booking', ['Kode', 'Pemohon', 'Kategori', 'Instansi', 'WhatsApp', 'Tujuan', 'Keperluan', 'Usulan jadwal (WITA)', 'Jadwal (WITA)', 'Status', 'Alasan'],
                 $data->limit(UnduhData::BATAS + 1)->get(), fn (object $b): array => [

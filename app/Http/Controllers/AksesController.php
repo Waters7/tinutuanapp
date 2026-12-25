@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Master\Perangkat;
 use App\Http\Requests\MasukRequest;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Storage;
 
 class AksesController extends Controller
@@ -20,6 +23,23 @@ class AksesController extends Controller
         return redirect()->intended('/panel');
     }
 
+    /** Masuk cepat hanya untuk pengembangan, dari komputer yang menjalankan aplikasi ini sendiri. */
+    public static function bolehMasukLokal(Request $r): bool
+    {
+        return app()->isLocal()
+            && in_array($r->ip(), ['127.0.0.1', '::1'], true)
+            && in_array($r->getHost(), ['127.0.0.1', 'localhost'], true);
+    }
+
+    public function masukLokal(Request $r): RedirectResponse
+    {
+        abort_unless(self::bolehMasukLokal($r), 404);
+        Auth::login(User::where('email', 'admin@tinutuan.test')->where('aktif', true)->firstOrFail());
+        $r->session()->regenerate();
+
+        return redirect('/panel');
+    }
+
     public function keluar(Request $r)
     {
         Auth::logout();
@@ -29,17 +49,14 @@ class AksesController extends Controller
         return redirect('/');
     }
 
-    public function perangkat(Request $r, string $jenis)
+    public function perangkat(Request $r): RedirectResponse
     {
-        abort_unless($jenis === 'loket', 404);
-        $token = $r->validate(['token' => 'required|string|max:255'])['token'];
-        $id = DB::table('perangkat')->where(['jenis' => $jenis, 'aktif' => true, 'token_hash' => hash('sha256', $token)])->value('id');
-        if (! $id) {
-            return back()->withErrors(['token' => 'Token tidak sesuai atau sudah nonaktif.']);
+        $token = Perangkat::aktifkan($r->validate(['kode' => 'required|string|max:20'])['kode']);
+        if (! $token) {
+            return back()->withErrors(['kode' => 'Kode tidak sesuai, sudah dipakai atau kedaluwarsa. Minta kode baru kepada super admin.']);
         }
-        session(['perangkat.'.$jenis => $id]);
 
-        return redirect('/panel/loket');
+        return redirect('/kiosk')->withCookie(Cookie::forever(Perangkat::KUKI, $token));
     }
 
     public function berkas(Request $r)

@@ -14,8 +14,9 @@ Route::post('/qr/baca', PindaiQrController::class)->name('qr.baca')->middleware(
 Route::middleware('guest')->group(function () {
     Route::view('/login', 'akses.login')->name('login');
     Route::post('/login', [AksesController::class, 'masuk'])->middleware('throttle:8,1,masuk');
+    Route::post('/login/lokal', [AksesController::class, 'masukLokal'])->name('login.lokal');
 });
-Route::post('/perangkat/{jenis}', [AksesController::class, 'perangkat'])->where('jenis', 'loket')->middleware('throttle:8,1,perangkat');
+Route::post('/perangkat/kiosk', [AksesController::class, 'perangkat'])->middleware('throttle:8,1,perangkat')->name('perangkat.aktifkan');
 Route::get('/berkas', [AksesController::class, 'berkas'])->middleware('signed')->name('berkas');
 Route::middleware('auth')->group(function () {
     Route::post('/keluar', [AksesController::class, 'keluar'])->name('logout');

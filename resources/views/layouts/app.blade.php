@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#1F6B4A">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>@yield('title','Layanan Terpadu') · TINUTUAN</title>
+<link rel="icon" href="/brand/tinutuan-ikon.svg" type="image/svg+xml">
 <link rel="preload" href="/brand/jakarta.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/app.css" rel="stylesheet">
 @if(is_file(public_path('build/manifest.json'))) @vite('resources/css/app.css') @endif
@@ -19,19 +20,23 @@
 </div>
 @else
 <div class="tn-shell">
-<header class="tn-top"><a href="/">TINUTUAN</a><button type="button" aria-label="Buka menu" aria-controls="navigasi" aria-expanded="false" id="tombolMenu"><x-heroicon-o-bars-3 width="26"/></button></header>
+<header class="tn-top"><a href="/">@include('layouts.tanda', ['putih' => true])</a><button type="button" aria-label="Buka menu" aria-controls="navigasi" aria-expanded="false" id="tombolMenu"><x-heroicon-o-bars-3 width="26"/></button></header>
 <nav class="tn-nav" id="navigasi" aria-label="Menu utama">
 <a href="/" class="tn-logo"><img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado"></a>
-<span class="tn-name">TINUTUAN</span>
+<span class="tn-name">@include('layouts.tanda', ['putih' => true])</span>
 @php($lencana = $lencana ?? app(\App\Domain\Laporan\RingkasanPanel::class)->lencana(auth()->user()))
 <div class="tn-links">
-@foreach(config('menu') as [$url,$label,$ikon,$izin])
-@if(!$izin || auth()->user()->can($izin) || ($url==='/panel/booking' && auth()->user()->can('lihat booking sendiri')))
+@php($kelola = auth()->user()->can('kelola booking'))
+@foreach(collect(config('menu'))->filter(fn (array $m): bool => ! $m[3] || auth()->user()->can($m[3]) || ($m[0] === '/panel/booking' && auth()->user()->can('lihat booking sendiri')))->groupBy(4) as $kelompok => $isi)
+<div class="tn-group" @if($kelompok) role="group" aria-label="{{ $kelompok }}" @endif>
+@if($kelompok)<span class="tn-grouplabel" aria-hidden="true">{{ $kelompok }}</span>@endif
+@foreach($isi as [$url,$label,$ikon])
 @php($aktif = request()->is(ltrim($url,'/')) || ($url !== '/' && $url !== '/panel' && request()->is(ltrim($url,'/').'/*')))
-<a href="{{ $url }}" @class(['tn-link','current'=>$aktif]) @if($aktif) aria-current="page" @endif><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/> {{ $label }}
+<a href="{{ $url }}" @class(['tn-link','current'=>$aktif]) @if($aktif) aria-current="page" @endif><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/> {{ $url === '/panel/booking' && ! $kelola ? 'Janji temu saya' : $label }}
 @if(!empty($lencana[$url]))<span class="tn-count">{{ $lencana[$url] }}</span>@endif
 </a>
-@endif
+@endforeach
+</div>
 @endforeach
 </div>
 <div class="tn-foot"><form method="post" action="/keluar">@csrf

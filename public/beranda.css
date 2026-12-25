@@ -1,32 +1,42 @@
 body{background:#f2f4f1}
-.wrap{width:min(1440px,100%);margin:auto;padding-inline:clamp(22px,4vw,64px)}
-.brandbar{background:#fff;border-bottom:1px solid #e1e7e1}
-.brandbar .wrap,.identitas,.wordmark,.welcome,.jam,.pilih,.baris,.ket,.layanan aside,.pintas,.pintas>span:nth-child(2),.loket-lobi,.loket-lobi>a,.loket-lobi>div,.loket-lobi>div>div{display:flex}
-.brandbar .wrap,.identitas,.welcome,.pintas,.loket-lobi>a,.loket-lobi>div{align-items:center}
-.brandbar .wrap,.welcome,.pilih,.baris,.loket-lobi>div,.loket-lobi>a{justify-content:space-between}
-.brandbar .wrap{padding-block:20px;gap:16px}.identitas{gap:24px}
-.wordmark,.ket,.jam,.pilih,.layanan aside,.pintas>span:nth-child(2),.loket-lobi,.loket-lobi>div>div{flex-direction:column}
-.logo{width:190px}.slogan{width:148px;margin-right:14px}.wordmark{padding-left:24px;border-left:1px solid #dae2dd;gap:2px}
-.wordmark strong{font-size:24px;font-weight:800;letter-spacing:.045em;color:#1f6b4a;line-height:1.2}.wordmark span{font-size:13px;color:var(--muted)}
-.portal{padding-block:clamp(30px,5vh,68px)}.welcome{margin-bottom:30px;gap:20px;align-items:flex-end}
-.welcome h1{font-size:clamp(27px,2.7vw,42px);letter-spacing:-.035em}.welcome p{font-size:18px;margin-top:7px;color:var(--muted)}
-.jam{text-align:right;gap:3px;font-size:14px;color:var(--muted)}.jam strong{font-weight:800;color:var(--ink);font-size:23px}
-.layanan{display:grid;grid-template-columns:minmax(0,1fr) minmax(292px,28%);gap:24px}
-.pilihan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.pilih,.pintas{color:var(--ink);border-radius:24px;box-shadow:0 1px 2px #14211b09,0 8px 24px #14211b06;transition:box-shadow .18s,transform .18s}
-.pilih{background:white;gap:26px;padding:clamp(18px,1.8vw,28px);min-height:clamp(198px,26vh,254px)}
-.baris{color:#93a39a}.simbol{width:56px;height:56px;display:grid;place-items:center;border-radius:18px;flex-shrink:0}
-.ket{gap:6px}.ket strong{font-weight:750;font-size:clamp(19px,1.6vw,24px);line-height:1.3;letter-spacing:-.02em}
-.ket span{font-size:14px;color:var(--muted);font-weight:500;line-height:1.55}
-.pilih:hover,.pintas:hover{text-decoration:none;transform:translateY(-2px);box-shadow:0 5px 20px #14211b12}
-.layanan aside{gap:16px}.loket-lobi{flex:1;background:#14211b;color:white;border-radius:24px;padding:24px}
-.loket-lobi h2{color:#c8d4cd;font-size:13px;letter-spacing:.07em;text-transform:uppercase;display:flex;gap:9px;align-items:center;margin:0 0 10px}
-.loket-lobi h2:before{content:'';width:9px;height:9px;border-radius:50%;background:#5fd08a}
-.loket-lobi>div{padding:13px 0;border-bottom:1px solid #ffffff1c;gap:6px;flex:1}
-.loket-lobi>div>div{gap:1px;font-size:16px;font-weight:700}.loket-lobi small{font-weight:500;font-size:13px;color:#bbc9c1}
-.loket-lobi>div>strong{font-size:25px;color:#f2b33d}.loket-lobi>div>.kosong{font-size:13px;font-weight:500;color:#c8d4cd}
-.loket-lobi>a{color:white;margin-top:18px;padding:4px 0;gap:10px;font-weight:650}.loket-lobi>a span{flex:1}
-.pintas{background:#f2b33d;padding:20px;gap:14px}.pintas .simbol{background:#ffffff80}.pintas>span:nth-child(2){flex:1;font-weight:500;font-size:13px;gap:2px}.pintas strong{font-size:18px;font-weight:750;letter-spacing:-.02em}
-@media(max-width:1100px){.slogan{display:none}.wrap{padding-inline:24px}.pilihan{gap:14px}.layanan{gap:16px}.pintas,.loket-lobi{padding:18px}.jam{font-size:13px}}
-@media(max-width:930px){.layanan{grid-template-columns:1fr}.layanan aside{display:grid;grid-template-columns:1fr 1fr;align-items:start}.wordmark span{display:none}.logo{width:165px}.jam{display:none}.pilih{min-height:180px}}
-@media(max-width:640px){.wrap{padding-inline:16px}.brandbar .wrap{padding-block:16px}.logo{width:136px}.wordmark{border:0;padding:0}.wordmark strong{font-size:18px}.identitas{align-items:start;flex-direction:column;gap:10px}.brandbar .btn{font-size:12px;padding:8px 10px}.welcome{margin-bottom:20px}.welcome p{font-size:15px}.portal{padding-block:24px}.pilihan{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pilih{padding:16px;gap:20px;border-radius:18px;min-height:176px;justify-content:flex-start}.ket span{font-size:12px}.ket strong{font-size:17px}.simbol{height:46px;width:46px;border-radius:15px}.simbol svg{width:24px}.layanan aside{display:flex;align-items:stretch}.baris>svg{width:17px}}
+.wrap{width:min(1360px,100%);margin:auto;padding-inline:clamp(18px,4vw,56px)}
+.bar{background:#fff}.bar .btn{white-space:nowrap}
+.bar .wrap{display:flex;align-items:center;gap:20px;padding-block:14px}
+.logo{width:176px}.slogan{width:128px;margin-left:auto}
+.nama{font-size:21px;padding-left:20px;border-left:1px solid #dae2dd}
+
+.pembuka{background:#f7c54f}
+.pembuka .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:center;min-height:clamp(350px,50vh,480px)}
+.sapa{padding-block:36px 44px;position:relative;z-index:1}
+.sapa h1{font-size:clamp(38px,5.2vw,72px);line-height:1.02;letter-spacing:-.035em;word-spacing:.05em;max-width:12ch}
+.sapa p{font-size:17px;font-weight:500;color:#3a3010;margin-top:16px;max-width:44ch}
+.utama{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.utama .btn{min-height:54px;padding-inline:24px;font-size:16px;border-radius:14px}
+.utama .putih{background:#fff;color:var(--green)}.utama .putih:hover{background:#fff8e3}
+.pembuka :focus-visible{outline-color:#14211b}
+.sapa .jam{font-size:14px;margin-top:24px}.jam strong{color:var(--ink);font-weight:800;margin-right:4px}
+.mangkuk{align-self:stretch;position:relative;min-height:320px;margin-right:-24px}
+.mangkuk canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+.isi{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,24%);gap:clamp(24px,3vw,48px);padding-block:36px 48px}
+.kelompok{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,2.4vw,40px);align-items:start}
+.kelompok h2{display:flex;align-items:center;gap:9px;font-size:20px;font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+.kelompok a{display:block;color:var(--ink);padding:14px 0;border-top:1px solid #d5ddd7;min-height:64px}
+.kelompok a strong{display:block;font-size:17px;font-weight:700;color:var(--green)}
+.kelompok a span{font-size:14px;font-weight:450;color:var(--muted)}
+.kelompok a:hover{text-decoration:none;border-color:var(--green)}.kelompok a:hover strong{text-decoration:underline;text-underline-offset:3px}
+
+.loket-lobi{background:var(--ink);color:#fff;border-radius:20px;padding:22px}
+.loket-lobi h2{font-size:18px;font-weight:750;margin-bottom:6px}
+.loket-lobi>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid #ffffff1c}
+.loket-lobi>div>div{display:flex;flex-direction:column;font-size:16px;font-weight:700}.loket-lobi small{font-weight:500;font-size:13px;color:#bbc9c1}
+.loket-lobi>div>strong{font-size:25px;color:var(--gold);font-variant-numeric:tabular-nums}.loket-lobi>div>.kosong{font-size:13px;font-weight:500;color:#c8d4cd}
+.loket-lobi>a{display:flex;align-items:center;gap:10px;color:#fff;margin-top:14px;min-height:44px}.loket-lobi>a span{flex:1}
+
+@media(max-width:1100px){.slogan{display:none}.bar .btn{margin-left:auto}.isi{grid-template-columns:1fr}.loket-lobi{max-width:560px}}
+@media(max-width:760px){
+.bar .wrap{gap:12px;padding-block:12px}.logo{width:124px}.nama{font-size:19px;padding-left:12px}.bar .btn{padding:9px 12px;font-size:13px}
+.pembuka .wrap{grid-template-columns:1fr;min-height:0}.sapa{padding-block:26px 6px}.sapa p{font-size:16px;margin-top:12px}.utama{margin-top:20px}.utama .btn{flex:1 1 150px;padding-inline:14px}.sapa .jam{margin-top:16px}
+.mangkuk{height:205px;min-height:0;margin:0}
+.kelompok{grid-template-columns:1fr;gap:28px}.isi{padding-block:26px 36px}.loket-lobi{max-width:none}
+}

@@ -7,7 +7,8 @@
 <section class="hp">
 <header>
 <div class="between"><div class="logo"><img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado"></div><span class="pos">{{ $pos->nama??'Pos keamanan' }}</span></div>
-<h1>Lapor kejadian <span class="emas">· TINUTUAN</span></h1>
+@include('layouts.tanda', ['putih' => true, 'tinggi' => '26px'])
+<h1>Lapor kejadian</h1>
 <span>Masuk dengan PIN pos jaga · tanpa akun</span>
 </header>
 @if(!$pos)

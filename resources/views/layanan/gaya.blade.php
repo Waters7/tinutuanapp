@@ -30,7 +30,6 @@
 .lt .hp>header img{display:block;width:auto;height:30px}
 .lt .hp>header .pos{padding:4px 10px;border-radius:99px;background:#ffffff20;font-weight:600;font-size:12px}
 .lt .hp>header .logo{background:#fff;padding:6px 10px;border-radius:10px}
-.lt .hp>header .emas{font-size:14px;font-weight:700;letter-spacing:.04em;color:#f2b33d}
 .lt .hp>header.tiket{background:white;color:#14211b;padding:16px 20px 14px;border-bottom:1px solid #e4e9e5}
 .lt .hp>header.tiket b{color:#1f6b4a;font-size:15px;letter-spacing:.04em}
 .lt .hp .tiga{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}

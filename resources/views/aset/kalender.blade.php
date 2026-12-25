@@ -52,7 +52,7 @@ $mode = fn ($d) => request()->fullUrlWithQuery(['tanggal'=>$d->toDateString()]);
 @endif
 <div class="kal">
 <header class="row">
-<a class="row" style="align-items:center;text-decoration:none" href="{{ $kiosk ? '/kiosk' : '/' }}"><img src="/brand/logo.png" height="40" alt="Poltekkes Manado"><b style="letter-spacing:1px;font-size:20px;border-left:1px solid #c9d3cc;padding-left:16px;color:#1f6b4a">TINUTUAN</b></a>
+<a class="row" style="align-items:center;text-decoration:none" href="{{ $kiosk ? '/kiosk' : '/' }}"><img src="/brand/logo.png" height="40" alt="Poltekkes Manado"><span style="border-left:1px solid #c9d3cc;padding-left:16px">@include('layouts.tanda', ['tinggi' => '36px'])</span></a>
 @if($kiosk)<a class="btn secondary" href="/kiosk">← Kembali ke kiosk</a>@endif
 <div class="tabs"><a href="{{ route('kalender', $konteks) }}" class="{{ !$akademik?'aktif':'' }}">Kalender ruangan</a><a href="{{ route('kalender', ['tab' => 'akademik'] + $konteks) }}" class="{{ $akademik?'aktif':'' }}">Kalender akademik</a></div>
 </header>

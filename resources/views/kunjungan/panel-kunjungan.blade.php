@@ -13,7 +13,7 @@
         @if(request()->anyFilled(['cari','status','tanggal']))<a href="{{ route('kunjungan.panel') }}">Atur ulang</a>@endif</form>
     @if($vip)<a class="btn" href="/panel/kunjungan/vip">Catat tamu VIP</a>@endif
     @include('layouts.unduh')
-    <a class="btn secondary" href="/kiosk">Buka kiosk</a>
+    @if(\App\Domain\Master\Perangkat::kiosk(request()))<a class="btn secondary" href="/kiosk">Buka kiosk</a>@endif
 </div>
 <div class="card" style="overflow:auto">
     <table>

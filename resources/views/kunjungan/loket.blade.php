@@ -20,7 +20,7 @@
 <div class="wrap">
     <header class="row between">
         <div class="row">
-            <a href="/panel" class="brand">TINUTUAN</a>
+            <a href="/panel" class="brand">@include('layouts.tanda')</a>
             <h2>{{ $loket->nama }} · {{ $jenis }}</h2>
         </div>
         <div class="row">

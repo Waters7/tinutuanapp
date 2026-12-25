@@ -53,7 +53,7 @@ class DasborController
             $kartu[] = [$user->can('kelola booking') ? 'Booking perlu konfirmasi' : 'Janji temu menunggu',
                 $lencana['/panel/booking'], $pagi.' untuk besok pagi', 'amber', route('booking.panel', ['status' => 'menunggu'])];
             $janji = $booking->orderBy('b.jadwal_usulan')->limit(4)
-                ->get(['b.id', 'p.nama', 'p.kategori', 'p.instansi', 'g.nama as tujuan', 'g.jabatan', 'b.keperluan', 'b.jadwal_usulan']);
+                ->get(['b.id', 'p.nama', 'p.kategori', 'p.instansi', DB::raw('coalesce(g.nama, j.nama) as tujuan'), 'g.jabatan', 'b.keperluan', 'b.jadwal_usulan']);
             if ($user->can('kelola booking') && session()->has('booking_id')) {
                 $keputusan = DB::table('booking as b')->join('pengunjung as p', 'p.id', '=', 'b.pengunjung_id')
                     ->whereNull('b.deleted_at')->where('b.diputuskan_oleh', $user->id)
@@ -83,7 +83,8 @@ class DasborController
     private function booking(User $user): Builder
     {
         return DB::table('booking as b')->join('pengunjung as p', 'b.pengunjung_id', '=', 'p.id')
-            ->join('pegawai as g', 'b.pegawai_tujuan_id', '=', 'g.id')
+            ->leftJoin('pegawai as g', 'b.pegawai_tujuan_id', '=', 'g.id')
+            ->leftJoin('jenis_layanan as j', 'b.jenis_layanan_id', '=', 'j.id')
             ->whereNull('b.deleted_at')->where('b.status', 'menunggu')
             ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('g.id', $user->pegawai_id));
     }

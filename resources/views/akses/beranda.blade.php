@@ -5,42 +5,67 @@
 <link href="/beranda.css" rel="stylesheet">
 @endpush
 @section('content')
-<header class="brandbar">
-<div class="wrap">
-<div class="identitas"><img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado" class="logo">
-<div class="wordmark"><strong>TINUTUAN</strong><span>Macam-macam urusan dapat kami tangani</span></div></div>
-<div class="row"><img src="/brand/slogan.png" alt="Bergerak Inovatif Berdampak" class="slogan">
-<a class="btn secondary" href="/panel"><x-heroicon-o-user-circle width="20"/>@auth Dasbor saya @else Masuk staf @endauth</a></div>
+@php
+$kiosk = \App\Domain\Master\Perangkat::kiosk(request());
+$bukuTamu = ['/kiosk', 'Buku tamu', 'Daftar kunjungan dan ambil nomor antrian'];
+$kelompok = [
+    ['jagung', 'Mau datang', [
+        ...($kiosk ? [$bukuTamu] : []),
+        ['/booking', 'Buat janji temu', 'Untuk legalisir, ijazah, urusan umum atau bertemu pegawai'],
+        ['/kalender', 'Kalender kampus', 'Jadwal ruangan dan agenda akademik'],
+    ]],
+    ['daun', 'Cek status', [
+        ['/antrian/cek', 'Nomor antrian', 'Posisi dan perkiraan waktu tunggu'],
+        ['/booking/status', 'Janji temu', 'Jadwal, QR kedatangan dan pembatalan'],
+        ['/legalisir/cek', 'Legalisir', 'Apakah dokumen sudah siap diambil'],
+    ]],
+    ['labu', 'Sewa dan laporan', [
+        ['/sewa', 'Sewa aset', 'Ruangan, kendaraan atau peralatan kampus'],
+        ['/lapor', 'Lapor kejadian', 'Khusus petugas pos jaga dengan PIN'],
+    ]],
+];
+@endphp
+<header class="bar"><div class="wrap">
+    <img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado" class="logo">
+    <picture class="nama"><source media="(max-width:760px)" srcset="/brand/tinutuan-ikon.svg">@include('layouts.tanda')</picture>
+    <img src="/brand/slogan.png" alt="Bergerak Inovatif Berdampak" class="slogan">
+    <a class="btn secondary" href="/panel">@auth Dasbor saya @else Masuk staf @endauth</a>
 </div></header>
-<main class="wrap portal">
-<div class="welcome"><div><h1>Selamat datang di Layanan Terpadu</h1><p>Layanan apa yang Anda perlukan hari ini?</p></div>
-<div class="jam"><strong id="waktu">{{ now('Asia/Makassar')->format('H.i') }} WITA</strong>
-<span>{{ now('Asia/Makassar')->translatedFormat('l, j F Y') }}</span></div></div>
-<div class="layanan">
-<div class="pilihan">
-@foreach([
-['/booking','Janji temu','Pilih pegawai dan jadwal kunjungan','calendar-days','#e1f2e5','#216949'],
-['/kiosk','Buku tamu','Daftar kunjungan dan ambil nomor antrian','identification','#ddf1f0','#12746d'],
-['/antrian/cek','Cek antrian','Lihat posisi dan perkiraan waktu tunggu','queue-list','#e2ecf7','#315d8d'],
-['/kalender','Kalender kampus','Jadwal ruangan dan agenda akademik','calendar-date-range','#fbf0d6','#8a6212'],
-['/sewa','Sewa aset','Ajukan sewa ruangan atau peralatan','building-office-2','#ece8f6','#68509a'],
-['/lapor','Lapor security','Catat kejadian dari pos jaga','shield-check','#ecefed','#475c53']
-] as [$url,$judul,$teks,$ikon,$dasar,$warna])
-<a class="pilih" href="{{ $url }}">
-<span class="baris"><span class="simbol" style="background:{{ $dasar }};color:{{ $warna }}"><x-dynamic-component :component="'heroicon-o-'.$ikon" width="30"/></span><x-heroicon-o-arrow-up-right width="22" stroke-width="2"/></span>
-<span class="ket"><strong>{{ $judul }}</strong><span>{{ $teks }}</span></span>
-</a>
-@endforeach
-</div>
-<aside>
-<livewire:antrian-lobi/>
-<a href="/booking/status" class="pintas"><span class="simbol"><x-heroicon-o-calendar-days width="28"/></span><span><strong>Punya janji temu?</strong><span>Cek status booking</span></span><x-heroicon-o-chevron-right width="21"/></a>
-<a href="{{ route('legalisir.cek') }}" class="pintas" style="background:#e1f2e5"><span class="simbol"><x-heroicon-o-document-check width="28"/></span><span><strong>Cek legalisir</strong><span>Lihat apakah siap diambil</span></span><x-heroicon-o-chevron-right width="21"/></a>
-</aside>
-</div>
+<main>
+    <section class="pembuka"><div class="wrap">
+        <div class="sapa">
+            <h1>Mau urus apa hari&nbsp;ini?</h1>
+            <p>Macam-macam urusan di Layanan Terpadu dapat kami tangani.</p>
+            <div class="utama">
+                @if($kiosk)<a class="btn" href="/kiosk">Isi buku tamu</a>@endif
+                <a class="btn {{ $kiosk ? 'putih' : '' }}" href="/booking">Buat janji temu</a>
+                @unless($kiosk)<a class="btn putih" href="/antrian/cek">Cek nomor antrian</a>@endunless
+            </div>
+            <p class="jam"><strong id="waktu">{{ now('Asia/Makassar')->format('H.i') }} WITA</strong> {{ now('Asia/Makassar')->translatedFormat('l, j F Y') }}</p>
+        </div>
+        <div class="mangkuk" id="mangkuk" hidden><canvas aria-hidden="true"></canvas></div>
+    </div></section>
+    <div class="wrap isi">
+        <div class="kelompok">
+            @foreach($kelompok as [$bahan, $judul, $tautan])
+            <section data-bahan="{{ $bahan }}">
+                <h2><svg viewBox="0 0 24 24" width="22" aria-hidden="true">
+                    @if($bahan === 'jagung')<path fill="#e2a60f" d="M5 22V9a7 7 0 0 1 14 0v13Z"/>
+                    @elseif($bahan === 'daun')<path fill="#5fa83a" d="M6 22V12C6 6 11 3 18 1c2 6 1 11-5 14v7Z"/>
+                    @else<path fill="#ee8a24" d="M3 22V14A12 12 0 0 1 15 2h6v20Z"/>@endif
+                </svg>{{ $judul }}</h2>
+                @foreach($tautan as [$url, $nama, $teks])
+                <a href="{{ $url }}"><strong>{{ $nama }}</strong><span>{{ $teks }}</span></a>
+                @endforeach
+            </section>
+            @endforeach
+        </div>
+        <aside><livewire:antrian-lobi/></aside>
+    </div>
 </main>
 <script>
 const formatter=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Makassar'});
 setInterval(()=>document.getElementById('waktu').textContent=formatter.format(new Date())+' WITA',10000);
 </script>
+<script src="/mangkuk-3d.js" defer></script>
 @endsection

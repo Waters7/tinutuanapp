@@ -21,7 +21,7 @@
 </style>
 <form id="pj" action="{{ $sewa ? '/sewa' : '/pinjam' }}" method="post" enctype="multipart/form-data">@csrf
 <header>
-<div class="row" style="justify-content:space-between"><a id="awal" href="/"><img src="/brand/logo.png" height="30" alt="Poltekkes Manado"></a><button type="button" id="balik" class="btn secondary" hidden>← Kembali</button><b style="letter-spacing:1px;color:#1f6b4a">TINUTUAN</b></div>
+<div class="row" style="justify-content:space-between"><a id="awal" href="/"><img src="/brand/logo.png" height="30" alt="Poltekkes Manado"></a><button type="button" id="balik" class="btn secondary" hidden>← Kembali</button>@include('layouts.tanda', ['tinggi' => '28px'])</div>
 <small id="langkah"></small><progress max="3" value="1"></progress><h1></h1>
 </header>
 <section>

@@ -4,7 +4,7 @@
 @section('content')
 @include('layanan.gaya')
 <div class="lt"><section class="hp">
-<header class="tiket"><div class="between"><a href="/" aria-label="Kembali ke beranda"><x-heroicon-o-arrow-left width="24"/></a><b>TINUTUAN</b></div>
+<header class="tiket"><div class="between"><a href="/" aria-label="Kembali ke beranda"><x-heroicon-o-arrow-left width="24"/></a><b>@include('layouts.tanda')</b></div>
 <h1>Cek legalisir</h1><span>Lihat apakah dokumen Anda sudah siap diambil.</span></header>
 <div class="flow">
 @if($hasil = session('hasil'))

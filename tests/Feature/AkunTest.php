@@ -81,3 +81,27 @@ it('mencatat perubahan data master tanpa menyimpan isinya', function (): void {
     expect(json_decode($log->properties, true))->toBe(['id' => $user->id, 'kolom' => ['name', 'password']])
         ->and($log->properties)->not->toContain('Nama Rahasia');
 });
+
+it('menyediakan masuk cepat hanya di lingkungan lokal pada komputer yang sama', function (string $lingkungan, string $ip, string $host, bool $boleh): void {
+    $this->seed();
+    $this->app->detectEnvironment(fn (): string => $lingkungan);
+    $this->withServerVariables(['REMOTE_ADDR' => $ip])->withSession(['_token' => 'uji']);
+
+    $halaman = $this->get("http://$host/login")->assertOk();
+    $respons = $this->post("http://$host/login/lokal", ['_token' => 'uji']);
+
+    if ($boleh) {
+        $halaman->assertSee('Masuk sebagai super admin');
+        $respons->assertRedirect('/panel');
+        expect(auth()->user()->hasRole('super_admin'))->toBeTrue();
+    } else {
+        $halaman->assertDontSee('Masuk sebagai super admin');
+        $respons->assertNotFound();
+        $this->assertGuest();
+    }
+})->with([
+    'komputer pengembang' => ['local', '127.0.0.1', '127.0.0.1', true],
+    'server kampus' => ['production', '127.0.0.1', '127.0.0.1', false],
+    'perangkat lain di jaringan' => ['local', '192.168.1.20', '127.0.0.1', false],
+    'alamat publik' => ['local', '127.0.0.1', 'tinutuan.kampus.ac.id', false],
+]);

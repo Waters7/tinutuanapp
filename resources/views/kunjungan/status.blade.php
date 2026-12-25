@@ -24,7 +24,7 @@
 <div class="mobile status-janji">
     <header class="row between">
         <img class="logo" src="/brand/logo.png" alt="Poltekkes Kemenkes Manado">
-        <span class="brand">TINUTUAN</span>
+        <span class="brand">@include('layouts.tanda')</span>
     </header>
     <main class="stack">
         @if($booking)
@@ -39,22 +39,22 @@
             @endphp
             <div class="stack" style="gap:10px">
                 <span class="pill {{ $status }}">{{ $menunggu ? 'Menunggu konfirmasi' : ucfirst(str_replace('_',' ',$status)) }}</span>
-                <h1>{{ $menunggu ? 'Permintaan terkirim' : 'Status janji temu' }}</h1>
+                <h1>{{ $menunggu ? 'Permintaan terkirim' : 'Jadwal kedatangan Anda' }}</h1>
                 @if($lewat)
-                    <p>Tanggal janji temu telah lewat. Hubungi petugas untuk menjadwalkan ulang.</p>
+                    <p>Tanggal kedatangan telah lewat. Hubungi petugas untuk menjadwalkan ulang.</p>
                 @elseif($menunggu)
                     <p>Admin layanan terpadu akan mengonfirmasi permintaan Anda melalui WhatsApp.</p>
                 @elseif($status==='hadir')
                     <p>Kedatangan Anda sudah tercatat di resepsionis.</p>
                 @elseif($status==='dibatalkan')
-                    <p>Janji temu ini sudah dibatalkan. Anda bisa mengajukan janji baru.</p>
+                    <p>Booking ini sudah dibatalkan. Anda bisa membuat jadwal baru.</p>
                 @elseif($status==='ditolak')
                     <p>Permintaan belum dapat disetujui. Anda bisa mengajukan janji baru.</p>
                 @else
-                    <p>Pada hari janji temu, pindai QR ini di kiosk resepsionis untuk mencatat kedatangan.</p>
+                    <p>Pada hari kedatangan, pindai QR ini di perangkat resepsionis. {{ $booking->layanan ? 'Nomor antrian '.$booking->layanan.' langsung diberikan.' : 'Kedatangan Anda langsung tercatat.' }}</p>
                 @endif
             </div>
-            <section class="card stack" aria-label="Rincian janji temu">
+            <section class="card stack" aria-label="Rincian booking">
                 <div class="bukti">
                     @unless($selesai || $lewat)
                         {!! kode_qr($tautan, 200) !!}
@@ -62,12 +62,12 @@
                     <div>
                         <p class="tiny">Kode booking</p>
                         <strong class="kode">{{ $booking->kode }}</strong>
-                        <p>{{ $booking->jabatan ?: $booking->nama }}</p>
+                        <p>{{ $booking->layanan ? 'Layanan '.$booking->layanan : ($booking->jabatan ?: $booking->nama) }}</p>
                         <p class="tiny">{{ $booking->jabatan ? $booking->nama : '' }}{{ $booking->unit ? ($booking->jabatan ? ' · ' : '').$booking->unit : '' }}</p>
                     </div>
                 </div>
                 <div>
-                    <p class="tiny">{{ $diubah ? 'Jadwal baru' : ($menunggu || in_array($status, ['ditolak','dibatalkan']) ? 'Jadwal usulan' : 'Jadwal janji temu') }}</p>
+                    <p class="tiny">{{ $diubah ? 'Jadwal baru' : ($menunggu || in_array($status, ['ditolak','dibatalkan']) ? 'Jadwal usulan' : 'Jadwal kedatangan') }}</p>
                     <strong>{{ \App\Domain\Kunjungan\Layanan::waktu($waktu,'l, j F Y · H.i') }} WITA</strong>
                     @if($diubah)
                         <p class="tiny">Usulan awal <s>{{ \App\Domain\Kunjungan\Layanan::waktu($booking->jadwal_usulan,'j F Y · H.i') }} WITA</s></p>
@@ -79,20 +79,20 @@
                 <section class="card stack">
                     <h2>Langkah berikutnya</h2>
                     <ol>
-                        <li class="selesai"><span>✓</span>Permintaan diajukan</li>
-                        <li @if($menunggu) aria-current="step" @else class="selesai" @endif><span>{{ $menunggu ? '2' : '✓' }}</span>{{ $menunggu ? 'Tunggu konfirmasi admin' : 'Dikonfirmasi admin' }}</li>
-                        <li @unless($menunggu) aria-current="step" @endunless><span>3</span>Datang dan pindai QR di kiosk resepsionis</li>
+                        <li class="selesai"><span>✓</span>{{ $booking->layanan ? 'Jadwal kedatangan disimpan' : 'Permintaan diajukan' }}</li>
+                        @unless($booking->layanan)<li @if($menunggu) aria-current="step" @else class="selesai" @endif><span>{{ $menunggu ? '2' : '✓' }}</span>{{ $menunggu ? 'Tunggu konfirmasi admin' : 'Dikonfirmasi admin' }}</li>@endunless
+                        <li @unless($menunggu) aria-current="step" @endunless><span>{{ $booking->layanan ? 2 : 3 }}</span>Datang dan pindai QR di perangkat resepsionis</li>
                     </ol>
                 </section>
-                <p class="tiny">Simpan halaman atau kode ini untuk memeriksa status janji temu.</p>
+                <p class="tiny">Simpan halaman atau kode ini untuk memeriksa status booking.</p>
                 <a href="{{ $tautan }}" class="btn">Perbarui status</a>
                 <details class="card" @if($errors->hasAny(['no_wa','kode'])) open @endif>
-                    <summary>Batalkan janji temu</summary>
+                    <summary>Batalkan kedatangan</summary>
                     <form class="stack" style="margin-top:14px" method="post" action="{{ route('booking.batal') }}">@csrf
                         <input type="hidden" name="kode" value="{{ $booking->kode }}">
                         <p class="tiny">Masukkan nomor WhatsApp yang dipakai saat mengajukan. Jadwal akan dibuka untuk orang lain dan pembatalan tidak dapat diurungkan.</p>
                         <label>Nomor WhatsApp<input type="tel" name="no_wa" required maxlength="20" autocomplete="tel" placeholder="Contoh 0812…"></label>
-                        <button class="btn secondary" style="color:#902a24">Batalkan janji temu</button>
+                        <button class="btn secondary" style="color:#902a24">Batalkan kedatangan</button>
                     </form>
                 </details>
             @endunless
@@ -106,6 +106,6 @@
             </form>
         @endif
     </main>
-    <footer><a href="{{ route('booking.form') }}" class="btn secondary">Buat janji lain</a></footer>
+    <footer><a href="{{ route('booking.form') }}" class="btn secondary">Buat jadwal lain</a></footer>
 </div>
 @endsection

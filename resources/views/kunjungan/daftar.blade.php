@@ -54,7 +54,7 @@
     <header class="row between">
         <div class="row">
             <img class="logo" src="/brand/logo.png" alt="Kemenkes Poltekkes Manado">
-            <span class="brand">TINUTUAN</span>
+            <span class="brand">@include('layouts.tanda')</span>
         </div>
         <a class="btn secondary" href="{{ $vip ? '/panel/kunjungan' : '/kiosk' }}">← {{ $vip ? 'Daftar kunjungan' : 'Pilih kategori' }}</a>
     </header>

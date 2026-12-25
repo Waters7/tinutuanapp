@@ -23,6 +23,7 @@ class PengaturanRequest extends FormRequest
                 'format' => ['required', 'string', 'max:110', 'regex:~^(?=.*\{no\})(?=.*\{tahun\})(?:\{(?:no|prefix|bulan_romawi|tahun|tanggal|bulanhari)\}|[A-Za-z0-9 /._-])+$~D'],
             ],
             'pos' => ['id' => 'nullable|integer|exists:pos_jaga,id', 'nama' => 'required|string|max:180', 'pin' => ['nullable', 'required_without:id', 'regex:/^[0-9]{4,6}$/D'], 'aktif' => 'nullable|boolean'],
+            'perangkat' => ['id' => 'nullable|integer|exists:perangkat,id', 'nama' => 'required|string|max:180', 'aktif' => 'nullable|boolean', 'kode_baru' => 'nullable|boolean'],
             default => abort(404),
         };
     }

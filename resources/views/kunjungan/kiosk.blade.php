@@ -44,7 +44,7 @@ $kartu = [
     <header class="row between">
         <div class="row">
             <img class="logo" src="/brand/logo.png" alt="Kemenkes Poltekkes Manado">
-            <div class="judul"><span class="brand">TINUTUAN</span><p>Macam-macam urusan dapat kami tangani</p></div>
+            <div class="judul"><span class="brand">@include('layouts.tanda')</span><p>Macam-macam urusan dapat kami tangani</p></div>
         </div>
         <div class="row">
             <img class="logo desktop" src="/brand/slogan.png" alt="Bergerak, Inovatif, Berdampak">
@@ -85,7 +85,7 @@ $kartu = [
                 <span><b>Cek antrian</b><p class="tiny">Pakai kode atau QR kunjungan</p></span>
             </a>
             <a href="/kiosk/booking" class="row amber tautan"><span class="ikon" style="background:#ffffff8c">@include('kunjungan.ikon',['ikon'=>7])</span>
-                <span><b>Punya janji temu?</b><div class="tiny">Pindai QR booking Anda</div></span>
+                <span><b>Sudah booking?</b><div class="tiny">Pindai QR dan langsung dapat nomor</div></span>
             </a>
         </aside>
     </div>

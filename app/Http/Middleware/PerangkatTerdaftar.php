@@ -2,32 +2,25 @@
 
 namespace App\Http\Middleware;
 
-use Illuminate\Support\Facades\DB;
+use App\Domain\Master\Perangkat;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cookie;
+use Symfony\Component\HttpFoundation\Response;
 
 class PerangkatTerdaftar
 {
-    public function handle($request, \Closure $next, string $jenis)
+    public function handle(Request $request, Closure $next): Response
     {
-        abort_unless($jenis === 'loket', 404);
-        $token = $request->bearerToken() ?: $request->query('token');
-        $q = DB::table('perangkat')->where(['jenis' => $jenis, 'aktif' => true]);
-        if ($token && is_string($token)) {
-            $perangkat = $q->where('token_hash', hash('sha256', $token))->first();
-            abort_unless($perangkat, 403);
-            session(['perangkat.'.$jenis => $perangkat->id]);
-            if ($request->has('token')) {
-                return redirect()->to($request->fullUrlWithoutQuery('token'))->header('Referrer-Policy', 'no-referrer');
-            }
-        } else {
-            $perangkat = $q->find(session('perangkat.'.$jenis));
-            if (! $perangkat) {
-                if ($request->isMethod('GET') && ! $request->expectsJson()) {
-                    return response()->view('akses.perangkat', compact('jenis'), 403);
-                }
-                abort(403);
-            }
+        if (! Perangkat::kiosk($request)) {
+            $request->session()->forget('mode_kiosk');
+            abort_if($request->expectsJson() || ! $request->isMethod('GET'), 403, 'Buku tamu hanya dapat digunakan di perangkat resepsionis yang terdaftar.');
+
+            return response()->view('akses.perangkat', [], 403)->header('Cache-Control', 'no-store');
         }
-        $request->attributes->set('perangkat', $perangkat);
+        if (! $request->session()->has('mode_kiosk')) {
+            Cookie::queue(Cookie::forever(Perangkat::KUKI, $request->cookie(Perangkat::KUKI)));
+        }
 
         return $next($request);
     }

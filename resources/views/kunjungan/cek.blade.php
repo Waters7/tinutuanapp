@@ -2,7 +2,7 @@
 @section('title','Cek antrian')
 @section('content')
 <div class="wrap" style="max-width:1200px;margin:auto">
-    <div class="row between"><a class="btn secondary" href="{{ session('mode_kiosk')?'/kiosk':'/' }}">← Kembali</a><span class="brand">TINUTUAN</span></div>
+    <div class="row between"><a class="btn secondary" href="{{ session('mode_kiosk')?'/kiosk':'/' }}">← Kembali</a><span class="brand">@include('layouts.tanda')</span></div>
     <h1>Cek antrian</h1>
     <div class="columns" style="display:flex;gap:24px;align-items:flex-start">
         <form class="card stack" style="width:39%" action="/antrian/cek">
