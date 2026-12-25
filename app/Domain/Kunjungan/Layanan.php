@@ -2,6 +2,7 @@
 
 namespace App\Domain\Kunjungan;
 
+use App\Domain\Master\JamOperasional;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -36,25 +37,26 @@ class Layanan
                 'is_vip' => $vip, 'booking_id' => $booking?->id, 'foto_path' => $data['foto_path'] ?? null,
             ]);
             if (! empty($data['jenis_layanan_id'])) {
-                self::ambil($kunjungan->id, $data['jenis_layanan_id']);
+                self::ambil($kunjungan->id, $data['jenis_layanan_id'], booking: $booking !== null);
             }
 
             return $kunjungan;
         }, 3);
     }
 
-    private static function ambil(int $kunjungan, int $jenis, ?int $lama = null): Antrian
+    /** Nomor dari booking memakai awalan B dan urutannya sendiri, misalnya BL-001. */
+    private static function ambil(int $kunjungan, int $jenis, ?int $lama = null, bool $booking = false): Antrian
     {
         $layanan = DB::table('jenis_layanan')->find($jenis);
         if (! $layanan || ! DB::table('loket')->where('aktif', 1)->where('id', $layanan->loket_id)->exists()) {
             throw ValidationException::withMessages(['jenis_layanan_id' => 'Loket sedang tidak tersedia.']);
         }
-        $kode = nomor('antrian', $layanan->awalan_antrian);
+        $kode = nomor('antrian', ($booking ? 'B' : '').$layanan->awalan_antrian);
 
         return Antrian::create([
             'kunjungan_id' => $kunjungan, 'jenis_layanan_id' => $jenis, 'loket_id' => $layanan->loket_id,
             'tanggal' => self::hari(), 'nomor' => (int) preg_replace('/\D/', '', $kode),
-            'kode_tampil' => $kode, 'pengganti_dari_id' => $lama, 'dibuat_oleh' => auth()->id(),
+            'kode_tampil' => $kode, 'pengganti_dari_id' => $lama, 'dari_booking' => $booking, 'dibuat_oleh' => auth()->id(),
         ]);
     }
 
@@ -66,7 +68,7 @@ class Layanan
             if ($a->status !== StatusAntrian::Terlewat || Antrian::where('pengganti_dari_id', $id)->lockForUpdate()->first()) {
                 throw ValidationException::withMessages(['kode' => 'Nomor ini tidak dapat diganti lagi.']);
             }
-            self::ambil($k->id, $a->jenis_layanan_id, $id);
+            self::ambil($k->id, $a->jenis_layanan_id, $id, $a->dari_booking);
             $k->update(['waktu_keluar' => null]);
         }, 3);
     }
@@ -164,6 +166,7 @@ class Layanan
 
         return [
             'loket' => $loket,
+            'operasional' => JamOperasional::keadaan(),
             'total' => $daftar->where('status', 'menunggu')->count(),
             'rata' => self::durasi($daftar, 'created_at', 'mulai_layan'),
             'terlewat' => $daftar->where('status', 'terlewat')->pluck('kode_tampil')->values(),
@@ -192,13 +195,15 @@ class Layanan
             $q = Antrian::where('loket_id', $id)->where('tanggal', self::hari())->lockForUpdate();
             $a = (clone $q)->whereIn('status', ['dipanggil', 'dilayani'])->first();
             $gagal = fn () => throw ValidationException::withMessages(['aksi' => 'Antrian telah berubah. Periksa kembali nomor yang aktif.']);
-            if (in_array($aksi, ['berikut', 'lagi'])) {
+            if (in_array($aksi, ['berikut', 'lagi', 'dahulukan'])) {
                 if ($a) {
                     $gagal();
                 }
-                $a = $aksi === 'berikut'
-                    ? $q->where('status', 'menunggu')->oldest('id')->first()
-                    : $q->where('status', 'terlewat')->whereKey($nomor)->first();
+                $a = match ($aksi) {
+                    'berikut' => $q->where('status', 'menunggu')->oldest('id')->first(),
+                    'dahulukan' => $q->where('status', 'menunggu')->where('dari_booking', true)->whereKey($nomor)->first(),
+                    default => $q->where('status', 'terlewat')->whereKey($nomor)->first(),
+                };
                 if (! $a || ($nomor !== null && $nomor !== $a->id) || Antrian::where('pengganti_dari_id', $a->id)->lockForUpdate()->first()) {
                     $gagal();
                 }
@@ -221,6 +226,9 @@ class Layanan
                     $a->update(['status' => 'terlewat', 'mulai_layan' => null]);
 
                     return null;
+            }
+            if ($aksi === 'dahulukan') {
+                audit('antrian.dahulukan', ['id' => $a->id]);
             }
             $a->update(['status' => 'dipanggil', 'dipanggil_pada' => $now, 'jumlah_panggil' => $a->jumlah_panggil + 1]);
             $pesan = $suara + ['kode' => $a->kode_tampil, 'nomor' => $a->nomor, 'loket' => $loket->nama];

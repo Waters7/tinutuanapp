@@ -13,7 +13,7 @@ beforeEach(function () {
 it('membuka tujuh resource data master dan membatasi akses', function () {
     $this->get('/panel/master')->assertRedirect();
     foreach (['pegawai', 'unit-kerja', 'prodi', 'mahasiswa', 'pengguna', 'jenis-layanan', 'loket'] as $url) {
-        $this->get('/panel/master/'.$url)->assertOk()->assertSee('Tambah data');
+        $this->get('/panel/master/'.$url)->assertOk()->assertSee('Tambah ');
     }
     $this->actingAs(User::role('pegawai')->firstOrFail());
     $this->get('/panel/master/pegawai')->assertForbidden();

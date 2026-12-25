@@ -64,11 +64,11 @@ class RingkasanPanel
     {
         $loket = DB::table('loket as l')->join('jenis_layanan as j', 'j.id', '=', 'l.jenis_layanan_id')
             ->where('l.aktif', true)
-            ->when($user->hasRole('petugas_loket') && ! $user->hasRole('super_admin'), fn (Builder $q): Builder => $q->where('l.id', $user->loket_id))
+            ->when($user->hasRole('petugas_loket') && ! $user->mengelolaSemuaLoket(), fn (Builder $q): Builder => $q->where('l.id', $user->loket_id))
             ->orderBy('l.id')->get(['l.id', 'l.nama', 'j.nama as layanan']);
         $antrian = Layanan::hariIni()->join('kunjungan as k', 'k.id', '=', 'antrian.kunjungan_id')
             ->whereNull('k.deleted_at')->whereIn('antrian.loket_id', $loket->pluck('id'))->orderBy('antrian.id')
-            ->get(['antrian.id', 'antrian.loket_id', 'antrian.status', 'antrian.kode_tampil', 'antrian.created_at', 'antrian.mulai_layan', 'antrian.pengganti_dari_id']);
+            ->get(['antrian.id', 'antrian.loket_id', 'antrian.status', 'antrian.kode_tampil', 'antrian.created_at', 'antrian.mulai_layan', 'antrian.pengganti_dari_id', 'antrian.dari_booking']);
         $tunggu = Layanan::durasi($antrian, 'created_at', 'mulai_layan');
         $diganti = $antrian->pluck('pengganti_dari_id')->filter()->flip();
         $antrian = $antrian->reject(fn (object $item): bool => $item->status === 'terlewat' && $diganti->has($item->id));

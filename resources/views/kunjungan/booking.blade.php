@@ -1,5 +1,5 @@
 @extends('kunjungan.base')
-@section('title','Booking janji temu')
+@section('title','Booking antrian')
 @push('styles')
 <style>
 .pilihan{display:grid;gap:10px}
@@ -46,7 +46,7 @@
             <span class="brand">@include('layouts.tanda')</span>
         </div>
         <div id="tahapan" hidden>
-            <p class="tiny">Booking kedatangan, langkah <span id="langkah">1</span> dari 3</p>
+            <p class="tiny">Booking antrian, langkah <span id="langkah">1</span> dari 3</p>
             <div class="progress"><span class="on"></span><span></span><span></span></div>
         </div>
     </header>
@@ -91,6 +91,7 @@
         </section>
         <section id="s2" class="stack">
             <h1>Kapan Anda datang?</h1>
+            <p class="tiny">{{ implode('. ', \App\Domain\Master\JamOperasional::ringkas()) }}.</p>
             <div class="stack" id="pilih-jadwal" hidden>
                 <div class="card" id="tujuan"></div>
                 <b>Pilih tanggal</b>
@@ -103,7 +104,7 @@
             </div>
             <label id="jadwal-manual">Tanggal dan jam (WITA)
                 <input type="datetime-local" name="jadwal_usulan" id="jadwal" required value="{{ old('jadwal_usulan') }}">
-                <small>Senin–Jumat · {{ implode(', ',\App\Domain\Kunjungan\Janji::JAM) }}</small>
+                <small>Pilih saat loket buka, setiap 30 menit.</small>
             </label>
         </section>
         <section id="s3" class="stack">

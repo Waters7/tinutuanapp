@@ -154,7 +154,7 @@ it('memindahkan slot saat jadwal berubah dan menolak keputusan dari tampilan lam
     $this->post($url, $ubah + ['jadwal_final' => $hari.'T10:00'])
         ->assertSessionHasErrors(['jadwal_final' => 'Pilih jadwal baru yang berbeda dari jadwal saat ini.']);
     $this->post($url, $ubah + ['jadwal_final' => $hari.'T10:30'])
-        ->assertSessionHasErrors(['jadwal_final' => 'Jadwal tidak tersedia. Pilih hari kerja dan jam lain.']);
+        ->assertSessionHasErrors(['jadwal_final' => 'Jadwal tidak tersedia. Pilih hari dan jam lain saat loket buka.']);
     $this->assertDatabaseHas('booking', ['kode' => $kode, 'status' => 'menunggu', 'jadwal_final' => null]);
 
     $this->post($url, $ubah + ['jadwal_final' => $hari.'T11:00'])->assertSessionHasNoErrors()
@@ -328,7 +328,67 @@ it('menjadwalkan kedatangan layanan terpadu dan memberi nomor antrian saat tiba'
     $this->actingAs(User::role('admin_layanan')->firstOrFail())->get('/panel/booking?cari=Legalisir')->assertOk()->assertSee($kode);
 
     $this->post('/kiosk/booking', compact('kode'))->assertSessionHasNoErrors();
-    $this->assertDatabaseHas('antrian', ['jenis_layanan_id' => 1, 'kode_tampil' => 'L-001']);
+    $this->assertDatabaseHas('antrian', ['jenis_layanan_id' => 1, 'kode_tampil' => 'BL-001', 'dari_booking' => true]);
+});
+
+it('mendahulukan booking yang sudah check-in atas pilihan admin layanan', function (): void {
+    $tamu = ['nama' => 'Tamu', 'kategori' => 'tamu', 'keperluan' => 'Legalisir', 'jenis_layanan_id' => 1];
+    Layanan::kunjungi($tamu);
+    $this->post('/booking', $tamu + ['no_wa' => '081234567890', 'jadwal_usulan' => Layanan::hari().'T10:00'])->assertSessionHasNoErrors();
+    $this->post('/kiosk/booking', ['kode' => DB::table('booking')->value('kode')])->assertSessionHasNoErrors();
+    expect(DB::table('antrian')->orderBy('id')->pluck('kode_tampil')->all())->toBe(['L-001', 'BL-001']);
+
+    $this->actingAs(User::role('admin_layanan')->firstOrFail());
+    $isi = ['id' => 1, 'kecepatan' => '0.95'];
+    $this->get('/panel/loket?id=1')->assertOk()->assertSeeInOrder(['Booking sudah check-in', 'BL-001', 'Jadwal 10.00', 'Dahulukan']);
+    $this->get(route('panel.loket'))->assertOk()->assertSee('1 booking sudah check-in');
+    $this->post('/panel/loket', $isi + ['aksi' => 'dahulukan', 'lagi' => 1])->assertSessionHasErrors('aksi');
+    $this->post('/panel/loket', $isi + ['aksi' => 'dahulukan', 'lagi' => 2])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('antrian', ['id' => 2, 'status' => 'dipanggil']);
+    $this->assertDatabaseHas('antrian', ['id' => 1, 'status' => 'menunggu']);
+    $this->assertDatabaseHas('activity_log', ['description' => 'antrian.dahulukan']);
+
+    $this->post('/panel/loket', $isi + ['aksi' => 'lewati', 'nomor' => 2])->assertSessionHasNoErrors();
+    $this->post('/antrian/ulang', ['kode' => DB::table('kunjungan')->where('id', 2)->value('kode'), 'nomor' => 2])->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('antrian', ['kode_tampil' => 'BL-002', 'pengganti_dari_id' => 2, 'dari_booking' => true]);
+});
+
+it('menampilkan nomor dan posisi antrian di halaman booking setelah check-in', function (): void {
+    Layanan::kunjungi(['nama' => 'Tamu lebih dulu', 'kategori' => 'tamu', 'keperluan' => 'Legalisir', 'jenis_layanan_id' => 1]);
+    $this->post('/booking', ['nama' => 'Sinta Mamahit', 'kategori' => 'alumni', 'nim' => '2020001', 'keperluan' => 'Legalisir',
+        'no_wa' => '081234567890', 'jenis_layanan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'])->assertSessionHasNoErrors();
+    $kode = DB::table('booking')->value('kode');
+    $this->getJson('/booking/status?ringkas=1&kode='.$kode)->assertExactJson(['status' => 'disetujui']);
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertDontSee('BL-001');
+
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasNoErrors();
+
+    $this->getJson('/booking/status?ringkas=1&kode='.$kode)->assertExactJson(['status' => 'hadir']);
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertSeeInOrder(['BL-001', 'Di depan Anda', '1 orang'])->assertDontSee('Sinta Mamahit');
+
+    $this->travel(1)->day();
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertDontSee('BL-001')->assertSee('sudah tercatat di resepsionis');
+});
+
+it('tidak menampilkan antrian untuk kedatangan menemui pegawai', function (): void {
+    $this->post('/booking', ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Pertemuan', 'no_wa' => '081234567890',
+        'pegawai_tujuan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'])->assertSessionHasNoErrors();
+    $this->actingAs(User::role('admin_layanan')->firstOrFail())->post('/panel/booking/1', ['status' => 'disetujui'])->assertSessionHasNoErrors();
+    $kode = DB::table('booking')->value('kode');
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasNoErrors();
+
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertSee('sudah tercatat di resepsionis')->assertDontSee('Posisi antrian');
+});
+
+it('membatasi booking per peramban tanpa menghalangi pengunjung lain di jaringan yang sama', function (): void {
+    $peramban = fn (string $huruf) => $this->withCookie(config('session.cookie'), str_repeat($huruf, 40));
+    foreach (range(1, 5) as $urutan) {
+        $peramban('a')->post('/booking', [])->assertRedirect();
+    }
+
+    $peramban('a')->post('/booking', [])->assertTooManyRequests();
+    $peramban('b')->post('/booking', [])->assertRedirect();
 });
 
 it('menolak booking tanpa urusan, dengan dua urusan, atau untuk loket yang ditutup', function (): void {

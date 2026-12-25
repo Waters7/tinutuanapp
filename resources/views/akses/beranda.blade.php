@@ -8,21 +8,27 @@
 @php
 $kiosk = \App\Domain\Master\Perangkat::kiosk(request());
 $bukuTamu = ['/kiosk', 'Buku tamu', 'Daftar kunjungan dan ambil nomor antrian'];
+$petugas = auth()->user();
+$boleh = fn (bool $izin): bool => ! $petugas || $izin;
+$catatan = [
+    ...($boleh((bool) $petugas?->can('kelola paket')) ? [['/panel/terima-paket', 'Terima paket', 'Foto, nama penerima dan nomor HP']] : []),
+    ...($boleh((bool) $petugas?->can('kelola surat')) ? [['/panel/surat#catat', 'Catat surat', 'Surat masuk dan surat keluar']] : []),
+    ...($boleh((bool) $petugas?->hasAnyRole(['resepsionis', 'super_admin'])) ? [['/panel/kunjungan/vip', 'Tamu VIP', 'Data tamu, tujuan dan foto']] : []),
+    ['/lapor', 'Lapor kejadian', 'Petugas pos jaga, masuk dengan PIN'],
+];
 $kelompok = [
-    ['jagung', 'Mau datang', [
+    ['jagung', 'Datang dan sewa', [
         ...($kiosk ? [$bukuTamu] : []),
-        ['/booking', 'Buat janji temu', 'Untuk legalisir, ijazah, urusan umum atau bertemu pegawai'],
+        ['/booking', 'Booking antrian', 'Pilih jadwal dari HP untuk legalisir, ijazah, urusan umum atau bertemu pegawai'],
+        ['/sewa', 'Sewa aset', 'Ruangan, kendaraan atau peralatan kampus'],
         ['/kalender', 'Kalender kampus', 'Jadwal ruangan dan agenda akademik'],
     ]],
     ['daun', 'Cek status', [
         ['/antrian/cek', 'Nomor antrian', 'Posisi dan perkiraan waktu tunggu'],
-        ['/booking/status', 'Janji temu', 'Jadwal, QR kedatangan dan pembatalan'],
+        ['/booking/status', 'Booking antrian', 'QR kedatangan, nomor antrian dan pembatalan'],
         ['/legalisir/cek', 'Legalisir', 'Apakah dokumen sudah siap diambil'],
     ]],
-    ['labu', 'Sewa dan laporan', [
-        ['/sewa', 'Sewa aset', 'Ruangan, kendaraan atau peralatan kampus'],
-        ['/lapor', 'Lapor kejadian', 'Khusus petugas pos jaga dengan PIN'],
-    ]],
+    ['labu', 'Catatan petugas', $catatan],
 ];
 @endphp
 <header class="bar"><div class="wrap">
@@ -38,10 +44,10 @@ $kelompok = [
             <p>Macam-macam urusan di Layanan Terpadu dapat kami tangani.</p>
             <div class="utama">
                 @if($kiosk)<a class="btn" href="/kiosk">Isi buku tamu</a>@endif
-                <a class="btn {{ $kiosk ? 'putih' : '' }}" href="/booking">Buat janji temu</a>
+                <a class="btn {{ $kiosk ? 'putih' : '' }}" href="/booking">Booking antrian</a>
                 @unless($kiosk)<a class="btn putih" href="/antrian/cek">Cek nomor antrian</a>@endunless
             </div>
-            <p class="jam"><strong id="waktu">{{ now('Asia/Makassar')->format('H.i') }} WITA</strong> {{ now('Asia/Makassar')->translatedFormat('l, j F Y') }}</p>
+            <p class="jam"><strong id="waktu">{{ now('Asia/Makassar')->format('H.i') }} WITA</strong> {{ now('Asia/Makassar')->translatedFormat('l, j F Y') }}<br>{{ \App\Domain\Master\JamOperasional::keadaan()['pesan'] }}</p>
         </div>
         <div class="mangkuk" id="mangkuk" hidden><canvas aria-hidden="true"></canvas></div>
     </div></section>

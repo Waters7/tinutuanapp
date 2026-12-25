@@ -20,6 +20,13 @@ class TautanWhatsapp implements PengirimWhatsapp
         return preg_match('/^628[0-9]{8,11}$/D', $nomor) ? $nomor : null;
     }
 
+    public function samar(?string $hp): ?string
+    {
+        $nomor = $this->normalisasi($hp);
+
+        return $nomor ? '0'.substr($nomor, 2, 3).'-••••-'.substr($nomor, -4) : null;
+    }
+
     public function tautan(string $modul, int $id, ?string $hp, array $data): ?string
     {
         $tujuan = $this->normalisasi($hp);
@@ -46,8 +53,7 @@ class TautanWhatsapp implements PengirimWhatsapp
                 $paket = Paket::lockForUpdate()->findOrFail($d['id']);
                 abort_unless($paket->status === StatusPaket::BelumDiambil->value, 409, 'Paket sudah diambil.');
                 abort_if($modul === 'pengingat' && ! $paket->lewatTigaHari(), 409, 'Paket belum melewati tiga hari.');
-                $nomor = DB::table('pegawai')->where('id', $paket->pemilik_pegawai_id)->lockForUpdate()->value('no_wa');
-                abort_unless($this->normalisasi($nomor) === $hp, 409, 'Nomor pemilik telah berubah.');
+                abort_unless($this->normalisasi($paket->nomor()) === $hp, 409, 'Nomor penerima telah berubah.');
                 $field = $modul === 'paket' ? 'wa_dikirim_pada' : 'wa_pengingat_terakhir';
                 $paket->update([$field => now()]);
             }

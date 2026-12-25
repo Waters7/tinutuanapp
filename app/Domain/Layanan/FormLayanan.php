@@ -2,7 +2,9 @@
 
 namespace App\Domain\Layanan;
 
+use App\Domain\Integrasi\TautanWhatsapp;
 use App\Domain\Tiket\Tiket;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,6 +16,11 @@ class FormLayanan extends FormRequest
         $pdf = 'nullable|file|mimes:pdf|max:10240';
         $teks = 'required|string|max:255';
         $panjang = 'required|string|max:6000';
+        $hp = ['nullable', 'string', 'max:20', function (string $kolom, mixed $nilai, Closure $gagal): void {
+            if (! app(TautanWhatsapp::class)->normalisasi((string) $nilai)) {
+                $gagal('Nomor HP tidak valid. Contoh, 081234567890.');
+            }
+        }];
         $surat = ['perihal' => $teks, 'tanggal_surat' => 'required|date_format:Y-m-d', 'file' => $pdf];
 
         return match ($this->route()->getName()) {
@@ -30,9 +37,9 @@ class FormLayanan extends FormRequest
             'legalisir.koreksi' => ['jenis_dokumen' => 'required|in:ijazah,transkrip,lainnya', 'jumlah_lembar' => 'required|integer|min:1|max:1000'],
             'legalisir.batal', 'lapor.berita' => [],
             'legalisir.tahap' => ['status' => 'required|in:diterima,diproses,ditandatangani,siap_diambil', 'diambil_oleh' => 'required_if:status,siap_diambil|nullable|string|max:255'],
-            'paket.baru' => ['foto' => $foto, 'kurir' => $teks, 'resi' => $teks, 'pemilik_pegawai_id' => ['required', Rule::exists('pegawai', 'id')->where('aktif', true)], 'kirim' => 'nullable|boolean'],
+            'paket.baru' => ['foto' => $foto, 'nama' => $teks, 'no_hp' => $hp],
             'paket.serah' => ['foto_serah' => $foto, 'diambil_oleh' => $teks],
-            'paket.koreksi' => ['kurir' => $teks, 'resi' => $teks, 'nip' => ['required', 'string', Rule::exists('pegawai', 'nip')->where('aktif', true)]],
+            'paket.koreksi' => ['nama' => $teks, 'no_hp' => $hp],
             'surat.keluar.ubah' => $surat + ['tujuan' => $teks, 'penandatangan' => $teks],
             'surat.masuk', 'surat.masuk.ubah' => $surat + ['nomor_surat' => $teks, 'asal' => $teks, 'tanggal_terima' => 'required|date_format:Y-m-d|after_or_equal:tanggal_surat'],
             'surat.keluar' => $surat + ['kode_klasifikasi' => 'required|regex:/^[A-Za-z0-9.-]{1,40}$/', 'tujuan' => $teks, 'penandatangan' => $teks],

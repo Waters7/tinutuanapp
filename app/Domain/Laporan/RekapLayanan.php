@@ -27,7 +27,7 @@ class RekapLayanan
         'kunjungan' => ['kunjungan', 'waktu_masuk', 'pengunjung_id', 'Waktu masuk'],
         'booking' => ['booking', 'created_at', 'pengunjung_id', 'Tanggal pengajuan'],
         'legalisir' => ['legalisir', 'created_at', 'mahasiswa_alumni_id', 'Tanggal pengajuan'],
-        'paket' => ['paket', 'tiba_pada', 'pemilik_pegawai_id', 'Tanggal tiba'],
+        'paket' => ['paket', 'tiba_pada', 'coalesce(pemilik_pegawai_id, no_hp)', 'Tanggal tiba'],
         'tiket' => ['tiket', 'created_at', 'pemohon_id', 'Tanggal pengajuan'],
         'peminjaman' => ['peminjaman', 'mulai', 'pemohon_id', 'Awal pemakaian'],
         'keamanan' => ['laporan_kejadian', 'waktu_kejadian', 'nama_petugas', 'Waktu kejadian'],

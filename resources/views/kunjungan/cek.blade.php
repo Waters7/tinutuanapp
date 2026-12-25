@@ -22,16 +22,6 @@
     </div>
 </div>
 @if($kunjungan && $nomor && $hariIni && $nomor->status!=='selesai')
-<script>
-setInterval(async()=>{
-    const el=document.getElementById('posisi');
-    if(el.querySelector('form[action$="survei"]')) return;
-    const u=new URL(location.href);u.searchParams.set('ringkas','1');
-    try{
-        const r=await fetch(u);
-        if(r.ok)el.innerHTML=await r.text();
-    }catch{}
-},2000);
-</script>
+@include('kunjungan.pantau', ['url' => '/antrian/cek?ringkas=1&kode='.urlencode($kunjungan->kode), 'jeda' => 2000])
 @endif
 @endsection

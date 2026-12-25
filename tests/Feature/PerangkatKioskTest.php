@@ -34,7 +34,7 @@ it('menolak buku tamu di perangkat yang tidak terdaftar, termasuk untuk staf', f
 
 it('mendaftarkan satu perangkat dengan kode sekali pakai', function (): void {
     $kode = buatKodeKiosk();
-    $this->get('/panel/pengaturan')->assertOk()->assertSee('Menunggu kode dimasukkan');
+    $this->get('/panel/pengaturan?bagian=perangkat')->assertOk()->assertSee('Menunggu kode dimasukkan');
 
     $respons = $this->post('/perangkat/kiosk', ['kode' => strtolower($kode)])->assertRedirect('/kiosk');
     $token = $respons->getCookie(Perangkat::KUKI)->getValue();
@@ -43,7 +43,7 @@ it('mendaftarkan satu perangkat dengan kode sekali pakai', function (): void {
     $this->withCookie(Perangkat::KUKI, $token);
     $this->get('/kiosk')->assertOk()->assertCookie(Perangkat::KUKI, $token);
     $this->get('/')->assertSee('href="/kiosk"', false);
-    $this->get('/panel/pengaturan')->assertSee('Terdaftar')->assertDontSee($kode);
+    $this->get('/panel/pengaturan?bagian=perangkat')->assertSee('Terdaftar')->assertDontSee($kode);
     expect(DB::table('activity_log')->pluck('properties')->implode(' '))->not->toContain($kode)->not->toContain($token);
 });
 

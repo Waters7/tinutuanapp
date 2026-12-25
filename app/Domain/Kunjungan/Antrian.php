@@ -13,5 +13,5 @@ class Antrian extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['status' => StatusAntrian::class];
+    protected $casts = ['status' => StatusAntrian::class, 'dari_booking' => 'boolean'];
 }

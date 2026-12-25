@@ -3,6 +3,7 @@
 namespace App\Domain\Paket;
 
 use App\Domain\Layanan\Transaksi;
+use Illuminate\Support\Facades\DB;
 
 class Paket extends Transaksi
 {
@@ -13,5 +14,22 @@ class Paket extends Transaksi
     public function lewatTigaHari(): bool
     {
         return $this->status === StatusPaket::BelumDiambil->value && $this->tiba_pada->lt(now()->subDays(3));
+    }
+
+    /** Nomor yang diisi saat paket diterima, atau nomor dari data pegawai. */
+    public function nomor(): ?string
+    {
+        return $this->no_hp ?? DB::table('pegawai')->where('id', $this->pemilik_pegawai_id)->value('no_wa');
+    }
+
+    public function waktuTiba(): string
+    {
+        return $this->tiba_pada->tz('Asia/Makassar')->translatedFormat('j F Y H.i').' WITA';
+    }
+
+    /** @return array{nama: ?string, tiba: string, kode: string} */
+    public function isiPesan(): array
+    {
+        return ['nama' => $this->nama_penerima, 'tiba' => $this->waktuTiba(), 'kode' => $this->kode];
     }
 }

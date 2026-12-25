@@ -1,3 +1,4 @@
+<p class="muted" style="grid-column:1/-1">{{ \App\Domain\Master\JamOperasional::keadaan()['pesan'] }}</p>
 <div class="stack">
     <input type="hidden" name="nomor" value="{{ $aktif?->id ?? $menunggu->first()?->id }}">
     <input type="hidden" name="lagi" value="">
@@ -29,6 +30,19 @@
     @endif
 </div>
 <div class="loketkanan">
+    @php($booking = $menunggu->where('dari_booking', true))
+    @if($booking->isNotEmpty())
+    <div class="card">
+        <h2>Booking sudah check-in · {{ $booking->count() }}</h2>
+        <p class="tiny">{{ $aktif ? 'Selesaikan nomor yang aktif untuk mendahulukan booking.' : 'Pilih nomor yang ingin dipanggil lebih dulu.' }}</p>
+        @foreach($booking as $q)
+        <div class="row list between">
+            <div><strong>{{ $q->kode_tampil }}</strong><p class="tiny">Jadwal {{ \App\Domain\Kunjungan\Layanan::waktu($q->jadwal_final) }} · {{ $q->keperluan }}</p></div>
+            <button class="btn amber" name="aksi" value="dahulukan" aria-label="Dahulukan {{ $q->kode_tampil }}" onclick="this.form.elements.lagi.value='{{ $q->id }}'" @disabled($aktif)>Dahulukan</button>
+        </div>
+        @endforeach
+    </div>
+    @endif
     <div class="card grow">
         <h2>Berikutnya · {{ $menunggu->count() }}</h2>
         @forelse($menunggu->take(5) as $q)

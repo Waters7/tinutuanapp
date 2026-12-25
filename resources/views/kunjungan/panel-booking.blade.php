@@ -86,7 +86,7 @@
                     </label>
                     <div data-manual>
                         <label>Jadwal baru (WITA)<input name="jadwal_final" type="datetime-local" value="{{ $gagal ? old('jadwal_final') : '' }}"></label>
-                        <small class="muted">Senin–Jumat · {{ implode(', ',\App\Domain\Kunjungan\Janji::JAM) }}</small>
+                        <small class="muted">{{ implode('. ', \App\Domain\Master\JamOperasional::ringkas()) }}</small>
                     </div>
                     <div class="stack" data-ulang hidden>
                         <label>Tanggal baru<input type="date" min="{{ \App\Domain\Kunjungan\Layanan::hari() }}"></label>
@@ -147,7 +147,7 @@ document.querySelectorAll('.janji-table form[data-jadwal]').forEach(form => {
                 if (bisa && lama === opsi.value) jam.value = lama;
             }
             const tersedia = Object.values(hari.jam).some(Boolean);
-            pesan.textContent = tersedia ? 'Pilih jam yang tersedia.' : 'Tidak ada jam tersedia. Pilih hari kerja lain.';
+            pesan.textContent = tersedia ? 'Pilih jam yang tersedia.' : 'Tidak ada jam tersedia. Pilih hari lain.';
             simpan.disabled = jam.disabled = !tersedia;
             hasil.value = jam.value;
         } catch {

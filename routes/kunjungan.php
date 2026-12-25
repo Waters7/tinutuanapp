@@ -19,7 +19,18 @@ RateLimiter::for('cek-antrian', fn (Request $r) => [
     Limit::perMinute(90)->by('sesi:'.$r->session()->getId()),
     Limit::perMinute(1200)->by('ip:'.$r->ip()),
 ]);
-RateLimiter::for('booking-publik', fn (Request $r) => Limit::perHour(5)->by($r->ip()));
+RateLimiter::for('booking-publik', fn (Request $r) => [
+    Limit::perHour(5)->by('sesi:'.$r->session()->getId()),
+    Limit::perHour(60)->by('ip:'.$r->ip()),
+]);
+RateLimiter::for('jadwal-booking', fn (Request $r) => [
+    Limit::perMinute(40)->by('sesi:'.$r->session()->getId()),
+    Limit::perMinute(600)->by('ip:'.$r->ip()),
+]);
+RateLimiter::for('status-booking', fn (Request $r) => [
+    Limit::perMinute(40)->by('sesi:'.$r->session()->getId()),
+    Limit::perMinute(1200)->by('ip:'.$r->ip()),
+]);
 
 Route::middleware(['throttle:kiosk-kunjungan', 'perangkat'])->prefix('kiosk')->group(function () {
     Route::get('/', function () {
@@ -108,12 +119,12 @@ Route::get('/booking/jadwal/{pegawai}', function (Request $r, int $pegawai) {
     $data = $r->validate(['tanggal' => 'sometimes|required|date_format:Y-m-d']);
 
     return response()->json(Janji::ketersediaan('pegawai_tujuan_id', $pegawai, $data['tanggal'] ?? null))->header('Cache-Control', 'no-store');
-})->whereNumber('pegawai')->middleware('throttle:40,1,jadwal-booking')->name('booking.jadwal');
+})->whereNumber('pegawai')->middleware('throttle:jadwal-booking')->name('booking.jadwal');
 Route::get('/booking/jadwal/layanan/{jenis}', function (Request $r, int $jenis) {
     $data = $r->validate(['tanggal' => 'sometimes|required|date_format:Y-m-d']);
 
     return response()->json(Janji::ketersediaan('jenis_layanan_id', $jenis, $data['tanggal'] ?? null))->header('Cache-Control', 'no-store');
-})->whereNumber('jenis')->middleware('throttle:40,1,jadwal-booking')->name('booking.jadwal.layanan');
+})->whereNumber('jenis')->middleware('throttle:jadwal-booking')->name('booking.jadwal.layanan');
 Route::post('/booking', function (FormKunjungan $r) {
     return redirect()->route('booking.status', ['kode' => Janji::buat($r->validated())]);
 })->middleware('throttle:booking-publik')->name('booking.kirim');
@@ -123,10 +134,15 @@ Route::get('/booking/status', function (Request $r) {
         ->leftJoin('jenis_layanan as j', 'j.id', '=', 'b.jenis_layanan_id')
         ->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
         ->where('b.kode', strtoupper($r->kode))->whereNull('b.deleted_at')
-        ->first(['b.kode', 'b.status', 'b.alasan', 'b.jadwal_usulan', 'b.jadwal_final', 'p.nama', 'p.jabatan', 'u.nama as unit', 'j.nama as layanan']) : null;
+        ->first(['b.kode', 'b.status', 'b.alasan', 'b.jadwal_usulan', 'b.jadwal_final', 'b.id', 'p.nama', 'p.jabatan', 'u.nama as unit', 'j.nama as layanan']) : null;
+    if ($r->boolean('ringkas')) {
+        return response()->json(['status' => $booking?->status])->header('Cache-Control', 'no-store');
+    }
+    $kunjungan = $booking ? Kunjungan::where('booking_id', $booking->id)->first() : null;
+    $posisi = $kunjungan ? Layanan::posisi($kunjungan) : [];
 
-    return response()->view('kunjungan.status', compact('booking'))->header('Cache-Control', 'no-store');
-})->middleware('throttle:25,1,status-booking')->name('booking.status');
+    return response()->view('kunjungan.status', compact('booking', 'posisi'))->header('Cache-Control', 'no-store');
+})->middleware('throttle:status-booking')->name('booking.status');
 Route::post('/booking/batal', function (Request $r) {
     $data = $r->validate(['kode' => 'required|string|max:60', 'no_wa' => 'required|string|max:20']);
     $kode = Janji::batalkan(strtoupper(trim($data['kode'])), $data['no_wa']);
@@ -140,7 +156,7 @@ Route::middleware('throttle:display-publik')->group(function () {
 });
 
 Route::prefix('panel')->middleware('auth')->group(function () {
-    Route::middleware('role:petugas_loket|super_admin')->group(function () {
+    Route::middleware('role:petugas_loket|admin_layanan|super_admin')->group(function () {
         Route::get('/loket', [PanelKunjungan::class, 'loket'])->name('loket');
         Route::post('/loket', [PanelKunjungan::class, 'panggil']);
     });

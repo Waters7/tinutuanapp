@@ -1,4 +1,4 @@
-/* Mangkuk tinutuan 3D di halaman awal dan halaman masuk. WebGL murni tanpa pustaka tambahan. */
+/* Mangkuk tinutuan 3D di halaman awal. WebGL murni tanpa pustaka tambahan. */
 (() => {
     const wadah = document.getElementById('mangkuk');
     const kanvas = wadah?.querySelector('canvas');

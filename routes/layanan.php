@@ -43,6 +43,7 @@ Route::middleware('auth')->prefix('panel')->group(function () {
     });
     Route::middleware('role:super_admin|admin_layanan|resepsionis')->group(function () {
         Route::get('paket', [KelolaPaket::class, 'index'])->name('paket.panel');
+        Route::get('terima-paket', [KelolaPaket::class, 'terima'])->name('paket.terima');
         Route::get('paket/{id}/ingatkan', [KelolaPaket::class, 'ingatkan'])->whereNumber('id')->name('paket.ingatkan');
         Route::post('paket', [KelolaPaket::class, 'baru'])->name('paket.baru');
         Route::post('paket/{id}', [KelolaPaket::class, 'serah'])->name('paket.serah');

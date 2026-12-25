@@ -98,6 +98,15 @@
             </div>
         </form>
         <section class="card stack">
+            <div class="ag-bar"><h2>Tanggal merah</h2><a href="{{ route('kalender.kelola', ['jenis' => 'libur']) }}">Lihat hari libur</a></div>
+            <p class="muted">Libur nasional dan cuti bersama hingga {{ substr(collect(config('libur'))->max(0), 0, 4) }} menurut SKB 3 Menteri. Pada tanggal ini booking dan peminjaman ditutup. Ubah agendanya bila pemerintah menggeser Idulfitri atau Iduladha.</p>
+            @if($merah)
+            <form method="post" action="{{ route('kalender.libur') }}">@csrf<button class="btn">Pasang {{ $merah }} tanggal merah</button></form>
+            @else
+            <strong>Semua tanggal merah sudah terpasang.</strong>
+            @endif
+        </section>
+        <section class="card stack">
             <div class="ag-bar"><h2>Impor Excel</h2><a href="{{ route('kalender.contoh') }}">Unduh templat</a></div>
             <form class="stack" method="post" action="{{ route('kalender.simpan') }}" enctype="multipart/form-data">
                 @csrf

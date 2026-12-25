@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Kunjungan\Janji;
 use App\Domain\Master\FormatNomor;
 use App\Domain\Master\ImporMaster;
+use App\Domain\Master\JamOperasional;
 use App\Domain\Master\Perangkat;
 use App\Domain\Master\PosJaga;
 use App\Http\Requests\PengaturanRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
@@ -16,9 +19,16 @@ class MasterController extends Controller
 {
     public const IMPOR = ['unit_kerja' => 'Unit kerja', 'prodi' => 'Program studi', 'pegawai' => 'Pegawai', 'mahasiswa_alumni' => 'Mahasiswa dan alumni'];
 
-    public function index(): View
+    public const BAGIAN = ['jam' => 'Jam operasional', 'perangkat' => 'Perangkat buku tamu', 'pos' => 'Pos jaga', 'nomor' => 'Format penomoran', 'impor' => 'Impor Excel', 'aktivitas' => 'Aktivitas'];
+
+    public function index(Request $request): View
     {
+        $bagian = $request->query('bagian', 'jam');
+        abort_unless(is_string($bagian) && isset(self::BAGIAN[$bagian]), 404);
+
         return view('pengaturan', [
+            'bagian' => $bagian,
+            'jam' => JamOperasional::semua(),
             'jenisImpor' => self::IMPOR,
             'format' => FormatNomor::whereIn('jenis', ['legalisir', 'surat_masuk', 'surat_keluar', 'berita_acara'])->get(),
             'pos' => PosJaga::orderBy('nama')->get(),
@@ -49,6 +59,14 @@ class MasterController extends Controller
             $lama = $item->only('prefix', 'format');
             $item->update($data);
             audit('Perubahan format penomoran', ['lama' => $lama, 'baru' => $data]);
+        } elseif ($jenis === 'jam') {
+            $lama = JamOperasional::semua();
+            JamOperasional::simpan($request->jam());
+            audit('Perubahan jam operasional', ['lama' => $lama, 'baru' => JamOperasional::semua()]);
+            $terdampak = Janji::diLuarJam();
+
+            return redirect('/panel/pengaturan?bagian=jam')->with('sukses', 'Jam operasional disimpan.'
+                .($terdampak ? ' '.$terdampak.' booking mendatang berada di luar jam baru. Jadwalkan ulang di Booking kedatangan.' : ''));
         } elseif ($jenis === 'pos') {
             $pos = isset($data['id']) ? PosJaga::findOrFail($data['id']) : new PosJaga;
             $pos->nama = $data['nama'];
@@ -67,7 +85,7 @@ class MasterController extends Controller
             $perangkat->save();
             audit('Pengaturan perangkat buku tamu', ['perangkat_id' => $perangkat->id, 'aktif' => $perangkat->aktif, 'kode_baru' => $kodeBaru]);
             if ($kode) {
-                return redirect('/panel/pengaturan#perangkat')->with('kode_perangkat', ['nama' => $perangkat->nama, 'kode' => $kode]);
+                return redirect('/panel/pengaturan?bagian=perangkat')->with('kode_perangkat', ['nama' => $perangkat->nama, 'kode' => $kode]);
             }
         }
 

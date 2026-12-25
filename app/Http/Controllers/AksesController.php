@@ -37,7 +37,7 @@ class AksesController extends Controller
         Auth::login(User::where('email', 'admin@tinutuan.test')->where('aktif', true)->firstOrFail());
         $r->session()->regenerate();
 
-        return redirect('/panel');
+        return redirect()->intended('/panel');
     }
 
     public function keluar(Request $r)

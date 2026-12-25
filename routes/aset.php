@@ -14,6 +14,7 @@ Route::middleware(['auth', 'role:admin_layanan|super_admin'])->group(function ()
     Route::get('/panel/kalender/contoh', [Kalender::class, 'contoh'])->name('kalender.contoh');
     Route::post('/panel/kalender/sinkron/{sumber}', [Kalender::class, 'sinkron'])
         ->whereIn('sumber', ['panada', 'info_spmb'])->middleware('throttle:6,1,sinkron-agenda')->name('kalender.sinkron');
+    Route::post('/panel/kalender/libur', [Kalender::class, 'libur'])->name('kalender.libur');
     Route::post('/panel/kalender', [Kalender::class, 'simpan'])->name('kalender.simpan');
 });
 Route::get('/sewa', [Permohonan::class, 'form']);

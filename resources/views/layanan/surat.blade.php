@@ -78,7 +78,7 @@
 {{ $daftar->links() }}
 </section>
 @php($isian=fn($kolom,$awal='')=>old('ubah_id')?$awal:old($kolom,$awal))
-<aside class="card"><form method="post" class="flow" enctype="multipart/form-data" action="{{ route($masuk?'surat.masuk':'surat.keluar') }}">@csrf
+<aside class="card" id="catat"><form method="post" class="flow" enctype="multipart/form-data" action="{{ route($masuk?'surat.masuk':'surat.keluar') }}">@csrf
 <h2>Catat surat {{ $masuk?'masuk':'keluar' }}</h2>
 @if($masuk)
 <label>Nomor surat<input name="nomor_surat" value="{{ $isian('nomor_surat') }}" required></label><label>Asal surat<input name="asal" value="{{ $isian('asal') }}" required></label>

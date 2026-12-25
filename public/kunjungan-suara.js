@@ -14,7 +14,7 @@ function terbilang(n) {
 }
 
 function ucapan(p) {
-    const huruf=p.kode.split('-')[0];
+    const huruf=[...p.kode.split('-')[0]].join(' ');
     return 'Nomor antrian, '+huruf+', '+terbilang(p.nomor)+'. Silakan menuju '+p.loket.replace(/\d+/g,n=>terbilang(n))+'.';
 }
 

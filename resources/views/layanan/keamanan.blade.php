@@ -5,6 +5,7 @@
 <div class="lt"><div class="flow">
 <div class="between">
 <h1>Laporan kejadian</h1>
+<a class="btn secondary" href="/lapor">Buat laporan</a>
 @if($jumlahBerat)
 <a class="btn {{ $berat?'':'secondary' }}" href="{{ route('lapor.panel',['status'=>'baru','berat'=>1]) }}">Berat · {{ $jumlahBerat }} perlu ditindaklanjuti</a>
 @endif

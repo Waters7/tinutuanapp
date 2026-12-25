@@ -1,15 +1,23 @@
 @extends('layouts.app')
-@section('title',$staf?'Monitoring paket masuk':'Paket saya')
+@section('title',$staf?'Daftar paket':'Paket saya')
 @section('content')
 @include('layanan.gaya')
+@push('styles')
+<style>
+@media(max-width:650px){
+.lt .daftar-paket thead{display:none}
+.lt .daftar-paket tr{display:block;padding:14px 0;border-bottom:1px solid var(--garis)}
+.lt .daftar-paket td{display:block;border:0;padding:4px 0}
+}
+</style>
+@endpush
 <div class="lt flow">
-<div><h1>{{ $staf?'Monitoring paket masuk':'Paket saya' }}</h1>
-<p class="muted">{{ $staf?'Setiap paket tercatat dengan foto. Kabari pemilik lewat WhatsApp dan ingatkan jika paket belum diambil.':'Sebutkan kode paket saat pengambilan di Layanan Terpadu.' }}</p></div>
+<div class="between"><h1>{{ $staf?'Daftar paket':'Paket saya' }}</h1>@if($staf)<a class="btn" href="{{ route('paket.terima') }}">Terima paket</a>@endif</div>
+<p class="muted">{{ $staf?'Kabari penerima lewat WhatsApp, lalu catat serah terima saat paket diambil.':'Sebutkan kode paket saat pengambilan di Layanan Terpadu.' }}</p>
 @php($ringkasan=['belum_diambil'=>'Belum diambil','hari_ini'=>'Tiba hari ini','lewat'=>'Lewat 3 hari','minggu_ini'=>'Diambil minggu ini'])
 <section class="stats">@foreach($ringkasan as $filter=>$judul)
 <a href="?status={{ $filter }}" class="card {{ $filter==='lewat'&&$statistik[$filter]?'lewat':'' }}" @if($filter===$status) aria-current="page" style="outline:2px solid var(--hijau)" @endif>{{ $judul }}<strong>{{ $statistik[$filter] }}</strong></a>
 @endforeach</section>
-<div class="{{ $staf?'split':'' }}">
 <section class="card flow">
 <nav class="tabs">@foreach(['belum_diambil'=>'Belum diambil','lewat'=>'Lewat 3 hari','diambil'=>'Sudah diambil','semua'=>'Semua'] as $k=>$label)
 <a href="{{ request()->fullUrlWithQuery(['status'=>$k,'page'=>1]) }}" class="{{ $status===$k?'on':'' }}">{{ $label }}</a>
@@ -17,7 +25,7 @@
 @if(in_array($status,['hari_ini','minggu_ini']))<h2>{{ $ringkasan[$status] }}</h2>@endif
 <form class="row" method="get">
 <input type="hidden" name="status" value="{{ $status }}">
-<label style="flex:1 1 210px">Cari paket<input name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Kode, resi, kurir, atau nama"></label>
+<label style="flex:1 1 210px">Cari paket<input name="q" type="search" maxlength="100" value="{{ request('q') }}" placeholder="Kode, nama, atau nomor HP"></label>
 <button class="btn" style="align-self:end">Cari</button>
 @if(request()->filled('q'))<a href="?status={{ $status }}">Hapus pencarian</a>@endif
 @include('layouts.unduh')
@@ -63,18 +71,14 @@
 </script>
 @endpush
 @endif
-@if(session('buka_wa'))
-<div><a class="btn" href="{{ session('buka_wa') }}" target="tinutuan_whatsapp">Buka WhatsApp untuk paket baru</a></div>
-@push('scripts')<script>window.open(@json(session('buka_wa')), 'tinutuan_whatsapp')</script>@endpush
-@endif
-<div class="overflow"><table class="ringkas">
-<thead><tr><th>Paket</th>@if($staf)<th>Pemilik</th>@endif<th>Tiba</th><th>Status</th><th>{{ $staf?'Aksi':'Serah terima' }}</th></tr></thead>
+<div class="overflow"><table class="ringkas daftar-paket">
+<thead><tr><th>Paket</th>@if($staf)<th>Penerima</th>@endif<th>Tiba</th><th>Status</th><th>{{ $staf?'Aksi':'Serah terima' }}</th></tr></thead>
 <tbody>
 @forelse($daftar as $p)
 @php($lama=$p->lewatTigaHari())
 <tr>
-<td><div class="row"><a href="{{ berkas($p->foto_path) }}"><img class="thumb" src="{{ berkas($p->foto_path) }}" alt="Foto paket"></a><div><b>{{ $p->kode }}</b><small>{{ $p->kurir }} · {{ $p->resi }}</small></div></div></td>
-@if($staf)<td><b>{{ $p->nama }}</b><small>{{ $p->unit }}</small></td>@endif
+<td><div class="row"><a href="{{ berkas($p->foto_path) }}"><img class="thumb" src="{{ berkas($p->foto_path) }}" alt="Foto paket"></a><div><b>{{ $p->kode }}</b>@if($p->resi)<small>{{ $p->kurir }} · {{ $p->resi }}</small>@endif</div></div></td>
+@if($staf)<td><b>{{ $p->nama_penerima }}</b><small>{{ $wa->samar($p->nomor_wa) ?? 'Nomor HP belum ada' }}</small><small>{{ $p->unit }}</small></td>@endif
 <td>{{ $p->tiba_pada->tz('Asia/Makassar')->translatedFormat('d M H.i') }} <small>{{ $p->tiba_pada->locale('id')->diffForHumans() }}</small></td>
 <td><span class="pill {{ $lama?'merah':(!$p->wa_dikirim_pada&&!$p->diambil_pada?'kuning':'') }}">{{ $p->diambil_pada?'Diambil':($lama?'Lewat 3 hari':($p->wa_dikirim_pada?'WA dibuka':'Belum diambil')) }}</span>
 @if($p->wa_pengingat_terakhir)<small>Pengingat dibuka {{ $p->wa_pengingat_terakhir->locale('id')->diffForHumans() }}</small>@endif
@@ -85,12 +89,12 @@
 @if($p->foto_serah_path)<a href="{{ berkas($p->foto_serah_path) }}">Bukti serah terima</a>@endif
 @elseif($staf)
 <div class="flow" style="min-width:112px">
-@include('layanan.wa',['url'=>whatsapp($lama?'pengingat':'paket',$p->id,$p->no_wa,$p->only('nama','kurir','resi','kode')),'teks'=>$lama?'Ingatkan lagi':'WhatsApp'])
+@include('layanan.wa',['url'=>whatsapp($lama?'pengingat':'paket',$p->id,$p->nomor_wa,$p->isiPesan()),'teks'=>$lama?'Ingatkan lagi':'WhatsApp'])
 <details @if(old('paket_id')==$p->id) open @endif><summary>Serahkan</summary>
 <form class="flow" method="post" action="{{ route('paket.serah',$p->id) }}" enctype="multipart/form-data" style="width:240px" data-serah>@csrf
 <input type="hidden" name="paket_id" value="{{ $p->id }}">
 <small>Cocokkan kode {{ $p->kode }} dan catat nama orang yang menerima paket.</small>
-<label>Nama pengambil<input name="diambil_oleh" maxlength="255" value="{{ old('paket_id')==$p->id?old('diambil_oleh'):$p->nama }}" required></label>
+<label>Nama pengambil<input name="diambil_oleh" maxlength="255" value="{{ old('paket_id')==$p->id?old('diambil_oleh'):$p->nama_penerima }}" required></label>
 <label data-foto>Foto serah terima<input type="file" name="foto_serah" accept="image/jpeg,image/png,image/webp" required></label>
 <button type="button" class="btn secondary" data-ganti style="display:none">Gunakan tanda tangan</button>
 <div data-ttd style="display:none">
@@ -102,10 +106,8 @@
 <button class="btn">Catat serah terima</button></form></details>
 <details><summary>Perbaiki data</summary>
 <form class="flow" method="post" action="{{ route('paket.koreksi',$p->id) }}" style="width:240px">@csrf
-<label>Kurir<input name="kurir" maxlength="255" value="{{ $p->kurir }}" required></label>
-<label>No. resi<input name="resi" maxlength="255" value="{{ $p->resi }}" required></label>
-<label>NIP pemilik<input name="nip" list="nip-pegawai" value="{{ $p->nip }}" required autocomplete="off"></label>
-<small>Ketik nama atau NIP lalu pilih pegawai.</small>
+<label>Nama penerima<input name="nama" maxlength="255" value="{{ $p->nama_penerima }}" required autocomplete="off"></label>
+<label>Nomor HP<input name="no_hp" type="tel" maxlength="20" value="{{ $p->no_hp }}" autocomplete="off" @if(!$p->no_hp) placeholder="Memakai nomor pegawai" @endif></label>
 <button class="btn secondary">Simpan perbaikan</button></form></details></div>
 @else
 Belum diserahkan
@@ -118,57 +120,8 @@ Belum diserahkan
 {{ $daftar->links() }}
 </section>
 @if($staf)
-<datalist id="nip-pegawai">@foreach($pegawai as $p)<option value="{{ $p->nip }}">{{ $p->nama }} · {{ $p->unit }}</option>@endforeach</datalist>
-<aside class="card">
-<form class="flow" action="{{ route('paket.baru') }}" method="post" id="masuk-paket" enctype="multipart/form-data">@csrf
-<h2>Catat paket masuk</h2>
-<label>Foto paket dan label resi<input type="file" name="foto" required accept="image/jpeg,image/png,image/webp"></label>
-<img id="foto-paket" alt="Pratinjau label resi" style="display:none;width:100%;max-height:200px;object-fit:contain;border-radius:12px">
-<div class="grid2">
-<label>Kurir<input name="kurir" list="kurir" required value="{{ old('kurir') }}"><datalist id="kurir"><option>J&amp;T</option><option>JNE</option><option>SiCepat</option><option>Pos Indonesia</option></datalist></label>
-<label>No. resi<input name="resi" required value="{{ old('resi') }}"></label></div>
-<label>Pemilik<input id="cari" type="search" placeholder="Cari nama, NIP, atau unit"></label>
-<select name="pemilik_pegawai_id" id="pemilik" aria-label="Pilih pemilik" required size="5">
-@foreach($pegawai as $p)<option data-nama="{{ $p->nama }}" data-unit="{{ $p->unit }}" data-wa="{{ $p->wa }}" data-nip="{{ $p->nip }}" value="{{ $p->id }}" @selected(old('pemilik_pegawai_id')==$p->id)>{{ $p->nama }} · {{ $p->unit }} · {{ $p->nip }}</option>@endforeach
-</select>
-<small id="pilihan-pegawai" role="status">Pilih nama pemilik paket.</small>
-<div class="pilihan"><b>Pesan WhatsApp ke pemilik</b>
-<p id="pratinjau-pesan" style="margin:8px 0;white-space:pre-wrap"></p>
-<small>Kode ambil dibuat saat paket disimpan. Kirim pesan dari tab WhatsApp yang terbuka.</small></div>
-<button class="btn" name="kirim" id="simpan-wa" value="1">Simpan dan kirim WhatsApp</button>
-<button class="btn secondary" name="kirim" value="0">Simpan tanpa mengirim</button>
-</form>
-</aside>
 @push('scripts')
 <script>
-{
-    const form = document.getElementById('masuk-paket');
-    const daftar = document.getElementById('pemilik'), semua = Array.from(daftar.options);
-    const pesan = {{ Illuminate\Support\Js::from(config('pesan.paket')) }};
-    function pratinjau() {
-        const data = daftar.selectedOptions[0]?.dataset;
-        const isi = { nama: data?.nama || '[nama]', kurir: form.elements.kurir.value.trim() || '[kurir]', resi: form.elements.resi.value.trim() || '[resi]', kode: '[kode ambil]' };
-        document.getElementById('pilihan-pegawai').textContent = data
-            ? [data.nama, data.unit, data.wa ? 'WA '+data.wa : 'Nomor WhatsApp tidak valid. Simpan tanpa mengirim.'].filter(Boolean).join(' · ')
-            : (daftar.options.length ? 'Pilih nama pemilik paket.' : 'Pegawai tidak ditemukan.');
-        document.getElementById('simpan-wa').disabled = !data?.wa;
-        document.getElementById('pratinjau-pesan').textContent = pesan.replace(/\{(\w+)\}/g, (_, k) => isi[k] ?? '');
-    }
-    document.getElementById('cari').oninput = function() {
-        const cari = this.value.trim().toLowerCase();
-        daftar.replaceChildren(...semua.filter(opsi => opsi.textContent.toLowerCase().includes(cari)));
-        daftar.selectedIndex = -1;
-        pratinjau();
-    };
-    form.addEventListener('input', pratinjau);
-    pratinjau();
-    const foto = document.getElementById('foto-paket');
-    form.elements.foto.onchange = function() {
-        if (foto.src) URL.revokeObjectURL(foto.src);
-        foto.style.display = this.files.length ? 'block' : 'none';
-        if (this.files.length) foto.src = URL.createObjectURL(this.files[0]);
-    };
-}
 if (window.PointerEvent && window.DataTransfer && window.File) {
     for (const form of document.querySelectorAll('[data-serah]')) {
         const ganti = form.querySelector('[data-ganti]'), pad = form.querySelector('[data-ttd]');
@@ -248,6 +201,5 @@ if (window.PointerEvent && window.DataTransfer && window.File) {
 </script>
 @endpush
 @endif
-</div>
 </div>
 @endsection

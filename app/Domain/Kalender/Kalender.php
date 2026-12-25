@@ -6,6 +6,7 @@ use App\Domain\Aset\Aset;
 use App\Domain\Aset\KelolaPinjaman as K;
 use App\Domain\Aset\Peminjaman;
 use App\Domain\Kunjungan\Ekspor;
+use App\Domain\Kunjungan\Janji;
 use App\Domain\Laporan\UnduhData;
 use App\Domain\Master\Prodi;
 use App\Http\Requests\AgendaRequest;
@@ -144,7 +145,9 @@ class Kalender
         abort_unless($a->dapatDiubah(), 403);
         $prodi = Prodi::orderBy('nama')->pluck('nama', 'kode');
 
-        return view('aset.agenda', compact('agenda', 'a', 'prodi', 'sinkron'));
+        $merah = LiburNasional::belumTerpasang()->count();
+
+        return view('aset.agenda', compact('agenda', 'a', 'prodi', 'sinkron', 'merah'));
     }
 
     public function sinkron(SinkronAgenda $sinkron, string $sumber): RedirectResponse
@@ -152,6 +155,15 @@ class Kalender
         $jumlah = $sinkron->jalankan($sumber);
 
         return to_route('kalender.kelola')->with('pesan', $jumlah.' agenda dari '.SinkronAgenda::SUMBER[$sumber].' berhasil diproses.');
+    }
+
+    public function libur(): RedirectResponse
+    {
+        $jumlah = LiburNasional::pasang();
+        $terdampak = Janji::diLuarJam();
+
+        return to_route('kalender.kelola', ['jenis' => 'libur'])->with('pesan', $jumlah.' tanggal merah dipasang.'
+            .($terdampak ? ' '.$terdampak.' booking mendatang jatuh saat loket tutup. Jadwalkan ulang di Booking kedatangan.' : ''));
     }
 
     public function contoh(): Response

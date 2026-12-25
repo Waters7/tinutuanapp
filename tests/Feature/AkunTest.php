@@ -5,6 +5,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
     $this->seed();
@@ -67,6 +68,47 @@ it('tidak menyentuh akun yang sudah ada tanpa persetujuan atau dengan sandi yang
 
     expect($user->fresh()->hasRole('super_admin'))->toBeFalse()
         ->and(Hash::check('password', $user->fresh()->password))->toBeTrue();
+});
+
+it('membuat pengguna baru yang dapat masuk dan mewajibkan loket untuk petugas loket', function (): void {
+    $this->actingAs(User::role('super_admin')->firstOrFail());
+    $peran = Role::findByName('petugas_loket')->id;
+    $data = ['name' => 'Petugas Baru', 'email' => 'baru@tinutuan.test', 'password' => 'sandi-baru-26', 'roles' => [$peran], 'aktif' => true];
+
+    $this->get('/panel')->assertOk()->assertSee('/panel/master/pengguna', false);
+    $halaman = Livewire::test(KelolaUser::class)->assertActionHasLabel('create', 'Tambah pengguna');
+    $halaman->callAction('create', $data)->assertHasActionErrors(['loket_id' => 'required']);
+    $this->assertDatabaseMissing('users', ['email' => 'baru@tinutuan.test']);
+    Livewire::test(KelolaUser::class)->callAction('create', $data + ['loket_id' => 2])->assertHasNoActionErrors();
+
+    $baru = User::where('email', 'baru@tinutuan.test')->sole();
+    expect($baru->hasRole('petugas_loket'))->toBeTrue()->and($baru->loket_id)->toBe(2)
+        ->and(auth()->validate(['email' => 'baru@tinutuan.test', 'password' => 'sandi-baru-26']))->toBeTrue();
+});
+
+it('mengantar petugas dari halaman depan ke formulir catatan setelah masuk', function (): void {
+    $tautan = ['/panel/terima-paket', '/panel/surat', '/panel/kunjungan/vip'];
+    $halaman = $this->get('/')->assertOk();
+    foreach ($tautan as $url) {
+        $halaman->assertSee('href="'.$url, false);
+        $this->get($url)->assertRedirect('/login');
+        $this->post('/login', ['email' => 'resepsionis@tinutuan.test', 'password' => 'password'])->assertRedirect($url);
+        $this->get($url)->assertOk();
+        $this->post('/keluar');
+    }
+
+    $this->actingAs(User::role('keuangan')->firstOrFail())->get('/')->assertOk()
+        ->assertDontSee('/panel/terima-paket')->assertDontSee('/panel/kunjungan/vip')->assertSee('Lapor kejadian');
+});
+
+it('mencegah super admin mengunci akunnya sendiri', function (): void {
+    $admin = User::role('super_admin')->firstOrFail();
+    $this->actingAs($admin);
+
+    Livewire::test(KelolaUser::class)->callTableAction('edit', $admin, ['aktif' => false])->assertHasTableActionErrors(['aktif']);
+    Livewire::test(KelolaUser::class)->callTableAction('edit', $admin, ['roles' => [Role::findByName('pegawai')->id]])->assertHasTableActionErrors(['roles']);
+
+    expect($admin->fresh()->aktif)->toBeTrue()->and($admin->fresh()->hasRole('super_admin'))->toBeTrue();
 });
 
 it('mencatat perubahan data master tanpa menyimpan isinya', function (): void {

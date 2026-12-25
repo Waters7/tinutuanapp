@@ -11,7 +11,7 @@ Jalankan MySQL dari Laragon. Di Windows dengan Laragon di C:, jalankan `mulai-lo
 | Buku tamu dan pengambilan nomor | [/kiosk](http://127.0.0.1:8000/kiosk) | Perangkat resepsionis yang terdaftar |
 | Layar antrian | [/display](http://127.0.0.1:8000/display) | Publik tanpa token. Tekan Aktifkan suara sekali |
 | Posisi antrian | [/antrian/cek](http://127.0.0.1:8000/antrian/cek) | Kode kunjungan |
-| Booking kedatangan dan janji temu | [/booking](http://127.0.0.1:8000/booking) | Publik |
+| Booking antrian dan janji dengan pegawai | [/booking](http://127.0.0.1:8000/booking) | Publik |
 | Kalender ruangan dan akademik | [/kalender](http://127.0.0.1:8000/kalender) | Publik |
 | Sewa aset | [/sewa](http://127.0.0.1:8000/sewa) | Publik |
 | Laporan kejadian | [/lapor](http://127.0.0.1:8000/lapor) | PIN pos jaga |

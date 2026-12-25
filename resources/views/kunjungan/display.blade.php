@@ -46,7 +46,7 @@ body{background:#0F1A15;color:#fff}
         <main class="stack center hero" aria-live="polite">
             <span class="kicker">Nomor dipanggil</span>
             <span id="nomor">{{ $aktif?->kode_tampil ?? "—" }}</span>
-            <span class="pill" id="tujuan">{{ $aktif ? "Menuju ".$aktif->nama : "Menunggu panggilan" }}</span>
+            <span class="pill" id="tujuan">{{ $aktif ? "Menuju ".$aktif->nama : ($operasional['buka'] ? "Menunggu panggilan" : $operasional['pesan']) }}</span>
         </main>
         <aside class="stack grow" id="loket">
             @foreach($loket as $l)
@@ -101,7 +101,7 @@ async function perbarui(){
         const data=await r.json();
         el('jam').textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Makassar'})+' WITA';
         el('nomor').textContent=data.aktif?.kode_tampil||'—';
-        el('tujuan').textContent=data.aktif?'Menuju '+data.aktif.nama:'Menunggu panggilan';
+        el('tujuan').textContent=data.aktif?'Menuju '+data.aktif.nama:data.operasional.buka?'Menunggu panggilan':data.operasional.pesan;
         const daftar=[];
         for(const l of data.loket){
             const nama=document.createElement('div');

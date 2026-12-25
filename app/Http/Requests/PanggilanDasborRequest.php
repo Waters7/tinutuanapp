@@ -11,7 +11,7 @@ class PanggilanDasborRequest extends FormRequest
         $user = $this->user();
 
         return $user->can('kelola loket')
-            && ($user->hasRole('super_admin') || ($user->loket_id && (int) $user->loket_id === $this->integer('loket')));
+            && ($user->mengelolaSemuaLoket() || ($user->loket_id && (int) $user->loket_id === $this->integer('loket')));
     }
 
     /** @return array<string, string> */

@@ -68,7 +68,7 @@ $kartu = [
         </main>
         <aside class="stack">
             <section class="card layan stack grow">
-                <span class="kicker">Sedang dilayani</span>
+                <div><span class="kicker">Sedang dilayani</span><p>{{ $operasional['pesan'] }}</p></div>
                 <div>
                     @foreach($loket as $l)
                     <div class="row between layanan">

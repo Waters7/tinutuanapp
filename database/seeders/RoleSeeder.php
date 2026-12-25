@@ -11,7 +11,7 @@ class RoleSeeder extends Seeder
 {
     public const PERAN = [
         'super_admin' => ['*'],
-        'admin_layanan' => ['booking', 'legalisir', 'tiket', 'paket', 'surat', 'kalender', 'lihat kunjungan', 'lihat laporan'],
+        'admin_layanan' => ['booking', 'loket', 'legalisir', 'tiket', 'paket', 'surat', 'kalender', 'lihat kunjungan', 'lihat laporan'],
         'resepsionis' => ['kunjungan', 'paket', 'surat'],
         'petugas_loket' => ['loket', 'legalisir'],
         'admin_umum' => ['aset', 'peminjaman'],

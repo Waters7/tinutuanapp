@@ -68,20 +68,20 @@ it('mengaitkan legalisir hanya dengan kunjungan milik alumni yang sesuai', funct
 it('merekam foto, membatasi tampilan paket dan menyimpan bukti penyerahan', function () {
     DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567890']);
     $this->actingAs($this->staf)->post('/panel/paket', [
-        'foto' => UploadedFile::fake()->image('paket.jpg'), 'kurir' => 'Pos', 'resi' => 'AB-CDE', 'pemilik_pegawai_id' => $this->pegawai->pegawai_id,
+        'foto' => UploadedFile::fake()->image('paket.jpg'), 'nama' => DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->value('nama'),
     ])->assertSessionHasNoErrors();
     $item = Paket::firstOrFail();
     Storage::disk('local')->assertExists($item->foto_path);
-    $this->get('/panel/paket?status=hari_ini')->assertOk()->assertSee('AB-CDE')->assertSee('0812-••••-7890')->assertDontSee('081234567890');
-    $this->get('/panel/paket?status=minggu_ini')->assertOk()->assertDontSee('AB-CDE');
-    $this->actingAs($this->pegawai)->get('/paket')->assertOk()->assertSee('AB-CDE');
+    $this->get('/panel/paket?status=hari_ini')->assertOk()->assertSee('PK-')->assertSee('0812-••••-7890')->assertDontSee('081234567890');
+    $this->get('/panel/paket?status=minggu_ini')->assertOk()->assertDontSee('PK-');
+    $this->actingAs($this->pegawai)->get('/paket')->assertOk()->assertSee('PK-');
     $this->get('/panel/paket')->assertForbidden();
     $this->actingAs($this->staf)->post('/panel/paket/'.$item->id, [
         'foto_serah' => UploadedFile::fake()->image('serah.jpg'), 'diambil_oleh' => 'Penerima',
     ])->assertSessionHasNoErrors();
     expect($item->fresh()->status)->toBe('diambil');
-    $this->actingAs($this->pegawai)->get('/paket?status=minggu_ini')->assertOk()->assertSee('AB-CDE')->assertSee('Bukti serah terima');
-    $this->actingAs(User::role('super_admin')->firstOrFail())->get('/paket?status=minggu_ini')->assertOk()->assertDontSee('AB-CDE');
+    $this->actingAs($this->pegawai)->get('/paket?status=minggu_ini')->assertOk()->assertSee('PK-')->assertSee('Bukti serah terima');
+    $this->actingAs(User::role('super_admin')->firstOrFail())->get('/paket?status=minggu_ini')->assertOk()->assertDontSee('PK-');
 });
 
 it('mengagendakan surat dan mencatat disposisi', function () {
@@ -262,15 +262,15 @@ it('tidak menyimpan laporan sebelum PIN diverifikasi atau setelah PIN diubah', f
 it('membatasi pengingat paket ke paket terlambat dan mencatat klik WhatsApp tanpa mengirim pesan', function () {
     DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567890']);
     $this->actingAs($this->staf)->post('/panel/paket', [
-        'foto' => UploadedFile::fake()->image('label.jpg'), 'kurir' => 'Kurir', 'resi' => 'X11', 'pemilik_pegawai_id' => $this->pegawai->pegawai_id,
+        'foto' => UploadedFile::fake()->image('label.jpg'), 'nama' => DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->value('nama'),
     ])->assertSessionHasNoErrors();
     $this->get('/panel/paket')->assertDontSee('Ingatkan lagi');
     $item = Paket::firstOrFail();
     $this->get(route('paket.ingatkan', $item))->assertConflict();
     $item->update(['tiba_pada' => now()->subDays(4)]);
     $this->get('/panel/paket')->assertSee('Ingatkan lagi');
-    $this->get('/panel/paket?status=lewat&q=X11')->assertOk()->assertSee('X11');
-    $this->get('/panel/paket?status=lewat&q=tidakada')->assertDontSee('X11');
+    $this->get('/panel/paket?status=lewat&q=PK-')->assertOk()->assertSee('Ingatkan lagi');
+    $this->get('/panel/paket?status=lewat&q=tidakada')->assertDontSee('Ingatkan lagi');
     $link = $this->get(route('paket.ingatkan', $item))->assertRedirect()->headers->get('Location');
     DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567899']);
     $this->get($link)->assertConflict();
@@ -348,14 +348,14 @@ it('memperbaiki, membatalkan dan mengecek legalisir tanpa membuka data pribadi',
 });
 
 it('memperbaiki pemilik paket dan mengulang penanda pemberitahuan', function (): void {
-    [$lama, $baru] = DB::table('pegawai')->where('aktif', true)->orderBy('id')->limit(2)->get();
-    $paket = Paket::create(['kode' => 'PK-UJI', 'kurir' => 'JNE', 'resi' => '123', 'pemilik_pegawai_id' => $lama->id, 'foto_path' => 'paket/x.jpg', 'tiba_pada' => now(), 'wa_dikirim_pada' => now(), 'status' => 'belum_diambil']);
+    $lama = DB::table('pegawai')->where('aktif', true)->orderBy('id')->first();
+    $paket = Paket::create(['kode' => 'PK-UJI', 'nama_penerima' => $lama->nama, 'no_hp' => '081200000001', 'pemilik_pegawai_id' => $lama->id, 'foto_path' => 'paket/x.jpg', 'tiba_pada' => now(), 'wa_dikirim_pada' => now(), 'status' => 'belum_diambil']);
     $url = route('paket.koreksi', $paket->id);
-    $this->actingAs($this->staf)->post($url, ['kurir' => 'JNE', 'resi' => '124', 'nip' => 'TIDAK-ADA'])->assertSessionHasErrors('nip');
-    $this->post($url, ['kurir' => 'JNE', 'resi' => '124', 'nip' => $baru->nip])->assertSessionHasNoErrors();
-    expect($paket->fresh())->pemilik_pegawai_id->toBe($baru->id)->resi->toBe('124')->wa_dikirim_pada->toBeNull();
+    $this->actingAs($this->staf)->post($url, ['nama' => 'Orang Luar', 'no_hp' => '123'])->assertSessionHasErrors('no_hp');
+    $this->post($url, ['nama' => 'Orang Luar', 'no_hp' => '0813-0000-0002'])->assertSessionHasNoErrors();
+    expect($paket->fresh())->pemilik_pegawai_id->toBeNull()->nama_penerima->toBe('Orang Luar')->no_hp->toBe('081300000002')->wa_dikirim_pada->toBeNull();
     $paket->fresh()->update(['status' => 'diambil']);
-    $this->post($url, ['kurir' => 'JNE', 'resi' => '125', 'nip' => $lama->nip])->assertStatus(409);
+    $this->post($url, ['nama' => 'Orang Lain', 'no_hp' => '081300000003'])->assertStatus(409);
 });
 
 it('melampirkan surat susulan tanpa mengubah nomor agenda', function (): void {
@@ -383,4 +383,32 @@ it('mencatat perkembangan, menyaring dan membuat berita acara untuk kejadian rin
     $this->post($url.'/berita')->assertSessionHasNoErrors();
     Storage::disk('local')->assertExists($item->berita()->firstOrFail()->file_pdf_path);
     $this->post($url.'/berita')->assertStatus(409);
+});
+
+it('mencatat paket cukup dengan nama, nomor HP dan foto lalu mengisi jam datang sendiri', function (): void {
+    $this->travelTo(now('Asia/Makassar')->setDate(2026, 12, 28)->setTime(9, 15));
+    $foto = fn (): UploadedFile => UploadedFile::fake()->image('paket.jpg');
+    $this->actingAs($this->staf)->post('/panel/paket', ['nama' => 'Mahasiswa Uji', 'no_hp' => '+62 812-3456-7890'])->assertSessionHasErrors('foto');
+    $this->post('/panel/paket', ['nama' => 'Mahasiswa Uji', 'foto' => $foto()])->assertSessionHasErrors('no_hp');
+    $this->assertDatabaseCount('paket', 0);
+
+    $this->post('/panel/paket', ['nama' => 'Mahasiswa Uji', 'no_hp' => '+62 812-3456-7890', 'foto' => $foto(), 'tiba_pada' => '2020-01-01 00:00'])
+        ->assertRedirect('/panel/terima-paket');
+    expect(Paket::firstOrFail())->no_hp->toBe('081234567890')->pemilik_pegawai_id->toBeNull()
+        ->waktuTiba()->toBe('28 Desember 2026 09.15 WITA');
+    $this->get('/panel/terima-paket')->assertOk()->assertSee('Mahasiswa Uji')->assertSee('09.15')->assertSee('Kabari lewat WhatsApp');
+    $this->get('/panel/paket?q=081234567890')->assertOk()->assertSee('Mahasiswa Uji');
+});
+
+it('menampilkan paket hanya kepada pegawai yang nomor HP-nya cocok', function (): void {
+    $pegawai = DB::table('pegawai')->where('id', $this->pegawai->pegawai_id);
+    $pegawai->update(['no_wa' => '081234567890']);
+    $foto = fn (): UploadedFile => UploadedFile::fake()->image('paket.jpg');
+    $this->actingAs($this->staf)->post('/panel/paket', ['nama' => 'Panggilan Akrab', 'no_hp' => '081234567890', 'foto' => $foto()])->assertSessionHasNoErrors();
+    $this->post('/panel/paket', ['nama' => $pegawai->value('nama'), 'no_hp' => '081299999999', 'foto' => $foto()])->assertSessionHasNoErrors();
+
+    expect(Paket::orderBy('id')->pluck('pemilik_pegawai_id')->all())->toBe([$this->pegawai->pegawai_id, null]);
+    $this->get('/panel/terima-paket')->assertOk();
+    $this->actingAs($this->pegawai)->get('/paket')->assertOk()->assertSee(Paket::first()->kode)->assertDontSee(Paket::latest('id')->first()->kode);
+    $this->get('/panel/terima-paket')->assertForbidden();
 });

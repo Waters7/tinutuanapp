@@ -49,6 +49,8 @@ php artisan view:cache
 php artisan schedule:list
 ```
 
+Setelah super admin masuk, pasang tanggal merah dari Agenda akademik dan cocokkan jam operasional di Pengaturan.
+
 Jalankan seeder hanya pada pemasangan awal atau pembaruan master yang telah ditinjau. Dalam mode produksi seeder dasar mengisi peran, unit, prodi, penomoran dan layanan awal. Periksa contoh unit dan loket sebelum digunakan. Akun demo khusus lokal atau pengujian. Siapkan akun awal dari terminal server dengan `php artisan tinutuan:admin email@kampus --nama="Nama Lengkap"`. Kata sandi diminta secara tersembunyi. Perintah yang sama memulihkan akun super admin yang terkunci setelah konfirmasi. Uji akses ke `/panel`. Daftarkan pegawai, pos dan PIN produksi. Di `/panel/pengaturan`, tambahkan perangkat buku tamu lalu masukkan kodenya di `/kiosk` pada komputer resepsionis dalam 30 menit. Jangan memakai mode privat atau menghapus kuki di komputer itu karena pendaftarannya ikut hilang. Buka `/display` langsung tanpa login. Isi data master di `/panel/master`, cek format nomor di `/panel/pengaturan` dan lengkapi tarif serta pejabat penyetuju.
 
 ## Pilihan VPS

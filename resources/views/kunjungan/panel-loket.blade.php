@@ -11,6 +11,7 @@
             <div>
                 <strong>{{ $item->nama }} · {{ $item->layanan }}</strong>
                 <small>{{ $menunggu->count() }} menunggu · {{ $lewat }} terlewat</small>
+                @if($booking = $menunggu->where('dari_booking', true)->count())<small><a href="{{ route('loket', ['id' => $item->id]) }}">{{ $booking }} booking sudah check-in</a></small>@endif
             </div>
             @can('kelola loket')
                 @if(!$aktif && $menunggu->isNotEmpty())

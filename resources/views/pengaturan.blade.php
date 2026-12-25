@@ -1,8 +1,41 @@
 @extends('layouts.app')
 @section('title','Pengaturan')
 @section('content')
-<div class="row" style="justify-content:space-between"><div><h1>Pengaturan</h1><p class="muted">Data kampus, format dokumen, perangkat buku tamu dan akses pos jaga</p></div>
+<div class="row" style="justify-content:space-between"><div><h1>Pengaturan</h1></div>
 <a class="btn" href="/panel/master/pegawai">Kelola data master</a></div>
+<nav class="bagian" aria-label="Bagian pengaturan">@foreach(\App\Http\Controllers\MasterController::BAGIAN as $id=>$label)<a href="/panel/pengaturan?bagian={{ $id }}" @if($bagian===$id) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav>
+@push('styles')
+<style>
+.bagian{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.bagian a{padding:11px 16px;border-radius:12px;background:#fff;border:1px solid #dbe3dd;font-weight:700;font-size:14px;color:#33463b}
+.bagian a:hover{border-color:#1f6b4a}
+.bagian [aria-current]{background:#1f6b4a;border-color:#1f6b4a;color:#fff}
+@media(max-width:650px){.bagian{display:grid;grid-template-columns:1fr 1fr}.bagian a{text-align:center;padding:12px 8px}}
+.jam-loket fieldset{border:0;margin:0;padding:12px 0;display:grid;grid-template-columns:120px repeat(2,minmax(105px,1fr)) minmax(230px,2fr);gap:12px;align-items:end;border-bottom:1px solid #e2e8e2}
+.jam-loket legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.jam-loket .hari{padding:12px 0;font-weight:700}
+.jam-loket .istirahat{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.jam-loket fieldset:has([type=checkbox]:not(:checked)) label:not(.hari){opacity:.45}
+@media(max-width:760px){.jam-loket fieldset{grid-template-columns:1fr 1fr;gap:8px 12px}.jam-loket .hari,.jam-loket .istirahat{grid-column:1/-1}.jam-loket .hari{padding:4px 0}}
+</style>
+@endpush
+@if($bagian==='jam')
+<section class="card stack" id="jam"><h2>Jam operasional loket</h2><p class="muted">Berlaku untuk semua loket, dalam WITA. Booking hanya menawarkan jadwal saat loket buka. Kosongkan jam istirahat bila tidak ada.</p>
+<form method="post" action="/panel/pengaturan/jam" class="jam-loket">@csrf
+@foreach(\App\Domain\Master\JamOperasional::HARI as $h=>$nama)
+@php($isi = fn (string $kolom) => old("hari.$h.$kolom", old('hari') ? null : $jam[$h][$kolom]))
+<fieldset><legend>{{ $nama }}</legend>
+<label class="hari"><input type="checkbox" name="hari[{{ $h }}][aktif]" value="1" @checked($isi('aktif'))> {{ $nama }}</label>
+<label>Buka<input type="time" name="hari[{{ $h }}][buka]" value="{{ $isi('buka') }}" required></label>
+<label>Tutup<input type="time" name="hari[{{ $h }}][tutup]" value="{{ $isi('tutup') }}" required></label>
+<div class="istirahat"><label>Istirahat mulai<input type="time" name="hari[{{ $h }}][istirahat_mulai]" value="{{ $isi('istirahat_mulai') }}"></label>
+<label>Istirahat selesai<input type="time" name="hari[{{ $h }}][istirahat_selesai]" value="{{ $isi('istirahat_selesai') }}"></label></div>
+</fieldset>
+@endforeach
+<button class="btn" style="margin-top:16px">Simpan jam operasional</button></form>
+</section>
+@endif
+@if($bagian==='impor')
 <section class="card stack">
 <h2>Impor Excel</h2><p class="muted">Gunakan templat sesuai jenis data. Impor unit dan prodi sebelum pegawai dan mahasiswa. Pertahankan format teks untuk NIP dan NIM.</p>
 <div class="row">@foreach($jenisImpor as $jenis=>$nama)<a class="btn secondary" href="/panel/contoh/{{ $jenis }}"><x-heroicon-o-arrow-down-tray width="17"/>{{ $nama }}</a>@endforeach</div>
@@ -11,6 +44,8 @@
 <label style="flex:1;min-width:180px">Berkas XLSX hingga 10 MB<input name="file" type="file" accept=".xlsx" required></label>
 <button class="btn">Impor data</button></form>
 </section>
+@endif
+@if($bagian==='nomor')
 <section class="card stack"><h2>Format penomoran</h2><p class="muted">Gunakan {no} dan {tahun} di setiap format. Tambahkan {prefix}, {bulan_romawi} atau {tanggal} bila perlu. Pada surat keluar, kode klasifikasi menjadi awalan.</p>
 @foreach($format as $item)
 <form action="/panel/pengaturan/nomor" method="post" class="row" style="align-items:end">@csrf
@@ -20,6 +55,8 @@
 <button class="btn secondary">Simpan</button></form>
 @endforeach
 </section>
+@endif
+@if($bagian==='perangkat')
 <section class="card stack" id="perangkat"><h2>Perangkat buku tamu</h2><p class="muted">Buku tamu hanya terbuka di perangkat yang terdaftar di sini, misalnya komputer resepsionis.</p>
 @if($baru=session('kode_perangkat'))
 <div role="status" class="stack" style="background:#eaf5ee;border-radius:16px;padding:18px"><span>Kode aktivasi untuk {{ $baru['nama'] }}</span><strong style="font-size:30px;letter-spacing:.08em">{{ $baru['kode'] }}</strong>
@@ -38,6 +75,8 @@
 <label style="flex:2 1 180px">Nama perangkat<input name="nama" placeholder="Komputer resepsionis" maxlength="180" required></label>
 <button class="btn">Tambah dan buat kode</button></form>
 </section>
+@endif
+@if($bagian==='pos')
 <section class="card stack"><h2>Pos jaga</h2><p class="muted">PIN berisi 4–6 digit. Biarkan kosong untuk mempertahankan PIN pos yang sudah terdaftar.</p>
 @foreach([...$pos,null] as $p)
 <form method="post" action="/panel/pengaturan/pos" class="row" style="align-items:end">@csrf
@@ -48,6 +87,9 @@
 <button class="btn {{ $p?'secondary':'' }}">{{ $p?'Simpan':'Tambah pos' }}</button></form>
 @endforeach
 </section>
+@endif
+@if($bagian==='aktivitas')
 <section class="card stack"><div class="row" style="justify-content:space-between"><h2>Aktivitas terbaru</h2><a href="{{ route('riwayat') }}">Semua aktivitas dan notifikasi →</a></div><div class="overflow"><table><thead><tr><th>Waktu (WITA)</th><th>Pengguna</th><th>Aktivitas</th></tr></thead>
 <tbody>@foreach($aktivitas as $log)<tr><td>{{ \Carbon\Carbon::parse($log->created_at,'UTC')->timezone('Asia/Makassar')->format('d/m/Y H.i') }}</td><td>{{ $log->name ?? 'Sistem' }}</td><td>{{ $log->description }}</td></tr>@endforeach</tbody></table></div></section>
+@endif
 @endsection

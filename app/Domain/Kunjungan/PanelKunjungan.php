@@ -57,7 +57,7 @@ class PanelKunjungan
     private function pilihan(Request $r)
     {
         return DB::table('loket')->where('aktif', 1)
-            ->when(! $r->user()->hasRole('super_admin'), fn ($q) => $q->where('id', $r->user()->loket_id))
+            ->when(! $r->user()->mengelolaSemuaLoket(), fn ($q) => $q->where('id', $r->user()->loket_id))
             ->orderBy('id')->get();
     }
 
@@ -67,8 +67,8 @@ class PanelKunjungan
         $loket = $pilihan->firstWhere('id', $r->integer('id', $pilihan->first()?->id ?? 0));
         abort_unless($loket, 403, 'Belum ada loket yang ditugaskan.');
         $daftar = Layanan::hariIni($loket->id)->join('kunjungan as k', 'k.id', '=', 'antrian.kunjungan_id')
-            ->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')->orderBy('antrian.id')
-            ->get(['antrian.*', 'p.kategori', 'k.keperluan']);
+            ->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')->leftJoin('booking as b', 'b.id', '=', 'k.booking_id')->orderBy('antrian.id')
+            ->get(['antrian.*', 'p.kategori', 'k.keperluan', 'b.jadwal_final']);
         $aktif = $daftar->whereIn('status', ['dipanggil', 'dilayani'])->first();
         $menunggu = $daftar->where('status', 'menunggu');
         $terlewat = $daftar->where('status', 'terlewat')->whereNotIn('id', $daftar->pluck('pengganti_dari_id')->filter());
@@ -82,7 +82,7 @@ class PanelKunjungan
 
     public function panggil(Request $r)
     {
-        $r->validate(['id' => 'required|integer', 'aksi' => 'required|in:berikut,ulang,mulai,lewati,selesai,lagi,simpan,alihkan', 'kecepatan' => 'required|in:0.8,0.95,1.15', 'nomor' => 'nullable|integer', 'lagi' => 'nullable|integer',
+        $r->validate(['id' => 'required|integer', 'aksi' => 'required|in:berikut,ulang,mulai,lewati,selesai,lagi,dahulukan,simpan,alihkan', 'kecepatan' => 'required|in:0.8,0.95,1.15', 'nomor' => 'nullable|integer', 'lagi' => 'nullable|integer',
             'tujuan' => 'exclude_unless:aksi,alihkan|required|integer|exists:jenis_layanan,id'], ['tujuan.required' => 'Pilih layanan tujuan terlebih dahulu.']);
         abort_unless($this->pilihan($r)->contains('id', $r->id), 403);
         if ($r->aksi === 'alihkan') {
@@ -90,7 +90,7 @@ class PanelKunjungan
 
             return redirect('/panel/loket?id='.$r->integer('id'))->with('pesan', 'Pengunjung diteruskan dengan nomor '.$kode.'.');
         }
-        Layanan::loket($r->integer('id'), $r->aksi, $r->integer($r->aksi === 'lagi' ? 'lagi' : 'nomor') ?: null, [
+        Layanan::loket($r->integer('id'), $r->aksi, $r->integer(in_array($r->aksi, ['lagi', 'dahulukan'], true) ? 'lagi' : 'nomor') ?: null, [
             'bel' => $r->boolean('bel'), 'dua' => $r->boolean('dua'), 'kecepatan' => (float) $r->kecepatan,
         ]);
 

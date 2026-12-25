@@ -4,6 +4,7 @@ namespace App\Domain\Kunjungan;
 
 use App\Domain\Integrasi\TautanWhatsapp;
 use App\Domain\Kalender\Agenda;
+use App\Domain\Master\JamOperasional;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -11,8 +12,6 @@ use Illuminate\Validation\ValidationException;
 
 class Janji
 {
-    public const JAM = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '13:30', '14:00', '14:30'];
-
     /** Banyaknya kedatangan yang diterima per jam. Pegawai hanya menerima satu tamu. */
     public const KAPASITAS = ['pegawai_tujuan_id' => 1, 'jenis_layanan_id' => 3];
 
@@ -52,15 +51,17 @@ class Janji
             ->map(fn (object $b): string => Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i'))->countBy();
         $libur = Agenda::where('memblokir_layanan', true)->where('mulai', '<=', $akhir->toDateString())
             ->where('selesai', '>=', $awal->toDateString())->get(['mulai', 'selesai']);
+        $operasional = JamOperasional::semua();
         $hari = [];
         for ($d = $awal; $d <= $akhir; $d = $d->addDay()) {
-            if (! $tanggal && $d->isWeekend()) {
+            $jadwal = $operasional[$d->dayOfWeekIso];
+            if (! $tanggal && ! $jadwal['aktif']) {
                 continue;
             }
             $tgl = $d->toDateString();
-            $tutup = $d->isWeekend() || $libur->contains(fn (Agenda $agenda): bool => $agenda->mulai <= $tgl && $agenda->selesai >= $tgl);
+            $tutup = ! $jadwal['aktif'] || $libur->contains(fn (Agenda $agenda): bool => $agenda->mulai <= $tgl && $agenda->selesai >= $tgl);
             $jam = [];
-            foreach (self::JAM as $j) {
+            foreach (JamOperasional::slot($jadwal) as $j) {
                 $slot = $tgl.'T'.$j;
                 $jam[$j] = ! $tutup && $slot > $sekarang->format('Y-m-d\TH:i') && $terisi->get($slot, 0) < self::KAPASITAS[$kolom];
             }
@@ -70,15 +71,29 @@ class Janji
         return $hari;
     }
 
+    /** Booking mendatang yang jadwalnya jatuh saat loket tutup. */
+    public static function diLuarJam(): int
+    {
+        return DB::table('booking')->whereNull('deleted_at')->whereIn('status', ['menunggu', 'disetujui', 'dijadwalkan_ulang'])
+            ->whereRaw('coalesce(jadwal_final,jadwal_usulan) > ?', [now('UTC')->toDateTimeString()])
+            ->selectRaw('coalesce(jadwal_final,jadwal_usulan) as jadwal')->selectRaw('count(*) as jumlah')->groupByRaw('coalesce(jadwal_final,jadwal_usulan)')->get()
+            ->reject(function (object $b): bool {
+                $saat = CarbonImmutable::parse($b->jadwal, 'UTC')->setTimezone('Asia/Makassar');
+
+                return JamOperasional::melayani($saat) && ! Agenda::libur($saat->toDateString());
+            })
+            ->sum('jumlah');
+    }
+
     private static function pastikan(string $kolom, int $tujuan, string $jadwal, ?int $kecuali = null): CarbonImmutable
     {
         $saat = CarbonImmutable::parse($jadwal, 'Asia/Makassar');
         $ada = self::tujuan($kolom)->lockForUpdate()->find($tujuan);
-        if (! $ada || ! $saat->isFuture() || ! $saat->isWeekday() || ! in_array($saat->format('H:i'), self::JAM)
+        if (! $ada || ! $saat->isFuture() || ! JamOperasional::melayani($saat)
             || Agenda::libur($saat->toDateString())
             || self::jadwal($kolom, $tujuan, $kecuali)->whereRaw('coalesce(jadwal_final,jadwal_usulan) = ?', [$saat->utc()->toDateTimeString()])
                 ->lockForUpdate()->get(['id'])->count() >= self::KAPASITAS[$kolom]) {
-            throw ValidationException::withMessages([($kecuali ? 'jadwal_final' : 'jadwal_usulan') => 'Jadwal tidak tersedia. Pilih hari kerja dan jam lain.']);
+            throw ValidationException::withMessages([($kecuali ? 'jadwal_final' : 'jadwal_usulan') => 'Jadwal tidak tersedia. Pilih hari dan jam lain saat loket buka.']);
         }
 
         return $saat->utc();
@@ -145,7 +160,7 @@ class Janji
             }
             if (! in_array($b->status, ['menunggu', 'disetujui', 'dijadwalkan_ulang'], true)
                 || CarbonImmutable::parse($b->jadwal_final ?? $b->jadwal_usulan, 'UTC')->isPast()) {
-                throw ValidationException::withMessages(['kode' => 'Janji temu ini tidak dapat dibatalkan lagi.']);
+                throw ValidationException::withMessages(['kode' => 'Booking ini tidak dapat dibatalkan lagi.']);
             }
             DB::table('booking')->where('id', $b->id)->update([
                 'status' => 'dibatalkan', 'alasan' => 'Dibatalkan pemohon.', 'updated_at' => now('UTC'),

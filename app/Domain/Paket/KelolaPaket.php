@@ -8,7 +8,9 @@ use App\Domain\Layanan\FormLayanan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -19,9 +21,9 @@ class KelolaPaket
         $request->validate(['q' => 'nullable|string|max:100', 'status' => 'nullable|in:belum_diambil,diambil,semua,lewat,hari_ini,minggu_ini']);
         $staf = $request->is('panel/*');
         $status = $request->query('status', 'belum_diambil');
-        $query = Paket::join('pegawai as p', 'p.id', '=', 'paket.pemilik_pegawai_id')
+        $query = Paket::leftJoin('pegawai as p', 'p.id', '=', 'paket.pemilik_pegawai_id')
             ->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
-            ->select('paket.*', 'p.nama', 'p.nip', 'p.no_wa', 'u.nama as unit')->latest('tiba_pada');
+            ->select('paket.*', 'u.nama as unit')->selectRaw('coalesce(paket.no_hp, p.no_wa) as nomor_wa')->latest('tiba_pada');
         if (! $staf) {
             abort_unless($request->user()->pegawai_id, 403);
             $query->where('pemilik_pegawai_id', $request->user()->pegawai_id);
@@ -36,9 +38,9 @@ class KelolaPaket
             'minggu_ini' => (clone $query)->where('diambil_pada', '>=', $hari->startOfWeek()->utc())->where('diambil_pada', '<', $hari->startOfWeek()->addWeek()->utc()),
         ];
         $statistik = array_map(fn (Builder $paket): int => $paket->count(), $filter);
-        $antrian = $staf ? (clone $lewat)->reorder('tiba_pada')->select('paket.id', 'paket.kode', 'p.no_wa', 'p.nama')->get()
-            ->filter(fn (Paket $paket): bool => $wa->normalisasi($paket->no_wa) !== null)
-            ->map(fn (Paket $paket): array => ['url' => route('paket.ingatkan', $paket->id), 'nama' => $paket->nama, 'kode' => $paket->kode])->values() : collect();
+        $antrian = $staf ? (clone $lewat)->reorder('tiba_pada')->get()
+            ->filter(fn (Paket $paket): bool => $wa->normalisasi($paket->nomor_wa) !== null)
+            ->map(fn (Paket $paket): array => ['url' => route('paket.ingatkan', $paket->id), 'nama' => $paket->nama_penerima, 'kode' => $paket->kode])->values() : collect();
         if ($status === 'diambil') {
             $query->where('status', StatusPaket::Diambil->value);
         } else {
@@ -47,73 +49,92 @@ class KelolaPaket
         if ($request->filled('q')) {
             $cari = '%'.$request->q.'%';
             $query->where(fn (Builder $q) => $q->whereLike('paket.kode', $cari)->orWhereLike('resi', $cari)
-                ->orWhereLike('kurir', $cari)->orWhereLike('p.nama', $cari)->orWhereLike('diambil_oleh', $cari));
+                ->orWhereLike('kurir', $cari)->orWhereLike('nama_penerima', $cari)->orWhereLike('no_hp', $cari)->orWhereLike('diambil_oleh', $cari));
         }
         if ($request->query('format') === 'xlsx') {
-            return UnduhData::xlsx('paket', ['Kode', 'Kurir', 'Resi', 'Pemilik', 'Unit', 'Tiba (WITA)', 'Status', 'Diambil oleh', 'Diambil (WITA)'],
+            return UnduhData::xlsx('paket', ['Kode', 'Nama penerima', 'Nomor HP', 'Unit', 'Tiba (WITA)', 'Status', 'Diambil oleh', 'Diambil (WITA)'],
                 $query->limit(UnduhData::BATAS + 1)->get(), fn (Paket $p): array => [
-                    $p->kode, $p->kurir, $p->resi, $p->nama, $p->unit, UnduhData::waktu($p->tiba_pada),
+                    $p->kode, $p->nama_penerima, $p->nomor_wa, $p->unit, UnduhData::waktu($p->tiba_pada),
                     UnduhData::label($p->status), $p->diambil_oleh, UnduhData::waktu($p->diambil_pada),
                 ]);
         }
         $daftar = $query->paginate(25)->withQueryString();
-        $pegawai = $staf ? DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
-            ->where('p.aktif', true)->orderBy('p.nama')->get(['p.id', 'p.nama', 'p.nip', 'p.no_wa', 'u.nama as unit'])
-            ->map(function (object $pemilik) use ($wa): object {
-                $nomor = $wa->normalisasi($pemilik->no_wa);
-                $pemilik->wa = $nomor ? '0'.substr($nomor, 2, 3).'-••••-'.substr($nomor, -4) : null;
-                unset($pemilik->no_wa);
 
-                return $pemilik;
-            }) : [];
-
-        return view('layanan.paket', compact('staf', 'pegawai', 'daftar', 'status', 'antrian', 'statistik'));
+        return view('layanan.paket', compact('staf', 'wa', 'daftar', 'status', 'antrian', 'statistik'));
     }
 
     public function ingatkan(int $id): RedirectResponse
     {
         $paket = Paket::findOrFail($id);
         abort_unless($paket->lewatTigaHari(), 409, 'Paket belum melewati tiga hari atau sudah diambil.');
-        $pemilik = DB::table('pegawai')->find($paket->pemilik_pegawai_id);
-        $url = whatsapp('pengingat', $id, $pemilik->no_wa, ['nama' => $pemilik->nama] + $paket->only('kurir', 'resi', 'kode'));
-        abort_unless($url, 409, 'Periksa kembali nomor WhatsApp pemilik.');
+        $url = whatsapp('pengingat', $id, $paket->nomor(), $paket->isiPesan());
+        abort_unless($url, 409, 'Periksa kembali nomor HP penerima.');
 
         return redirect($url);
     }
 
-    public function baru(FormLayanan $request): RedirectResponse
+    public function terima(TautanWhatsapp $wa): View
     {
-        $data = $request->safe()->only(['kurir', 'resi', 'pemilik_pegawai_id']);
-        $data['foto_path'] = unggah($request->file('foto'), 'paket');
-        $paket = DB::transaction(fn () => Paket::create($data + ['kode' => nomor('paket'), 'tiba_pada' => now()]));
-        $response = redirect()->route('paket.panel')->with('success', 'Paket '.$paket->kode.' tercatat.');
-        if ($request->boolean('kirim')) {
-            $pemilik = DB::table('pegawai')->find($paket->pemilik_pegawai_id);
-            $url = whatsapp('paket', $paket->id, $pemilik->no_wa, ['nama' => $pemilik->nama] + $paket->only('kurir', 'resi', 'kode'));
-            if (! $url) {
-                return $response->with('success', 'Paket '.$paket->kode.' tercatat. Periksa nomor WhatsApp pemilik sebelum mengirim pemberitahuan.');
-            }
-            $response->with('buka_wa', $url);
-        }
+        $pegawai = DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
+            ->where('p.aktif', true)->orderBy('p.nama')->get(['p.nama', 'p.no_wa', 'u.nama as unit']);
+        $nomor = $pegawai->groupBy(fn (object $p): string => mb_strtolower($p->nama))
+            ->filter(fn (Collection $senama): bool => $senama->count() === 1)
+            ->map(fn (Collection $senama): ?string => $wa->samar($senama->first()->no_wa))->filter();
+        $hari = now('Asia/Makassar')->startOfDay()->utc();
+        $hariIni = Paket::where('tiba_pada', '>=', $hari)->latest('tiba_pada')->latest('id')->limit(8)->get();
+        $baru = session('paket_baru') ? Paket::find(session('paket_baru')) : null;
 
-        return $response;
+        return view('layanan.terima-paket', compact('pegawai', 'nomor', 'hariIni', 'baru'));
     }
 
-    public function koreksi(FormLayanan $request, int $id): RedirectResponse
+    public function baru(FormLayanan $request, TautanWhatsapp $wa): RedirectResponse
     {
-        DB::transaction(function () use ($request, $id): void {
+        $data = $this->penerima($request, $wa);
+        $data['foto_path'] = unggah($request->file('foto'), 'paket');
+        $paket = DB::transaction(fn () => Paket::create($data + ['kode' => nomor('paket'), 'tiba_pada' => now()]));
+
+        return redirect()->route('paket.terima')->with('success', 'Paket '.$paket->kode.' tercatat.')->with('paket_baru', $paket->id);
+    }
+
+    /**
+     * Paket muncul di halaman Paket saya bila nomornya cocok dengan satu pegawai aktif.
+     * Nama hanya dipakai bila nomor dikosongkan atau pegawai itu belum punya nomor.
+     *
+     * @return array{nama_penerima: string, no_hp: ?string, pemilik_pegawai_id: ?int}
+     */
+    private function penerima(FormLayanan $request, TautanWhatsapp $wa): array
+    {
+        $nama = trim($request->validated('nama'));
+        $nomor = $wa->normalisasi($request->validated('no_hp'));
+        $pegawai = DB::table('pegawai')->where('aktif', true)->get(['id', 'nama', 'no_wa']);
+        $senama = $pegawai->filter(fn (object $p): bool => mb_strtolower($p->nama) === mb_strtolower($nama));
+        $cocok = $nomor ? $pegawai->filter(fn (object $p): bool => $wa->normalisasi($p->no_wa) === $nomor) : $senama;
+        if ($nomor && $cocok->isEmpty() && $senama->count() === 1 && ! $wa->normalisasi($senama->first()->no_wa)) {
+            $cocok = $senama;
+        }
+        $pemilik = $cocok->count() === 1 ? $cocok->first() : null;
+        if (! $nomor && ! $wa->normalisasi($pemilik?->no_wa)) {
+            throw ValidationException::withMessages(['no_hp' => 'Isi nomor HP penerima. Nomornya belum ada di data pegawai.']);
+        }
+
+        return ['nama_penerima' => $nama, 'no_hp' => $nomor ? '0'.substr($nomor, 2) : null, 'pemilik_pegawai_id' => $pemilik?->id];
+    }
+
+    public function koreksi(FormLayanan $request, TautanWhatsapp $wa, int $id): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $wa, $id): void {
             $item = Paket::lockForUpdate()->findOrFail($id);
             abort_if($item->status === StatusPaket::Diambil->value, 409, 'Paket sudah diserahkan.');
-            $item->fill($request->safe()->only(['kurir', 'resi']));
-            $item->pemilik_pegawai_id = (int) DB::table('pegawai')->where('nip', $request->validated('nip'))->value('id');
-            if ($item->isDirty('pemilik_pegawai_id')) {
+            $nomorLama = $wa->normalisasi($item->nomor());
+            $item->fill($this->penerima($request, $wa));
+            if ($wa->normalisasi($item->nomor()) !== $nomorLama) {
                 $item->fill(['wa_dikirim_pada' => null, 'wa_pengingat_terakhir' => null]);
             }
             $item->save();
             audit('paket.koreksi', ['id' => $item->id]);
         });
 
-        return back()->with('success', 'Data paket diperbaiki. Kabari pemilik bila penerimanya berubah.');
+        return back()->with('success', 'Data paket diperbaiki. Kabari penerima bila nomornya berubah.');
     }
 
     public function serah(FormLayanan $request, int $id): RedirectResponse
