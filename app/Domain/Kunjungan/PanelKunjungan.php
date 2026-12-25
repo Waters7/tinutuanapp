@@ -89,7 +89,7 @@ class PanelKunjungan
     {
         $r->validate([
             'pilih' => 'nullable|integer|min:1', 'cari' => 'nullable|string|max:100',
-            'status' => 'nullable|in:menunggu,disetujui,dijadwalkan_ulang,ditolak,hadir',
+            'status' => 'nullable|in:menunggu,disetujui,dijadwalkan_ulang,ditolak,dibatalkan,hadir',
         ]);
         $kelola = $r->user()->hasAnyRole(['super_admin', 'admin_layanan']);
         $data = DB::table('booking as b')->join('pengunjung as p', 'p.id', '=', 'b.pengunjung_id')
@@ -108,14 +108,21 @@ class PanelKunjungan
 
     public function kunjungan(Request $r)
     {
+        $r->validate(['cari' => 'nullable|string|max:100', 'status' => 'nullable|in:berkunjung']);
         $vip = $r->user()->hasAnyRole(['resepsionis', 'super_admin']);
+        $awal = now('Asia/Makassar')->startOfDay()->utc();
+        $berkunjung = DB::table('kunjungan')->whereNull('deleted_at')->whereNull('waktu_keluar')->where('waktu_masuk', '>=', $awal)->count();
         $data = DB::table('kunjungan as k')->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')
             ->leftJoin('pegawai as g', 'g.id', '=', 'k.pegawai_tujuan_id')->whereNull('k.deleted_at')
+            ->when($r->filled('status'), fn ($q) => $q->whereNull('k.waktu_keluar')->where('k.waktu_masuk', '>=', $awal))
             ->when($r->filled('cari'), function ($q) use ($r) {
                 $kata = '%'.$r->string('cari')->toString().'%';
                 $q->where(fn ($q) => $q->where('p.nama', 'like', $kata)->orWhere('k.kode', 'like', $kata)->orWhere('p.nim', 'like', $kata));
-            })->latest('k.id')->paginate(25, ['k.*', 'p.nama', 'p.nim', 'p.kategori', 'g.nama as tujuan'])->withQueryString();
+            })->select(['k.*', 'p.nama', 'p.nim', 'p.kategori', 'g.nama as tujuan'])
+            ->selectSub(DB::table('antrian')->whereColumn('kunjungan_id', 'k.id')->whereNull('deleted_at')
+                ->whereIn('status', StatusAntrian::AKTIF)->selectRaw('max(kode_tampil)'), 'nomor_aktif')
+            ->latest('k.id')->paginate(25)->withQueryString();
 
-        return view('kunjungan.panel-kunjungan', compact('vip', 'data'));
+        return view('kunjungan.panel-kunjungan', compact('vip', 'data', 'berkunjung'));
     }
 }

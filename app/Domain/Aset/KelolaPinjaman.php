@@ -202,6 +202,16 @@ class KelolaPinjaman
         }, 3);
     }
 
+    public static function batalkanPemohon(Peminjaman $permohonan): void
+    {
+        DB::transaction(function () use ($permohonan): void {
+            $p = Peminjaman::lockForUpdate()->findOrFail($permohonan->id);
+            self::pastikan($p->dapatDibatalkan(), 'Permohonan ini tidak dapat dibatalkan lagi. Hubungi Subbag Umum.');
+            $p->update(['status' => Status::Batal, 'alasan' => 'Dibatalkan pemohon.', 'tawaran' => null]);
+            audit('peminjaman.batal', ['kode' => $p->kode, 'id' => $p->id]);
+        }, 3);
+    }
+
     public static function proses(int $id, string $aksi, array $data): void
     {
         DB::transaction(function () use ($id, $aksi, $data) {
@@ -240,6 +250,12 @@ class KelolaPinjaman
                     self::pastikan(filled($alasan), 'Tuliskan alasan penolakan.');
                     $p->status = Status::Ditolak;
                     $p->tawaran = null;
+                    $p->alasan = $alasan;
+                    break;
+                case 'batalkan':
+                    self::pastikan($p->status === Status::Disetujui && $p->dapatDibatalkan(), 'Permohonan yang sudah dibayar, dipakai, atau berakhir tidak dapat dibatalkan.');
+                    self::pastikan(filled($alasan), 'Tuliskan alasan pembatalan.');
+                    $p->status = Status::Batal;
                     $p->alasan = $alasan;
                     break;
                 case 'bayar':

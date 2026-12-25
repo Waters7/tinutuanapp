@@ -3,13 +3,18 @@
 @section('content')
 <h1>Daftar kunjungan</h1>
 <div class="row">
-    <form class="row"><input style="width:auto" type="search" name="cari" placeholder="Nama, NIM atau kode" value="{{ request('cari') }}"><button class="btn secondary">Cari</button></form>
+    <form class="row"><input style="width:auto" type="search" name="cari" placeholder="Nama, NIM atau kode" maxlength="100" aria-label="Cari kunjungan" value="{{ request('cari') }}">
+        <select style="width:auto" name="status" aria-label="Status kunjungan">
+            <option value="">Semua kunjungan</option>
+            <option value="berkunjung" @selected(request('status')==='berkunjung')>Masih berkunjung hari ini ({{ $berkunjung }})</option>
+        </select>
+        <button class="btn secondary">Cari</button></form>
     @if($vip)<a class="btn" href="/panel/kunjungan/vip">Catat tamu VIP</a>@endif
     <a class="btn secondary" href="/kiosk">Buka kiosk</a>
 </div>
 <div class="card" style="overflow:auto">
     <table>
-        <thead><tr><th>Kode</th><th>Pengunjung</th><th>Keperluan</th><th>Tujuan</th><th>Masuk · WITA</th><th>Keluar</th></tr></thead>
+        <thead><tr><th>Kode</th><th>Pengunjung</th><th>Keperluan</th><th>Tujuan</th><th>Masuk · WITA</th><th>Keluar · WITA</th></tr></thead>
         <tbody>
         @forelse($data as $k)
         <tr>
@@ -20,10 +25,22 @@
             <td>{{ $k->keperluan }}</td>
             <td>{{ $k->tujuan??'—' }}</td>
             <td>{{ \App\Domain\Kunjungan\Layanan::waktu($k->waktu_masuk,'d M Y H.i') }}</td>
-            <td>{{ \App\Domain\Kunjungan\Layanan::waktu($k->waktu_keluar) }}</td>
+            <td>
+                @if($k->waktu_keluar)
+                    {{ \App\Domain\Kunjungan\Layanan::waktu($k->waktu_keluar) }}
+                @elseif(\App\Domain\Kunjungan\Layanan::waktu($k->waktu_masuk,'Y-m-d') !== \App\Domain\Kunjungan\Layanan::hari())
+                    <span class="muted">Tidak tercatat</span>
+                @elseif($k->nomor_aktif)
+                    <span class="muted">Antrian {{ $k->nomor_aktif }} aktif</span>
+                @elseif($vip)
+                    <form method="post" action="{{ route('kunjungan.keluar', $k->id) }}">@csrf<button class="btn secondary" aria-label="Catat keluar {{ $k->nama }}">Catat keluar</button></form>
+                @else
+                    <span class="muted">Masih berkunjung</span>
+                @endif
+            </td>
         </tr>
         @empty
-        <tr><td colspan="6">Belum ada kunjungan.</td></tr>
+        <tr><td colspan="6">{{ request()->anyFilled(['cari','status']) ? 'Tidak ada kunjungan yang sesuai.' : 'Belum ada kunjungan.' }}</td></tr>
         @endforelse
         </tbody>
     </table>

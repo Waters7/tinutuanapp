@@ -58,6 +58,13 @@ class Peminjaman extends Model
         return in_array($this->status, [Status::Diajukan, Status::Diverifikasi]);
     }
 
+    /** Permohonan yang sudah dibayar perlu diselesaikan bersama bagian keuangan. */
+    public function dapatDibatalkan(): bool
+    {
+        return ($this->tentatif() || ($this->status === Status::Disetujui && ($this->jenis === 'pinjam' || $this->tagihan?->menungguBukti())))
+            && ! $this->selesai->isPast();
+    }
+
     public function terlambat(): bool
     {
         return $this->status === Status::Dipakai && $this->selesai->isPast();

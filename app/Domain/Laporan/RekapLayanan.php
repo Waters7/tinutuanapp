@@ -74,7 +74,9 @@ class RekapLayanan
                 ->whereBetween("$tabel.$tanggal", [$awal->utc(), $akhir->utc()])
                 ->selectRaw('count(*) as jumlah');
             if ($modul === 'kunjungan') {
-                $query->selectRaw("case when waktu_keluar is null then 'masih_berkunjung' else 'selesai' end as status");
+                $query->selectRaw("case when waktu_keluar is not null then 'selesai' when waktu_masuk >= ? then 'masih_berkunjung' else 'keluar_tidak_tercatat' end as status", [
+                    CarbonImmutable::today('Asia/Makassar')->utc()->toDateTimeString(),
+                ]);
             } else {
                 $query->addSelect('status');
             }

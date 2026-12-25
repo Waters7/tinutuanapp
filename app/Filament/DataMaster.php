@@ -12,6 +12,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 abstract class DataMaster extends Resource
@@ -78,6 +79,15 @@ abstract class DataMaster extends Resource
             }
 
             return $data;
-        })]);
+        })->after(fn (Model $record) => static::catat($record, 'ubah'))]);
+    }
+
+    /** Isi kolom sengaja tidak dicatat karena dapat memuat data pribadi. */
+    public static function catat(Model $record, string $aksi): void
+    {
+        audit('master.'.$record->getTable().'.'.$aksi, [
+            'id' => $record->getKey(),
+            'kolom' => array_values(array_diff(array_keys($record->getChanges()), ['updated_at'])),
+        ]);
     }
 }

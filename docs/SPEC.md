@@ -35,7 +35,7 @@ Kiosk dan layar antrian terbuka untuk siapa saja tanpa login atau token perangka
 - `/kiosk` menerima mahasiswa, alumni, camaba, mitra kerja, orang tua atau wali, dan tamu. Alur memuat identitas, keperluan dan foto opsional. Resepsionis mencatat VIP beserta foto. Kode kunjungan harian berbentuk `KJ-YYMMDD-NNN`.
 - Layanan legalisir, ijazah dan umum memiliki nomor harian terpisah dengan awalan L, I, U. Tampilkan kode, QR dan nomor tanpa struk. `/antrian/cek` menampilkan posisi, panggilan aktif, jumlah di depan dan estimasi tunggu. Nomor terlewat dapat diganti sekali di belakang antrian pada kunjungan yang sama.
 - `/panel/loket` mendukung panggil, ulang, lewati, panggil kembali dan selesai. `/display` menampilkan loket, nomor serta yang terlewat tanpa identitas. Setelah pengguna mengaktifkan audio, bel 880 dan 660 Hz diikuti panggilan suara bahasa Indonesia. Uji Reverb dan polling secara terpisah.
-- `/booking` menerima tujuan, jadwal dan identitas. Petugas menyetujui, menjadwal ulang atau menolak dengan alasan. Kode status dan QR memudahkan check-in. Survei 1–5 dan rekap harian, bulanan, tahunan meliputi kategori, tujuan, waktu tunggu, durasi pelayanan dan nomor terlewat. Sediakan ekspor XLSX dan PDF.
+- `/booking` menerima tujuan, jadwal dan identitas. Petugas menyetujui, menjadwal ulang atau menolak dengan alasan. Pemohon dapat membatalkan sebelum jadwal dimulai dengan mencocokkan nomor WhatsApp pengajuan, lalu jadwal dibuka kembali. Kode status dan QR memudahkan check-in. Resepsionis mencatat waktu keluar tamu pada hari kunjungan bila tidak ada nomor antrian yang masih aktif. Survei 1–5 dan rekap harian, bulanan, tahunan meliputi kategori, tujuan, waktu tunggu, durasi pelayanan dan nomor terlewat. Sediakan ekspor XLSX dan PDF.
 
 ### B. Legalisir
 
@@ -53,7 +53,7 @@ Di `/lapor`, verifikasi PIN pos 4–6 digit, petugas, jenis dan tingkat kejadian
 
 - `/pinjam` dan `/sewa` mengikuti urutan aset, tanggal dan sesi, lalu rincian serta surat. Sesi pagi 08.00–12.00, siang 13.00–16.00 atau seharian. Tolak jadwal bentrok dan hari tutup.
 - `/panel/aset` memuat katalog ruangan, kendaraan dan peralatan, kapasitas, unit, tarif dan dasar penetapan. `/panel/peminjaman` memisahkan verifikasi umum, persetujuan per jenis aset, penolakan beralasan dan tawaran jadwal lain.
-- Sewa memerlukan tagihan, bukti bayar, verifikasi keuangan dan surat perjanjian PDF. Tagihan belum dibayar setelah tiga hari kerja dibatalkan dan jadwal dibuka. Serah terima memakai QR. Pengembalian memuat kondisi, foto, keterlambatan dan kilometer akhir kendaraan.
+- Sewa memerlukan tagihan, bukti bayar, verifikasi keuangan dan surat perjanjian PDF. Tagihan belum dibayar setelah tiga hari kerja dibatalkan dan jadwal dibuka. Pemohon atau admin umum dapat membatalkan sebelum aset dipakai. Pembatalan oleh admin umum memerlukan alasan. Sewa yang bukti bayarnya sedang diperiksa atau sudah terverifikasi tidak dapat dibatalkan lewat aplikasi. Serah terima memakai QR. Pengembalian memuat kondisi, foto, keterlambatan dan kilometer akhir kendaraan.
 
 ### F. Tiket bantuan
 
@@ -67,8 +67,9 @@ Di `/lapor`, verifikasi PIN pos 4–6 digit, petugas, jenis dan tingkat kejadian
 
 - Sumber sementara pegawai dan mahasiswa adalah impor Excel dengan kunci NIP dan NIM. PANADA bersifat opsional dengan cache 10 menit dan cadangan lokal. Pertahankan nomor ijazah manual. Hindari penyimpanan NIK, PIN ijazah dan tanggal lahir. Integrasi PANGI ditunda. Sinkronisasi agenda eksternal menunggu ketersediaan API resmi.
 - WhatsApp memakai tautan ke satu tab bernama `tinutuan_whatsapp` di desktop atau `wa.me` di ponsel. Normalisasi nomor Indonesia. Pembukaan tautan dicatat dan petugas menekan kirim. Email lingkungan lokal tidak dikirim keluar.
-- Validasi masukan, CSRF dan penyimpanan PIN dalam bentuk hash tetap berlaku. Batasi kiosk 30 permintaan dan layar antrian 120 permintaan per menit per sesi. Pencarian NIM hanya mengembalikan nama serta kode prodi, maksimal 10 permintaan per menit per IP. Booking dan sewa masing-masing dibatasi lima pengajuan per jam per IP. Berkas privat beralamat acak dengan URL bertanda tangan, maksimal 10 MB per berkas, hanya JPG, PNG, WEBP, PDF dan XLSX. Batasi lebar foto 1.600 px.
-- Audit login, penghapusan, perubahan status dan format penomoran. Hapus foto wajah dan kejadian setelah satu tahun kecuali yang terkait berita acara. Sembunyikan hitungan di bawah lima orang pada agregat pimpinan.
+- Validasi masukan, CSRF dan penyimpanan PIN dalam bentuk hash tetap berlaku. Batasi kiosk 30 permintaan, cek antrian 90 permintaan dan layar antrian 120 permintaan per menit per sesi. Setiap rute memakai penghitung sendiri. Pencarian NIM hanya mengembalikan nama serta kode prodi, maksimal 10 permintaan per menit per IP. Booking dan sewa masing-masing dibatasi lima pengajuan per jam per IP. Berkas privat beralamat acak dengan URL bertanda tangan, maksimal 10 MB per berkas, hanya JPG, PNG, WEBP, PDF dan XLSX. Batasi lebar foto 1.600 px.
+- Setiap staf dapat mengganti kata sandi di `/panel/akun` dan sesi di perangkat lain dikeluarkan.
+- Audit login, penghapusan, perubahan status, data master dan format penomoran. Catatan data master hanya memuat nama kolom, bukan isinya. Hapus foto wajah dan kejadian setelah satu tahun kecuali yang terkait berita acara. Sembunyikan hitungan di bawah lima orang pada agregat pimpinan.
 - Target pembukaan kiosk dan panel di jaringan kampus kurang dari satu detik. Uji pemulihan cadangan harian dengan retensi 14 hari, scheduler, antrean kerja, HTTPS, kamera, audio dan GPS pada perangkat tujuan.
 
 ## Batas versi lokal

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::controller(KelolaLaporan::class)->group(function () {
     Route::get('/lapor', 'form');
-    Route::post('/lapor/pin', 'pin')->middleware('throttle:5,1')->name('lapor.pin');
+    Route::post('/lapor/pin', 'pin')->middleware('throttle:5,1,pin-pos')->name('lapor.pin');
     Route::post('/lapor', 'baru')->name('lapor.baru');
     Route::post('/lapor/keluar', 'keluar');
     Route::middleware(['auth', 'role:kepala_keamanan|super_admin'])->prefix('panel/laporan-kejadian')->group(function () {

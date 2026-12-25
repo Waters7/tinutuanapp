@@ -49,7 +49,7 @@ php artisan view:cache
 php artisan schedule:list
 ```
 
-Jalankan seeder hanya pada pemasangan awal atau pembaruan master yang telah ditinjau. Dalam mode produksi seeder dasar mengisi peran, unit, prodi, penomoran dan layanan awal. Periksa contoh unit dan loket sebelum digunakan. Akun demo khusus lokal atau pengujian. Siapkan akun awal melalui prosedur administrasi tepercaya di server, tetapkan peran `super_admin`, lalu uji akses ke `/panel`. Daftarkan pegawai, pos dan PIN produksi. Buka `/kiosk` dan `/display` langsung di peramban tanpa login atau token perangkat. Isi data master di `/panel/master`, cek format nomor di `/panel/pengaturan` dan lengkapi tarif serta pejabat penyetuju.
+Jalankan seeder hanya pada pemasangan awal atau pembaruan master yang telah ditinjau. Dalam mode produksi seeder dasar mengisi peran, unit, prodi, penomoran dan layanan awal. Periksa contoh unit dan loket sebelum digunakan. Akun demo khusus lokal atau pengujian. Siapkan akun awal dari terminal server dengan `php artisan tinutuan:admin email@kampus --nama="Nama Lengkap"`. Kata sandi diminta secara tersembunyi. Perintah yang sama memulihkan akun super admin yang terkunci setelah konfirmasi. Uji akses ke `/panel`. Daftarkan pegawai, pos dan PIN produksi. Buka `/kiosk` dan `/display` langsung di peramban tanpa login atau token perangkat. Isi data master di `/panel/master`, cek format nomor di `/panel/pengaturan` dan lengkapi tarif serta pejabat penyetuju.
 
 ## Pilihan VPS
 
@@ -153,6 +153,7 @@ Periksa jadwal di `routes/console.php` dan keluaran `php artisan schedule:list` 
 | Perintah Artisan | Frekuensi | Pemeriksaan |
 | --- | --- | --- |
 | `tinutuan:tagihan` | Setiap jam | Permohonan sewa yang melewati batas pembayaran dibatalkan. |
+| `tinutuan:sinkron-agenda` | Setiap hari 05.00 WITA | Agenda PANADA dan Info SPMB diperbarui bila alamat API sudah diisi. |
 | `tinutuan:retensi-foto` | Setiap hari 00.15 WITA | Foto yang melewati satu tahun dibersihkan dengan pengecualian berita acara. |
 | `tinutuan:cadangkan` | Setiap hari 01.00 WITA | Cadangan MySQL masuk ke folder `cadangan/` pada disk privat lokal. Retensi 14 hari. |
 

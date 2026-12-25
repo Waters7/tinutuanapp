@@ -171,6 +171,16 @@
 <button name="aksi" value="kembali" class="btn">Simpan pengembalian</button>
 @endif
 </form>
+@if($p->status->value==='disetujui' && in_array('verifikasi',$aksi) && $p->dapatDibatalkan())
+<details style="margin:16px 0" @if(old('aksi')==='batalkan') open @endif>
+<summary>Batalkan {{ $p->jenis==='sewa'?'sewa':'peminjaman' }}</summary>
+<form method="post" action="/panel/peminjaman/{{ $p->id }}">@csrf
+<small>Jadwal dibuka kembali. Kabari pemohon lewat WhatsApp setelah pembatalan.</small>
+<label>Alasan pembatalan<textarea name="alasan" required maxlength="500">{{ old('aksi')==='batalkan'?old('alasan'):'' }}</textarea></label>
+<button class="btn danger" name="aksi" value="batalkan">Batalkan</button>
+</form>
+</details>
+@endif
 @php($statusPesan=$p->tawaran?'menunggu konfirmasi jadwal alternatif pada '.$p->jadwalTawaran():trim($p->status->value.' '.$p->alasan))
 @php($wa=whatsapp('peminjaman',$p->id,$p->no_wa,['nama'=>$p->pemohon,'kode'=>$p->kode,'status'=>$statusPesan,'tautan'=>\App\Domain\Aset\KelolaPinjaman::tautan($p)]))
 @if($wa)<p><a class="btn secondary" href="{{ $wa }}" target="tinutuan_whatsapp">Kirim WhatsApp</a></p>@else <small>Nomor WhatsApp tidak valid</small> @endif

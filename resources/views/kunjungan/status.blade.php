@@ -7,7 +7,7 @@
 .status-janji h2{font-size:18px}
 .status-janji .pill{font-size:13px;padding:7px 13px;background:#e3f1e8;color:#1f6b4a;align-self:flex-start}
 .status-janji .menunggu{background:#fff2d6;color:#744800}
-.status-janji .ditolak{background:#fee2e2;color:#902a24}
+.status-janji :is(.ditolak,.dibatalkan){background:#fee2e2;color:#902a24}
 .status-janji .bukti{display:flex;gap:12px;align-items:center}
 .status-janji svg{flex:0 0 auto;width:clamp(108px,32vw,146px);height:auto}
 .status-janji .bukti>div{min-width:0;overflow-wrap:anywhere}
@@ -31,7 +31,7 @@
             @php
                 $status = $booking->status;
                 $menunggu = $status === 'menunggu';
-                $selesai = in_array($status, ['hadir','ditolak']);
+                $selesai = in_array($status, ['hadir','ditolak','dibatalkan']);
                 $diubah = $booking->jadwal_final && $booking->jadwal_final !== $booking->jadwal_usulan;
                 $waktu = $booking->jadwal_final ?? $booking->jadwal_usulan;
                 $lewat = ! $selesai && \App\Domain\Kunjungan\Layanan::waktu($waktu, 'Y-m-d') < \App\Domain\Kunjungan\Layanan::hari();
@@ -46,6 +46,8 @@
                     <p>Admin layanan terpadu akan mengonfirmasi permintaan Anda melalui WhatsApp.</p>
                 @elseif($status==='hadir')
                     <p>Kedatangan Anda sudah tercatat di resepsionis.</p>
+                @elseif($status==='dibatalkan')
+                    <p>Janji temu ini sudah dibatalkan. Anda bisa mengajukan janji baru.</p>
                 @elseif($status==='ditolak')
                     <p>Permintaan belum dapat disetujui. Anda bisa mengajukan janji baru.</p>
                 @else
@@ -65,13 +67,13 @@
                     </div>
                 </div>
                 <div>
-                    <p class="tiny">{{ $diubah ? 'Jadwal baru' : ($menunggu || $status==='ditolak' ? 'Jadwal usulan' : 'Jadwal janji temu') }}</p>
+                    <p class="tiny">{{ $diubah ? 'Jadwal baru' : ($menunggu || in_array($status, ['ditolak','dibatalkan']) ? 'Jadwal usulan' : 'Jadwal janji temu') }}</p>
                     <strong>{{ \App\Domain\Kunjungan\Layanan::waktu($waktu,'l, j F Y · H.i') }} WITA</strong>
                     @if($diubah)
                         <p class="tiny">Usulan awal <s>{{ \App\Domain\Kunjungan\Layanan::waktu($booking->jadwal_usulan,'j F Y · H.i') }} WITA</s></p>
                     @endif
                 </div>
-                @if($booking->alasan)<div><p class="tiny">Catatan petugas</p><p>{{ $booking->alasan }}</p></div>@endif
+                @if($booking->alasan)<div><p class="tiny">{{ $status==='dibatalkan' ? 'Keterangan' : 'Catatan petugas' }}</p><p>{{ $booking->alasan }}</p></div>@endif
             </section>
             @unless($selesai || $lewat)
                 <section class="card stack">
@@ -84,6 +86,15 @@
                 </section>
                 <p class="tiny">Simpan halaman atau kode ini untuk memeriksa status janji temu.</p>
                 <a href="{{ $tautan }}" class="btn">Perbarui status</a>
+                <details class="card" @if($errors->hasAny(['no_wa','kode'])) open @endif>
+                    <summary>Batalkan janji temu</summary>
+                    <form class="stack" style="margin-top:14px" method="post" action="{{ route('booking.batal') }}">@csrf
+                        <input type="hidden" name="kode" value="{{ $booking->kode }}">
+                        <p class="tiny">Masukkan nomor WhatsApp yang dipakai saat mengajukan. Jadwal akan dibuka untuk orang lain dan pembatalan tidak dapat diurungkan.</p>
+                        <label>Nomor WhatsApp<input type="tel" name="no_wa" required maxlength="20" autocomplete="tel" placeholder="Contoh 0812…"></label>
+                        <button class="btn secondary" style="color:#902a24">Batalkan janji temu</button>
+                    </form>
+                </details>
             @endunless
             <a href="{{ route('booking.status') }}">Periksa kode lain</a>
         @else

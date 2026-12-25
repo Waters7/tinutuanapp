@@ -35,7 +35,7 @@
 @endforeach
 </div>
 <div class="tn-foot"><form method="post" action="/keluar">@csrf
-<div><strong>{{ auth()->user()->name }}</strong><small>{{ str_replace('_',' ',auth()->user()->getRoleNames()->first()??'') }}</small></div>
+<a href="{{ route('akun') }}" title="Akun dan kata sandi" @if(request()->routeIs('akun')) aria-current="page" @endif><strong>{{ auth()->user()->name }}</strong><small>{{ str_replace('_',' ',auth()->user()->getRoleNames()->first()??'') }} · Akun saya</small></a>
 <button title="Keluar" aria-label="Keluar"><x-heroicon-o-arrow-right-on-rectangle width="20"/></button></form></div>
 </nav>
 <main class="tn-main">

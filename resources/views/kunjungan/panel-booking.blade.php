@@ -8,7 +8,7 @@
 .janji-table td small,.janji-table td a:not(.btn){display:block;margin-top:5px}
 .janji-table .badge{white-space:nowrap}
 .janji-table .menunggu{color:#6b4e10;background:#fff6e3}
-.janji-table .ditolak{color:#8a2814;background:#fee2e2}
+.janji-table :is(.ditolak,.dibatalkan){color:#8a2814;background:#fee2e2}
 .janji-table tr:target{background:#f4faf6}
 .janji-table details{min-width:200px;margin-bottom:10px}
 .janji-table summary{font-weight:700;color:var(--green)}
@@ -33,7 +33,7 @@
     <input type="search" name="cari" maxlength="100" value="{{ request('cari') }}" aria-label="Cari booking" placeholder="Kode, nama pemohon atau tujuan">
     <select name="status" aria-label="Status">
         <option value="">Semua status</option>
-        @foreach(['menunggu','disetujui','dijadwalkan_ulang','ditolak','hadir'] as $s)
+        @foreach(['menunggu','disetujui','dijadwalkan_ulang','ditolak','dibatalkan','hadir'] as $s)
             <option value="{{ $s }}" @selected(request('status')===$s)>{{ ucfirst(str_replace('_',' ',$s)) }}</option>
         @endforeach
     </select>
@@ -67,7 +67,7 @@
         </td>
         @if($kelola)
         <td>
-            @if(!in_array($b->status,['ditolak','hadir']))
+            @if(!in_array($b->status,['ditolak','dibatalkan','hadir']))
             <details @if(($fokus && !session('booking_id')) || $gagal) open @endif>
                 <summary>Tinjau booking</summary>
                 <form method="post" action="{{ route('booking.keputusan', $b->id) }}" data-jadwal="{{ route('booking.jadwal', $b->pegawai_tujuan_id) }}">

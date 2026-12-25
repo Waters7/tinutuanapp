@@ -248,3 +248,52 @@ it('menyimpan agenda manual dan menolak penyuntingan agenda sinkron', function (
     $agenda->update(['sumber' => 'panada']);
     $this->post('/panel/kalender', $data + ['id' => $agenda->id])->assertForbidden();
 });
+
+it('membuka jadwal saat pemohon membatalkan dan menjaga tautan pribadi', function (): void {
+    $this->post('/sewa', ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::where('pemohon', 'Nama Privat')->firstOrFail();
+    $this->get(KelolaPinjaman::tautan($p))->assertSee('Batalkan permohonan');
+    $this->post('/permohonan/'.$p->kode.'/batal')->assertForbidden();
+    expect($p->fresh()->status)->toBe(Status::Diajukan);
+
+    $this->post('/permohonan/'.$p->kode.'/batal?akses='.KelolaPinjaman::akses($p->kode))
+        ->assertRedirect(KelolaPinjaman::tautan($p))->assertSessionHasNoErrors();
+
+    expect($p->fresh()->status)->toBe(Status::Batal)
+        ->and(KelolaPinjaman::cek($this->aset, $this->tanggal, 'pagi'))->toBeNull();
+    $this->get(KelolaPinjaman::tautan($p))->assertSee('Dibatalkan pemohon.')->assertDontSee('Ya, batalkan');
+});
+
+it('menahan pembatalan sewa setelah bukti bayar dikirim', function (): void {
+    $this->post('/sewa', ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::where('pemohon', 'Nama Privat')->firstOrFail();
+    $this->actingAs(User::role('super_admin')->firstOrFail());
+    foreach (['verifikasi', 'setujui'] as $aksi) {
+        $this->post('/panel/peminjaman/'.$p->id, compact('aksi'))->assertSessionHasNoErrors();
+    }
+    $this->post(KelolaPinjaman::tautan($p), ['bukti' => UploadedFile::fake()->create('bukti.pdf', 10, 'application/pdf')])->assertSessionHasNoErrors();
+
+    $this->post('/permohonan/'.$p->kode.'/batal?akses='.KelolaPinjaman::akses($p->kode))->assertSessionHasErrors('status');
+    $this->post('/panel/peminjaman/'.$p->id, ['aksi' => 'batalkan', 'alasan' => 'Ruang diperbaiki'])->assertSessionHasErrors('status');
+
+    expect($p->fresh()->status)->toBe(Status::Disetujui);
+    $this->get('/panel/peminjaman?q='.$p->kode)->assertOk()->assertDontSee('Alasan pembatalan');
+});
+
+it('mewajibkan alasan saat petugas aset membatalkan peminjaman yang disetujui', function (): void {
+    $this->actingAs(User::role('super_admin')->firstOrFail())->post('/pinjam', ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::firstOrFail();
+    $url = '/panel/peminjaman/'.$p->id;
+    foreach (['verifikasi', 'setujui'] as $aksi) {
+        $this->post($url, compact('aksi'))->assertSessionHasNoErrors();
+    }
+    $batal = ['aksi' => 'batalkan', 'alasan' => 'Ruang diperbaiki'];
+    $this->actingAs(User::role('keuangan')->firstOrFail())->post($url, $batal)->assertForbidden();
+    $this->actingAs(User::role('admin_umum')->firstOrFail())->post($url, ['aksi' => 'batalkan'])->assertSessionHasErrors('status');
+    $this->get('/panel/peminjaman?q='.$p->kode)->assertSee('Alasan pembatalan');
+
+    $this->post($url, $batal)->assertSessionHasNoErrors();
+
+    expect($p->fresh())->status->toBe(Status::Batal)->alasan->toBe('Ruang diperbaiki')
+        ->and(KelolaPinjaman::cek($this->aset, $this->tanggal, 'pagi'))->toBeNull();
+});

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Kunjungan;
 
+use App\Domain\Integrasi\TautanWhatsapp;
 use App\Domain\Kalender\Agenda;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -103,6 +104,30 @@ class Janji
                 'alasan' => $data['alasan'] ?? null, 'diputuskan_oleh' => auth()->id(), 'updated_at' => now('UTC'),
             ]);
             audit('booking.'.$data['status'], compact('id'));
+        }, 3);
+    }
+
+    /** Kode booking berurutan, sehingga pemohon juga dicocokkan dengan nomor WhatsApp. */
+    public static function batalkan(string $kode, string $noWa): string
+    {
+        return DB::transaction(function () use ($kode, $noWa): string {
+            $b = DB::table('booking')->where('kode', $kode)->whereNull('deleted_at')->lockForUpdate()->first();
+            $wa = app(TautanWhatsapp::class);
+            $nomor = $wa->normalisasi($noWa);
+            $pemohon = $b ? DB::table('pengunjung')->where('id', $b->pengunjung_id)->value('no_wa') : null;
+            if (! $nomor || $nomor !== $wa->normalisasi($pemohon)) {
+                throw ValidationException::withMessages(['no_wa' => 'Kode booking dan nomor WhatsApp tidak cocok.']);
+            }
+            if (! in_array($b->status, ['menunggu', 'disetujui', 'dijadwalkan_ulang'], true)
+                || CarbonImmutable::parse($b->jadwal_final ?? $b->jadwal_usulan, 'UTC')->isPast()) {
+                throw ValidationException::withMessages(['kode' => 'Janji temu ini tidak dapat dibatalkan lagi.']);
+            }
+            DB::table('booking')->where('id', $b->id)->update([
+                'status' => 'dibatalkan', 'alasan' => 'Dibatalkan pemohon.', 'updated_at' => now('UTC'),
+            ]);
+            audit('booking.dibatalkan', ['id' => $b->id]);
+
+            return $b->kode;
         }, 3);
     }
 

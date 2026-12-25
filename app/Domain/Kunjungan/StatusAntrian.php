@@ -9,4 +9,6 @@ enum StatusAntrian: string
     case Dilayani = 'dilayani';
     case Terlewat = 'terlewat';
     case Selesai = 'selesai';
+
+    public const AKTIF = [self::Menunggu, self::Dipanggil, self::Dilayani];
 }

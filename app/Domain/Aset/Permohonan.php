@@ -78,6 +78,15 @@ class Permohonan
             : 'Jadwal awal tetap diajukan.');
     }
 
+    public function batal(Request $r, string $kode): RedirectResponse
+    {
+        $p = Peminjaman::where('kode', $kode)->firstOrFail();
+        $this->akses($r, $p);
+        KelolaPinjaman::batalkanPemohon($p);
+
+        return redirect(KelolaPinjaman::tautan($p))->with('success', 'Permohonan dibatalkan. Jadwalnya dibuka kembali.');
+    }
+
     public function bukti(Request $r, string $kode)
     {
         $r->validate(['bukti' => 'required|file|mimes:pdf,jpg,jpeg,png,webp|max:10240']);

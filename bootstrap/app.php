@@ -24,5 +24,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo('/panel');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['pin', 'sandi_lama', 'sandi_baru', 'sandi_baru_confirmation']);
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
     })->create();

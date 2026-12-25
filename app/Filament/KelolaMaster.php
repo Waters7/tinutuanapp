@@ -4,6 +4,7 @@ namespace App\Filament;
 
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
+use Illuminate\Database\Eloquent\Model;
 
 abstract class KelolaMaster extends ManageRecords
 {
@@ -15,6 +16,6 @@ abstract class KelolaMaster extends ManageRecords
             }
 
             return $data;
-        })];
+        })->after(fn (Model $record) => DataMaster::catat($record, 'tambah'))];
     }
 }

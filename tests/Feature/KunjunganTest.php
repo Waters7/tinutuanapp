@@ -186,3 +186,80 @@ it('menutup tanggal booking sesuai kalender', function () {
     $this->post('/booking', ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Diskusi', 'no_wa' => '081234567890', 'pegawai_tujuan_id' => 1, 'jadwal_usulan' => $tgl.'T10:00'])->assertSessionHasErrors('jadwal_usulan');
     $this->assertDatabaseCount('booking', 0);
 });
+
+it('mencatat keluar tamu tanpa antrian dan menahan nomor yang masih aktif', function (): void {
+    $tamu = Layanan::kunjungi(['nama' => 'Tamu Rapat', 'kategori' => 'tamu', 'keperluan' => 'Rapat']);
+    $antri = Layanan::kunjungi(['nama' => 'Alumni Antri', 'kategori' => 'alumni', 'keperluan' => 'Legalisir', 'jenis_layanan_id' => 1]);
+    $this->actingAs(User::role('admin_layanan')->firstOrFail());
+    $this->get('/panel/kunjungan')->assertOk()->assertDontSee('Catat keluar');
+    $this->post(route('kunjungan.keluar', $tamu->id))->assertForbidden();
+
+    $this->actingAs(User::role('resepsionis')->firstOrFail());
+    $this->get('/panel/kunjungan')->assertSee('Catat keluar Tamu Rapat')->assertSee('Antrian L-001 aktif')->assertDontSee('Catat keluar Alumni Antri');
+    $this->post(route('kunjungan.keluar', $antri->id))->assertSessionHasErrors('kunjungan');
+    $this->travel(30)->minutes();
+    $this->post(route('kunjungan.keluar', $tamu->id))->assertSessionHasNoErrors();
+    $keluar = $tamu->fresh()->waktu_keluar;
+    expect(Layanan::waktu($keluar))->toBe('08.30')->and($antri->fresh()->waktu_keluar)->toBeNull();
+
+    $this->travel(5)->minutes();
+    $this->post(route('kunjungan.keluar', $tamu->id))->assertSessionHasErrors('kunjungan');
+    expect($tamu->fresh()->waktu_keluar)->toBe($keluar);
+    $this->get('/panel/kunjungan?status=berkunjung')->assertSee('Alumni Antri')->assertDontSee('Tamu Rapat');
+});
+
+it('tidak mengarang waktu keluar untuk kunjungan hari sebelumnya', function (): void {
+    $tamu = Layanan::kunjungi(['nama' => 'Tamu Kemarin', 'kategori' => 'tamu', 'keperluan' => 'Rapat']);
+    $kemarin = Layanan::hari();
+    $this->travel(1)->days();
+    $this->actingAs(User::role('super_admin')->firstOrFail());
+
+    $this->post(route('kunjungan.keluar', $tamu->id))->assertSessionHasErrors('kunjungan');
+
+    expect($tamu->fresh()->waktu_keluar)->toBeNull();
+    $this->get('/panel/kunjungan')->assertSee('Tidak tercatat')->assertDontSee('Catat keluar Tamu Kemarin');
+    $this->get('/panel/laporan?modul=ringkasan&tanggal='.$kemarin)->assertOk()->assertSee('Keluar tidak tercatat')->assertDontSee('Masih berkunjung');
+});
+
+it('membuka kembali kunjungan saat nomor terlewat diganti setelah tamu keluar', function (): void {
+    $kunjungan = Layanan::kunjungi(['nama' => 'Tamu', 'kategori' => 'tamu', 'keperluan' => 'Legalisir', 'jenis_layanan_id' => 1]);
+    DB::table('antrian')->update(['status' => 'terlewat', 'dipanggil_pada' => now('UTC')]);
+    Layanan::keluar($kunjungan->id);
+
+    $this->post('/antrian/ulang', ['kode' => $kunjungan->kode, 'nomor' => 1])->assertSessionHasNoErrors();
+
+    expect($kunjungan->fresh()->waktu_keluar)->toBeNull();
+});
+
+it('membatalkan booking hanya dengan nomor WhatsApp pemohon dan membuka jadwalnya', function (): void {
+    $data = ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Pertemuan', 'no_wa' => '081234567890',
+        'pegawai_tujuan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'];
+    $this->post('/booking', $data)->assertSessionHasNoErrors();
+    $kode = DB::table('booking')->value('kode');
+    $this->get('/booking/status?kode='.$kode)->assertSee('Batalkan janji temu');
+
+    $this->post('/booking/batal', ['kode' => $kode, 'no_wa' => '081234567891'])->assertSessionHasErrors('no_wa');
+    $this->post('/booking/batal', ['kode' => 'BK-000000-999', 'no_wa' => '081234567890'])
+        ->assertSessionHasErrors(['no_wa' => 'Kode booking dan nomor WhatsApp tidak cocok.']);
+    $this->assertDatabaseHas('booking', ['kode' => $kode, 'status' => 'menunggu']);
+
+    $this->post('/booking/batal', ['kode' => $kode, 'no_wa' => '+62 812-3456-7890'])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('booking', ['kode' => $kode, 'status' => 'dibatalkan']);
+    $this->getJson('/booking/jadwal/1?tanggal='.Layanan::hari())->assertJsonPath('0.jam.10:00', true);
+    $this->get('/booking/status?kode='.$kode)->assertSee('sudah dibatalkan')->assertDontSee('Kode QR');
+    $this->post('/kiosk/booking', compact('kode'))->assertSessionHasErrors('kode');
+    $this->actingAs(User::role('admin_layanan')->firstOrFail());
+    $this->post('/panel/booking/1', ['status' => 'disetujui'])->assertSessionHasErrors('status');
+    $this->get('/panel/booking?status=dibatalkan')->assertOk()->assertSee($kode)->assertDontSee('Tinjau booking');
+});
+
+it('menolak pembatalan booking yang jadwalnya sudah lewat', function (): void {
+    $this->post('/booking', ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Pertemuan', 'no_wa' => '081234567890',
+        'pegawai_tujuan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'])->assertSessionHasNoErrors();
+    $this->travel(3)->hours();
+
+    $this->post('/booking/batal', ['kode' => DB::table('booking')->value('kode'), 'no_wa' => '081234567890'])->assertSessionHasErrors('kode');
+
+    $this->assertDatabaseHas('booking', ['status' => 'menunggu']);
+});

@@ -16,6 +16,7 @@ Jalankan MySQL dari Laragon. Di Windows dengan Laragon di C:, jalankan `mulai-lo
 | Sewa aset | [/sewa](http://127.0.0.1:8000/sewa) | Publik |
 | Laporan kejadian | [/lapor](http://127.0.0.1:8000/lapor) | PIN pos jaga |
 | Dasbor staf | [/panel](http://127.0.0.1:8000/panel) | Login dan peran |
+| Akun dan kata sandi | [/panel/akun](http://127.0.0.1:8000/panel/akun) | Semua staf |
 | Panggilan antrian | [/panel/loket](http://127.0.0.1:8000/panel/loket) | Petugas loket atau super admin |
 | Data master | [/panel/master](http://127.0.0.1:8000/panel/master) | Super admin |
 | Impor Excel, penomoran, PIN | [/panel/pengaturan](http://127.0.0.1:8000/panel/pengaturan) | Super admin |

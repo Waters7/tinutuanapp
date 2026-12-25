@@ -67,6 +67,29 @@ class Layanan
                 throw ValidationException::withMessages(['kode' => 'Nomor ini tidak dapat diganti lagi.']);
             }
             self::ambil($k->id, $a->jenis_layanan_id, $id);
+            $k->update(['waktu_keluar' => null]);
+        }, 3);
+    }
+
+    /** Mencatat tamu yang pulang tanpa diselesaikan melalui loket. */
+    public static function keluar(int $id): string
+    {
+        return DB::transaction(function () use ($id): string {
+            $antrian = Antrian::where('kunjungan_id', $id)->lockForUpdate()->get(['status']);
+            $k = Kunjungan::lockForUpdate()->findOrFail($id);
+            $pesan = match (true) {
+                $k->waktu_keluar !== null => 'Waktu keluar kunjungan ini sudah tercatat.',
+                self::waktu($k->waktu_masuk, 'Y-m-d') !== self::hari() => 'Waktu keluar hanya dapat dicatat pada hari kunjungan.',
+                $antrian->contains(fn (Antrian $a): bool => in_array($a->status, StatusAntrian::AKTIF, true)) => 'Nomor antrian masih aktif. Selesaikan atau lewati nomor di loket terlebih dahulu.',
+                default => null,
+            };
+            if ($pesan) {
+                throw ValidationException::withMessages(['kunjungan' => $pesan]);
+            }
+            $k->update(['waktu_keluar' => now('UTC')]);
+            audit('kunjungan.keluar', ['id' => $k->id]);
+
+            return $k->kode;
         }, 3);
     }
 

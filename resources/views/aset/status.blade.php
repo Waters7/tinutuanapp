@@ -27,6 +27,15 @@
 <p>Tunjukkan kode ini saat serah terima dan pengembalian.</p>
 </div>
 @endif
+@if($p->dapatDibatalkan())
+<details style="margin:16px 0">
+<summary>Batalkan permohonan</summary>
+<p class="muted">Jadwal akan dibuka untuk pemohon lain. Pembatalan tidak dapat diurungkan.</p>
+<form method="post" action="{{ route('permohonan.batal',['kode'=>$p->kode,'akses'=>request('akses')]) }}">@csrf
+<button class="btn danger">Ya, batalkan {{ $p->kode }}</button>
+</form>
+</details>
+@endif
 @if($p->jenis==='sewa')<p>Simpan tautan ini untuk memeriksa status dan pembayaran. Jaga kerahasiaannya.</p>@endif
 @if($t=$p->tagihan)
 <h3>{{ $t->kode_tagihan }} · Rp{{ number_format($t->jumlah,0,',','.') }}</h3>

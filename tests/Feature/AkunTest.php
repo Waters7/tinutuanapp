@@ -1,0 +1,83 @@
+<?php
+
+use App\Filament\Pages\KelolaUser;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Livewire\Livewire;
+
+beforeEach(function (): void {
+    $this->seed();
+});
+
+it('mengganti kata sandi sendiri dan mengeluarkan sesi di perangkat lain', function (): void {
+    config(['session.driver' => 'database']);
+    $user = User::role('pegawai')->firstOrFail();
+    $lain = User::role('pimpinan')->firstOrFail();
+    foreach (['sesi-ponsel' => $user->id, 'sesi-orang-lain' => $lain->id] as $id => $userId) {
+        DB::table('sessions')->insert(['id' => $id, 'user_id' => $userId, 'payload' => '', 'last_activity' => time()]);
+    }
+    $this->get('/panel/akun')->assertRedirect('/login');
+    $this->actingAs($user)->get('/panel/akun')->assertOk()->assertSee($user->email);
+
+    $this->post('/panel/akun/sandi', [
+        'sandi_lama' => 'password', 'sandi_baru' => 'rahasia-baru-26', 'sandi_baru_confirmation' => 'rahasia-baru-26',
+    ])->assertRedirect('/panel/akun')->assertSessionHasNoErrors();
+
+    expect(Hash::check('rahasia-baru-26', $user->fresh()->password))->toBeTrue();
+    $this->assertDatabaseMissing('sessions', ['id' => 'sesi-ponsel']);
+    $this->assertDatabaseHas('sessions', ['id' => 'sesi-orang-lain']);
+    $this->assertDatabaseHas('activity_log', ['description' => 'Ganti kata sandi', 'causer_id' => $user->id]);
+    $this->get('/panel')->assertOk();
+});
+
+it('menolak kata sandi baru yang tidak memenuhi syarat', function (array $ubah, string $kolom): void {
+    $user = User::role('pegawai')->firstOrFail();
+    $data = ['sandi_lama' => 'password', 'sandi_baru' => 'rahasia-baru-26', 'sandi_baru_confirmation' => 'rahasia-baru-26'];
+
+    $this->actingAs($user)->post('/panel/akun/sandi', $ubah + $data)->assertSessionHasErrors($kolom)
+        ->assertSessionMissing('_old_input.sandi_lama')->assertSessionMissing('_old_input.sandi_baru');
+
+    expect(Hash::check('password', $user->fresh()->password))->toBeTrue();
+})->with([
+    'sandi lama salah' => [['sandi_lama' => 'keliru'], 'sandi_lama'],
+    'terlalu pendek' => [['sandi_baru' => 'pendek', 'sandi_baru_confirmation' => 'pendek'], 'sandi_baru'],
+    'pengulangan berbeda' => [['sandi_baru_confirmation' => 'rahasia-lain-26'], 'sandi_baru'],
+]);
+
+it('menyiapkan super admin baru dari server', function (): void {
+    $this->artisan('tinutuan:admin', ['email' => 'Kepala@Kampus.test', '--nama' => 'Kepala Layanan'])
+        ->expectsQuestion('Kata sandi, minimal 10 karakter', 'sandi-server-26')
+        ->expectsQuestion('Ulangi kata sandi', 'sandi-server-26')
+        ->assertSuccessful();
+
+    $admin = User::where('email', 'kepala@kampus.test')->firstOrFail();
+    expect($admin->hasRole('super_admin'))->toBeTrue()->and($admin->aktif)->toBeTrue();
+    $this->post('/login', ['email' => 'kepala@kampus.test', 'password' => 'sandi-server-26'])->assertRedirect('/panel');
+});
+
+it('tidak menyentuh akun yang sudah ada tanpa persetujuan atau dengan sandi yang tidak sama', function (): void {
+    $user = User::role('pegawai')->firstOrFail();
+    $tanya = "Akun {$user->email} sudah ada. Jadikan super admin aktif dan ganti kata sandinya?";
+
+    $this->artisan('tinutuan:admin', ['email' => $user->email])->expectsConfirmation($tanya, 'no')->assertFailed();
+    $this->artisan('tinutuan:admin', ['email' => $user->email])->expectsConfirmation($tanya, 'yes')
+        ->expectsQuestion('Kata sandi, minimal 10 karakter', 'sandi-server-26')
+        ->expectsQuestion('Ulangi kata sandi', 'sandi-server-27')->assertFailed();
+
+    expect($user->fresh()->hasRole('super_admin'))->toBeFalse()
+        ->and(Hash::check('password', $user->fresh()->password))->toBeTrue();
+});
+
+it('mencatat perubahan data master tanpa menyimpan isinya', function (): void {
+    $this->actingAs(User::role('super_admin')->firstOrFail());
+    $user = User::role('pegawai')->firstOrFail();
+
+    Livewire::test(KelolaUser::class)
+        ->callTableAction('edit', $user, ['name' => 'Nama Rahasia', 'password' => 'sandi-dari-admin'])
+        ->assertHasNoTableActionErrors();
+
+    $log = DB::table('activity_log')->where('description', 'master.users.ubah')->sole();
+    expect(json_decode($log->properties, true))->toBe(['id' => $user->id, 'kolom' => ['name', 'password']])
+        ->and($log->properties)->not->toContain('Nama Rahasia');
+});
