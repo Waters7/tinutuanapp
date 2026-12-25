@@ -77,12 +77,12 @@
 </section>
 @endif
 @if($bagian==='pos')
-<section class="card stack"><h2>Pos jaga</h2><p class="muted">PIN berisi 4–6 digit. Biarkan kosong untuk mempertahankan PIN pos yang sudah terdaftar.</p>
+<section class="card stack"><h2>Pos jaga</h2><p class="muted">PIN berisi 4–6 digit. Beri PIN yang berbeda untuk tiap pos. Biarkan kosong untuk mempertahankan PIN yang sudah terdaftar.</p>
 @foreach([...$pos,null] as $p)
 <form method="post" action="/panel/pengaturan/pos" class="row" style="align-items:end">@csrf
 <input type="hidden" name="id" value="{{ $p?->id }}">
 <label style="flex:2 1 180px">Nama pos<input name="nama" type="text" placeholder="Pos baru" value="{{ $p?->nama }}" required></label>
-<label style="flex:1 1 150px">PIN baru<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4,6}" autocomplete="new-password" @required(!$p)></label>
+<label style="flex:1 1 150px">{{ $p && !$p->pin_hash?'PIN belum diisi':'PIN baru' }}<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4,6}" autocomplete="new-password" @required(!$p)></label>
 <label style="padding:12px 0"><input type="checkbox" name="aktif" value="1" @checked($p?->aktif??true)> Aktif</label>
 <button class="btn {{ $p?'secondary':'' }}">{{ $p?'Simpan':'Tambah pos' }}</button></form>
 @endforeach

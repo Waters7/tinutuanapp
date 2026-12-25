@@ -67,7 +67,7 @@ it('mengaitkan legalisir hanya dengan kunjungan milik alumni yang sesuai', funct
 
 it('merekam foto, membatasi tampilan paket dan menyimpan bukti penyerahan', function () {
     DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567890']);
-    $this->actingAs($this->staf)->post('/panel/paket', [
+    $this->actingAs($this->staf)->post('/panel/paket', ['lokasi' => 'Kampus Malalayang', 'diterima_sebagai' => 'resepsionis'] + [
         'foto' => UploadedFile::fake()->image('paket.jpg'), 'nama' => DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->value('nama'),
     ])->assertSessionHasNoErrors();
     $item = Paket::firstOrFail();
@@ -86,7 +86,7 @@ it('merekam foto, membatasi tampilan paket dan menyimpan bukti penyerahan', func
 
 it('mengagendakan surat dan mencatat disposisi', function () {
     $isi = ['perihal' => 'Kunjungan', 'tanggal_surat' => '2026-12-10'];
-    $this->actingAs($this->staf)->post('/panel/surat/masuk', $isi + ['nomor_surat' => 'XYZ', 'asal' => 'Kampus', 'tanggal_terima' => '2026-12-11'])->assertSessionHasNoErrors();
+    $this->actingAs($this->staf)->post('/panel/surat/masuk', $isi + ['nomor_surat' => 'XYZ', 'asal' => 'Kampus', 'kepada' => 'Direktur', 'tanggal_terima' => '2026-12-11'])->assertSessionHasNoErrors();
     $r = SuratMasuk::firstOrFail();
     $this->post('/panel/surat/'.$r->id.'/disposisi', ['ke_unit_id' => DB::table('unit_kerja')->value('id'), 'catatan' => 'Tindak lanjuti'])->assertSessionHasNoErrors();
     $this->get('/panel/surat?q=XYZ')->assertOk()->assertSee('Tindak lanjuti');
@@ -95,7 +95,7 @@ it('mengagendakan surat dan mencatat disposisi', function () {
 });
 
 it('menindaklanjuti disposisi per unit tanpa duplikasi atau perubahan lintas surat', function () {
-    $data = ['perihal' => 'Agenda uji', 'tanggal_surat' => '2026-12-10', 'tanggal_terima' => '2026-12-11', 'asal' => 'Kampus'];
+    $data = ['perihal' => 'Agenda uji', 'tanggal_surat' => '2026-12-10', 'tanggal_terima' => '2026-12-11', 'asal' => 'Kampus', 'kepada' => 'Direktur'];
     $this->actingAs($this->staf);
     foreach (['UJI-A', 'UJI-B'] as $nomor) {
         $this->post('/panel/surat/masuk', $data + ['nomor_surat' => $nomor])->assertSessionHasNoErrors();
@@ -261,7 +261,7 @@ it('tidak menyimpan laporan sebelum PIN diverifikasi atau setelah PIN diubah', f
 
 it('membatasi pengingat paket ke paket terlambat dan mencatat klik WhatsApp tanpa mengirim pesan', function () {
     DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567890']);
-    $this->actingAs($this->staf)->post('/panel/paket', [
+    $this->actingAs($this->staf)->post('/panel/paket', ['lokasi' => 'Kampus Malalayang', 'diterima_sebagai' => 'resepsionis'] + [
         'foto' => UploadedFile::fake()->image('label.jpg'), 'nama' => DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->value('nama'),
     ])->assertSessionHasNoErrors();
     $this->get('/panel/paket')->assertDontSee('Ingatkan lagi');
@@ -359,7 +359,7 @@ it('memperbaiki pemilik paket dan mengulang penanda pemberitahuan', function ():
 });
 
 it('melampirkan surat susulan tanpa mengubah nomor agenda', function (): void {
-    $isi = ['perihal' => 'Undangan', 'tanggal_surat' => '2026-12-10', 'nomor_surat' => 'A-1', 'asal' => 'Dinas', 'tanggal_terima' => '2026-12-11'];
+    $isi = ['perihal' => 'Undangan', 'tanggal_surat' => '2026-12-10', 'nomor_surat' => 'A-1', 'asal' => 'Dinas', 'kepada' => 'Direktur', 'tanggal_terima' => '2026-12-11'];
     $this->actingAs($this->staf)->post('/panel/surat/masuk', $isi)->assertSessionHasNoErrors();
     $surat = SuratMasuk::firstOrFail();
     $pdf = UploadedFile::fake()->createWithContent('surat.pdf', "%PDF-1.4\n%%EOF");
@@ -388,11 +388,11 @@ it('mencatat perkembangan, menyaring dan membuat berita acara untuk kejadian rin
 it('mencatat paket cukup dengan nama, nomor HP dan foto lalu mengisi jam datang sendiri', function (): void {
     $this->travelTo(now('Asia/Makassar')->setDate(2026, 12, 28)->setTime(9, 15));
     $foto = fn (): UploadedFile => UploadedFile::fake()->image('paket.jpg');
-    $this->actingAs($this->staf)->post('/panel/paket', ['nama' => 'Mahasiswa Uji', 'no_hp' => '+62 812-3456-7890'])->assertSessionHasErrors('foto');
-    $this->post('/panel/paket', ['nama' => 'Mahasiswa Uji', 'foto' => $foto()])->assertSessionHasErrors('no_hp');
+    $this->actingAs($this->staf)->post('/panel/paket', ['lokasi' => 'Kampus Malalayang', 'diterima_sebagai' => 'resepsionis'] + ['nama' => 'Mahasiswa Uji', 'no_hp' => '+62 812-3456-7890'])->assertSessionHasErrors('foto');
+    $this->post('/panel/paket', ['lokasi' => 'Kampus Malalayang', 'diterima_sebagai' => 'resepsionis'] + ['nama' => 'Mahasiswa Uji', 'foto' => $foto()])->assertSessionHasErrors('no_hp');
     $this->assertDatabaseCount('paket', 0);
 
-    $this->post('/panel/paket', ['nama' => 'Mahasiswa Uji', 'no_hp' => '+62 812-3456-7890', 'foto' => $foto(), 'tiba_pada' => '2020-01-01 00:00'])
+    $this->post('/panel/paket', ['lokasi' => 'Kampus Malalayang', 'diterima_sebagai' => 'resepsionis'] + ['nama' => 'Mahasiswa Uji', 'no_hp' => '+62 812-3456-7890', 'foto' => $foto(), 'tiba_pada' => '2020-01-01 00:00'])
         ->assertRedirect('/panel/terima-paket');
     expect(Paket::firstOrFail())->no_hp->toBe('081234567890')->pemilik_pegawai_id->toBeNull()
         ->waktuTiba()->toBe('28 Desember 2026 09.15 WITA');
@@ -404,11 +404,54 @@ it('menampilkan paket hanya kepada pegawai yang nomor HP-nya cocok', function ()
     $pegawai = DB::table('pegawai')->where('id', $this->pegawai->pegawai_id);
     $pegawai->update(['no_wa' => '081234567890']);
     $foto = fn (): UploadedFile => UploadedFile::fake()->image('paket.jpg');
-    $this->actingAs($this->staf)->post('/panel/paket', ['nama' => 'Panggilan Akrab', 'no_hp' => '081234567890', 'foto' => $foto()])->assertSessionHasNoErrors();
-    $this->post('/panel/paket', ['nama' => $pegawai->value('nama'), 'no_hp' => '081299999999', 'foto' => $foto()])->assertSessionHasNoErrors();
+    $this->actingAs($this->staf)->post('/panel/paket', ['lokasi' => 'Kampus Malalayang', 'diterima_sebagai' => 'resepsionis'] + ['nama' => 'Panggilan Akrab', 'no_hp' => '081234567890', 'foto' => $foto()])->assertSessionHasNoErrors();
+    $this->post('/panel/paket', ['lokasi' => 'Kampus Malalayang', 'diterima_sebagai' => 'resepsionis'] + ['nama' => $pegawai->value('nama'), 'no_hp' => '081299999999', 'foto' => $foto()])->assertSessionHasNoErrors();
 
     expect(Paket::orderBy('id')->pluck('pemilik_pegawai_id')->all())->toBe([$this->pegawai->pegawai_id, null]);
     $this->get('/panel/terima-paket')->assertOk();
     $this->actingAs($this->pegawai)->get('/paket')->assertOk()->assertSee(Paket::first()->kode)->assertDontSee(Paket::latest('id')->first()->kode);
     $this->get('/panel/terima-paket')->assertForbidden();
+});
+
+it('menerima paket tanpa login beserta lokasi dan penerimanya tanpa membuka data penerima lain', function (): void {
+    $lama = DB::table('pegawai')->where('aktif', true)->value('nama');
+    $this->get('/terima-paket')->assertOk()->assertSee('Kampus Parigi 7')->assertSee('Resepsionis')->assertDontSee($lama);
+    $data = fn (): array => ['nama' => 'Mahasiswa Uji', 'no_hp' => '081234567890', 'foto' => UploadedFile::fake()->image('paket.jpg'),
+        'lokasi' => 'Kampus Perkamil', 'diterima_sebagai' => 'security'];
+    $this->post('/terima-paket', ['lokasi' => 'Kampus Lain'] + $data())->assertSessionHasErrors('lokasi');
+    $this->post('/terima-paket', ['diterima_sebagai' => ''] + $data())->assertSessionHasErrors('diterima_sebagai');
+    $this->post('/terima-paket', ['nama' => $lama, 'no_hp' => ''] + $data())->assertSessionHasErrors('no_hp');
+    $this->assertDatabaseCount('paket', 0);
+
+    $this->post('/terima-paket', $data())->assertSessionHasNoErrors()->assertRedirect('/terima-paket');
+
+    $paket = Paket::sole();
+    expect($paket)->lokasi->toBe('Kampus Perkamil')->diterima_sebagai->toBe('security')->dibuat_oleh->toBeNull();
+    $this->get('/terima-paket')->assertOk()->assertSee($paket->kode)->assertDontSee('Kabari lewat WhatsApp');
+    $this->get('/terima-paket')->assertOk()->assertDontSee($paket->kode)->assertDontSee('Mahasiswa Uji');
+    $this->get('/panel/paket')->assertRedirect('/login');
+    $this->actingAs($this->staf)->get('/panel/paket')->assertOk()->assertSee('Kampus Perkamil, diterima security');
+});
+
+it('membuat tanda terima surat dan mencatat penyerahan ke arsiparis', function (): void {
+    $isi = ['perihal' => 'Undangan', 'tanggal_surat' => '2026-12-10', 'nomor_surat' => 'A-1', 'asal' => 'Dinas Kesehatan', 'tanggal_terima' => '2026-12-11'];
+    $this->actingAs($this->staf)->post('/panel/surat/masuk', $isi)->assertSessionHasErrors('kepada');
+    $this->post('/panel/surat/masuk', $isi + ['kepada' => 'Direktur', 'pengantar' => 'Kurir Uji'])->assertSessionHasNoErrors();
+    $surat = SuratMasuk::sole();
+    $tanda = route('surat.tanda-terima', $surat);
+    $this->get('/panel/surat')->assertOk()->assertSee('Cetak tanda terima')->assertSee('Dari Dinas Kesehatan kepada Direktur');
+    $this->get($tanda)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $this->view('layanan.tanda-terima', ['surat' => $surat->load('penerima')])
+        ->assertSeeInOrder(['Dinas Kesehatan', 'Direktur', 'Yang menyerahkan', 'Kurir Uji', 'Yang menerima', $this->staf->name]);
+
+    $arsip = route('surat.arsip', $surat);
+    $this->get('/panel/surat?arsip=belum')->assertSee('A-1');
+    $this->post($arsip, ['diserahkan' => 1])->assertSessionHasNoErrors();
+    expect($surat->fresh())->diarsipkan_pada->not->toBeNull()->diarsipkan_oleh->toBe($this->staf->id);
+    $this->get('/panel/surat?arsip=belum')->assertDontSee('A-1');
+    $this->get('/panel/surat?arsip=sudah')->assertSee('A-1')->assertSee('dicatat '.$this->staf->name);
+    $this->post($arsip, ['diserahkan' => 0])->assertSessionHasNoErrors();
+    expect($surat->fresh())->diarsipkan_pada->toBeNull()->diarsipkan_oleh->toBeNull();
+    $this->actingAs($this->pegawai)->post($arsip, ['diserahkan' => 1])->assertForbidden();
+    $this->get($tanda)->assertForbidden();
 });

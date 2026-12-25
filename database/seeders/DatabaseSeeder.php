@@ -33,9 +33,15 @@ class DatabaseSeeder extends Seeder
             DB::table('format_nomor')->insertOrIgnore(compact('jenis', 'prefix', 'format') + $stamp);
         }
 
-        if (! app()->environment('local', 'testing')) {
-            return;
+        if (app()->environment('local', 'testing')) {
+            $this->contoh($stamp);
         }
+        $this->call(KampusSeeder::class);
+    }
+
+    /** @param array<string, mixed> $stamp */
+    private function contoh(array $stamp): void
+    {
         $test = app()->environment('testing');
         $sandi = $test ? 'password' : config('tinutuan.sandi');
         if (! $sandi || (! $test && ! preg_match('/^[0-9]{4,6}$/D', (string) config('tinutuan.pin')))) {
@@ -44,8 +50,8 @@ class DatabaseSeeder extends Seeder
             return;
         }
         $hash = Hash::make($sandi);
-        $nama = ['Adrian Roring', 'Lidya Mandagi', 'Rani Lumentut', 'Johan Kaunang', 'Dewi Tumbelaka', 'Grace Mamahit', 'Ferry Wenas', 'Maya Warouw', 'Andre Pangemanan', 'Rina Sumual', 'Yanto Kairupan', 'Nita Langi'];
-        $roles = array_merge(array_keys(RoleSeeder::PERAN), ['petugas_loket', 'petugas_loket']);
+        $nama = ['Adrian Roring', 'Lidya Mandagi', 'Rani Lumentut', 'Johan Kaunang', 'Dewi Tumbelaka', 'Grace Mamahit', 'Ferry Wenas', 'Maya Warouw', 'Andre Pangemanan', 'Rina Sumual', 'Yanto Kairupan', 'Nita Langi', 'Stevi Rumondor'];
+        $roles = array_merge(array_diff(array_keys(RoleSeeder::PERAN), ['unit_bisnis']), ['petugas_loket', 'petugas_loket', 'unit_bisnis']);
         foreach ($roles as $i => $role) {
             $nip = 'DEMO'.str_pad($i + 1, 4, '0', STR_PAD_LEFT);
             $loket = match ($i) {

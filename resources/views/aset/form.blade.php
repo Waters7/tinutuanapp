@@ -31,10 +31,10 @@
 @forelse($aset as $a)
 <label class="pilih">
 <span class="simbol">@if($a->foto_path)<img width="58" alt="" src="{{ berkas($a->foto_path) }}">@else{{ $a->kode }}@endif</span>
-<span><strong>{{ $a->nama }}</strong><small>{{ $a->lokasi }} {{ $a->kapasitas?'· '.$a->kapasitas.' orang':'' }}@if($a->unit_jumlah>1) · {{ $a->unit_jumlah }} unit @endif</small>
-@if($sewa && $a->tarif)<small>Rp{{ number_format($a->tarif->harga,0,',','.') }} / {{ $a->tarif->satuan }} · {{ $a->tarif->dasar_penetapan }}</small>@endif
+<span><strong>{{ $a->nama }}</strong><small>{{ $a->lokasi }} {{ $a->kapasitas?'· '.$a->kapasitas.' orang':($a->tanya_kapasitas?'· Kapasitas sesuai kebutuhan':'') }}@if($a->unit_jumlah>1) · {{ $a->unit_jumlah }} unit @endif</small>
+@if($sewa && $a->tarif)<small>Rp{{ number_format($a->tarif->harga,0,',','.') }} / {{ $a->tarif->satuan }} · {{ $a->tarif->dasar_penetapan }}</small>@elseif($sewa)<small>Tarif ditetapkan Unit Bisnis</small>@endif
 <small class="tersedia"></small></span>
-<input type="radio" name="aset_id" required value="{{ $a->id }}" data-nama="{{ $a->nama }}" data-unit="{{ $a->unit_jumlah }}"
+<input type="radio" name="aset_id" required value="{{ $a->id }}" data-nama="{{ $a->nama }}" data-unit="{{ $a->unit_jumlah }}" data-tanya="{{ (int) $a->tanya_kapasitas }}"
    @if($sewa && $a->tarif) data-biaya="{{ json_encode($a->tarif->biayaSesi($hari->toDateString())) }}" @endif
    @checked(old('aset_id',request('aset'))==$a->id)>
 </label>
@@ -61,9 +61,9 @@
 </section>
 <section hidden>
 <div class="card"><b class="nama"></b><small id="jadwal"></small>
-@if($sewa)<p id="biaya"></p><small>Tagihan terbit setelah persetujuan. Batas pembayaran tiga hari kerja.</small>@endif</div>
+@if($sewa)<p id="biaya"></p><small>Permohonan diteruskan ke Unit Bisnis. Tagihan terbit setelah persetujuan. Batas pembayaran tiga hari kerja.</small>@endif</div>
 <label>Untuk kegiatan apa?<input name="keperluan" required maxlength="250" value="{{ old('keperluan') }}" placeholder="Judul kegiatan di kalender publik"></label>
-<label>Perkiraan peserta<input type="number" required name="jumlah_peserta" min="1" value="{{ old('jumlah_peserta',1) }}"></label>
+<label><span id="tanya-peserta">Perkiraan peserta</span><input type="number" required name="jumlah_peserta" min="1" max="99999" inputmode="numeric" value="{{ old('jumlah_peserta') }}" placeholder="Jumlah orang"></label>
 <label>Surat permohonan (PDF atau foto)<input type="file" name="surat" required accept=".pdf,.png,.jpg,.jpeg,.webp"></label>
 @if($sewa)
 <label>Penanggung jawab<input required name="pemohon" value="{{ old('pemohon') }}"></label>
@@ -119,10 +119,11 @@ function tampil(i) {
  f.querySelector('h1').textContent=['Pilih aset','Pilih jadwal','Detail permohonan'][i];
  tombol.textContent=['Pilih jadwal →','Lanjut →','Kirim permohonan'][i];
  f.querySelectorAll('.nama').forEach(e=>e.textContent=f.querySelector('[name=aset_id]:checked')?.dataset.nama||'');
+ f.querySelector('#tanya-peserta').textContent=f.querySelector('[name=aset_id]:checked')?.dataset.tanya==='1'?'Butuh kapasitas berapa orang?':'Perkiraan peserta';
  f.querySelector('#jadwal').textContent=tgl.value+' · '+sesi.value;
  if(i===2 && f.querySelector('#biaya')){
   const tarif=JSON.parse(f.querySelector('[name=aset_id]:checked').dataset.biaya||'{}');
-  f.querySelector('#biaya').textContent=tarif[sesi.value]?'Perkiraan biaya Rp'+tarif[sesi.value].toLocaleString('id-ID'):'Tarif belum tersedia';
+  f.querySelector('#biaya').textContent=tarif[sesi.value]?'Perkiraan biaya Rp'+tarif[sesi.value].toLocaleString('id-ID'):'Tarif ditetapkan Unit Bisnis setelah permohonan diperiksa';
  }
  periksa();window.scrollTo(0,0);
 }

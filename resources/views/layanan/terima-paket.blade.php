@@ -5,6 +5,12 @@
 @push('styles')
 <style>
 .lt.terima{max-width:520px}
+.tn-public .terima{margin:auto;padding:20px 18px 40px}
+.terima .pilih-satu{border:0;margin:0;padding:0}.terima legend{font-weight:700;font-size:13px;padding:0;margin-bottom:6px}
+.terima .opsi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
+.terima .opsi:has(.pilihan:nth-child(2):last-child){grid-template-columns:1fr 1fr}
+.terima .opsi .pilihan{display:flex;align-items:center;min-height:52px;padding:10px 12px;font-size:14px}
+.terima .opsi input[type=radio]{min-height:0;flex:none}
 .terima .kamera{height:auto;min-height:150px;font-size:15px;overflow:hidden}
 .terima .kamera img{display:none;width:100%;height:220px;object-fit:contain}
 .terima .kamera.isi img{display:block}.terima .kamera.isi svg{display:none}
@@ -14,15 +20,21 @@
 </style>
 @endpush
 <div class="lt flow terima">
-<div class="between"><h1>Terima paket</h1><a href="{{ route('paket.panel') }}">Lihat daftar paket</a></div>
+@unless($staf || auth()->check())<a href="/"><img src="/brand/logo.png" height="34" alt="Kemenkes Poltekkes Manado, kembali ke beranda"></a>@endunless
+<div class="between"><h1>Terima paket</h1>@if($staf)<a href="{{ route('paket.panel') }}">Lihat daftar paket</a>@else<a href="/">Beranda</a>@endif</div>
 @if($baru)
 <section class="card flow" aria-label="Paket yang baru dicatat">
 <div><h2>{{ $baru->kode }} untuk {{ $baru->nama_penerima }}</h2>
-<p class="muted">Datang {{ $baru->waktuTiba() }}. Tulis kode ini pada paket.</p></div>
-@include('layanan.wa', ['url' => whatsapp('paket', $baru->id, $baru->nomor(), $baru->isiPesan()), 'teks' => 'Kabari lewat WhatsApp'])
+<p class="muted">Datang {{ $baru->waktuTiba() }} di {{ $baru->lokasi }}. Tulis kode ini pada paket.</p></div>
+@if($staf)@include('layanan.wa', ['url' => whatsapp('paket', $baru->id, $baru->nomor(), $baru->isiPesan()), 'teks' => 'Kabari lewat WhatsApp'])@else<p class="muted">Petugas Layanan Terpadu akan mengabari penerima.</p>@endif
 </section>
 @endif
-<form class="card flow" action="{{ route('paket.baru') }}" method="post" id="terima" enctype="multipart/form-data">@csrf
+<form class="card flow" action="{{ route($staf?'paket.baru':'paket.publik.baru') }}" method="post" id="terima" enctype="multipart/form-data">@csrf
+@foreach(['lokasi'=>['Lokasi',array_combine(\App\Domain\Paket\Paket::LOKASI,\App\Domain\Paket\Paket::LOKASI)],'diterima_sebagai'=>['Siapa yang menerima?',\App\Domain\Paket\Paket::PENERIMA]] as $kolom=>[$judul,$pilihan])
+<fieldset class="pilih-satu"><legend>{{ $judul }}</legend><div class="opsi">
+@foreach($pilihan as $nilai=>$label)<label class="pilihan"><input type="radio" name="{{ $kolom }}" value="{{ $nilai }}" required @checked(old($kolom)===$nilai)>{{ $label }}</label>@endforeach
+</div></fieldset>
+@endforeach
 <label class="kamera"><x-heroicon-o-camera width="30"/><img alt="Pratinjau foto paket"><span>Foto paket</span><input type="file" name="foto" required accept="image/*" capture="environment"></label>
 <label>Nama penerima<input name="nama" list="nama-pegawai" maxlength="255" required autocomplete="off" value="{{ old('nama') }}"></label>
 <datalist id="nama-pegawai">@foreach($pegawai as $p)<option value="{{ $p->nama }}">{{ $p->unit }}</option>@endforeach</datalist>

@@ -83,3 +83,30 @@ it('membatasi cetak berita acara dan membuka PDF tersimpan tanpa mengubah draf',
     Storage::disk('local')->delete($item->berita->file_pdf_path);
     $this->get($pdf)->assertNotFound();
 });
+
+it('mencatat jaga malam beserta tamu eksternal di pos kampus setelah PIN diisi', function (): void {
+    Storage::fake('local');
+    $pos = DB::table('pos_jaga')->where('nama', 'Kampus Parigi 7')->value('id');
+    $this->get('/lapor')->assertOk()->assertSee('Kampus Malalayang')->assertSee('Kampus Perkamil');
+    $this->post('/lapor/pin', ['pos_jaga_id' => $pos, 'pin' => '1234'])->assertSessionHasErrors(['pin' => 'PIN Kampus Parigi 7 belum diisi. Minta super admin mengisinya di Pengaturan, bagian Pos jaga.']);
+    $this->actingAs(User::role('super_admin')->firstOrFail())->post('/panel/pengaturan/pos', ['id' => $pos, 'nama' => 'Kampus Parigi 7', 'pin' => '7731', 'aktif' => 1])->assertSessionHasNoErrors();
+    auth()->logout();
+    $this->post('/lapor/pin', ['pos_jaga_id' => $pos, 'pin' => '7731'])->assertSessionHasNoErrors();
+    $this->get('/lapor')->assertOk()->assertSee('Apakah ada tamu atau orang eksternal yang datang?');
+    $data = ['petugas_id' => DB::table('pegawai')->where('is_security', true)->value('id'), 'kategori' => 'jaga_malam', 'tingkat' => 'ringan',
+        'waktu_kejadian' => now('Asia/Makassar')->subHour()->format('Y-m-d\TH:i'), 'lokasi' => 'Gerbang', 'kronologi' => 'Aman'];
+    $tamu = [['nama' => 'Budi', 'asal' => 'Tomohon', 'identitas' => '1'], ['nama' => 'Sari', 'asal' => 'Bitung', 'identitas' => '0']];
+
+    $this->post('/lapor', $data)->assertSessionHasErrors('ada_tamu');
+    $this->post('/lapor', $data + ['ada_tamu' => '1', 'tamu' => [['nama' => 'Budi', 'asal' => '', 'identitas' => '1']]])->assertSessionHasErrors('tamu.0.asal');
+    $this->post('/lapor', ['kategori' => 'keamanan'] + $data)->assertSessionHasErrors('foto')->assertSessionDoesntHaveErrors('ada_tamu');
+    $this->post('/lapor', $data + ['ada_tamu' => '1', 'tamu' => $tamu])->assertSessionHasNoErrors();
+
+    $ringkas = 'Budi dari Tomohon (identitas sudah dicek); Sari dari Bitung (identitas belum dicek)';
+    expect(Laporan::sole()->ringkasanTamu())->toBe($ringkas);
+    $this->post('/lapor/pin', ['pos_jaga_id' => $pos, 'pin' => '7731']);
+    $this->post('/lapor', $data + ['ada_tamu' => '0', 'tamu' => $tamu])->assertSessionHasNoErrors();
+    expect(Laporan::latest('id')->first())->tamu->toBeNull()->ringkasanTamu()->toBe('Tidak ada tamu');
+    $this->actingAs(User::role('kepala_keamanan')->firstOrFail())->get('/panel/laporan-kejadian?kategori=jaga_malam')->assertOk()
+        ->assertSee('Jaga malam di Gerbang')->assertSee($ringkas)->assertSee('Tidak ada tamu');
+});

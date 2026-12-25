@@ -3,6 +3,8 @@
 namespace App\Domain\Layanan;
 
 use App\Domain\Integrasi\TautanWhatsapp;
+use App\Domain\Keamanan\Laporan;
+use App\Domain\Paket\Paket;
 use App\Domain\Tiket\Tiket;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -21,6 +23,7 @@ class FormLayanan extends FormRequest
                 $gagal('Nomor HP tidak valid. Contoh, 081234567890.');
             }
         }];
+        $tamu = ['exclude_unless:kategori,jaga_malam', 'exclude_unless:ada_tamu,1'];
         $surat = ['perihal' => $teks, 'tanggal_surat' => 'required|date_format:Y-m-d', 'file' => $pdf];
 
         return match ($this->route()->getName()) {
@@ -37,19 +40,26 @@ class FormLayanan extends FormRequest
             'legalisir.koreksi' => ['jenis_dokumen' => 'required|in:ijazah,transkrip,lainnya', 'jumlah_lembar' => 'required|integer|min:1|max:1000'],
             'legalisir.batal', 'lapor.berita' => [],
             'legalisir.tahap' => ['status' => 'required|in:diterima,diproses,ditandatangani,siap_diambil', 'diambil_oleh' => 'required_if:status,siap_diambil|nullable|string|max:255'],
-            'paket.baru' => ['foto' => $foto, 'nama' => $teks, 'no_hp' => $hp],
+            'paket.baru', 'paket.publik.baru' => ['foto' => $foto, 'nama' => $teks,
+                'no_hp' => [Rule::requiredIf($this->routeIs('paket.publik.baru')), ...$hp],
+                'lokasi' => ['required', Rule::in(Paket::LOKASI)], 'diterima_sebagai' => ['required', Rule::in(array_keys(Paket::PENERIMA))]],
             'paket.serah' => ['foto_serah' => $foto, 'diambil_oleh' => $teks],
-            'paket.koreksi' => ['nama' => $teks, 'no_hp' => $hp],
+            'paket.koreksi' => ['nama' => $teks, 'no_hp' => $hp, 'lokasi' => ['nullable', Rule::in(Paket::LOKASI)]],
             'surat.keluar.ubah' => $surat + ['tujuan' => $teks, 'penandatangan' => $teks],
-            'surat.masuk', 'surat.masuk.ubah' => $surat + ['nomor_surat' => $teks, 'asal' => $teks, 'tanggal_terima' => 'required|date_format:Y-m-d|after_or_equal:tanggal_surat'],
+            'surat.masuk', 'surat.masuk.ubah' => $surat + ['nomor_surat' => $teks, 'asal' => $teks, 'kepada' => $teks, 'pengantar' => 'nullable|string|max:255', 'tanggal_terima' => 'required|date_format:Y-m-d|after_or_equal:tanggal_surat'],
             'surat.keluar' => $surat + ['kode_klasifikasi' => 'required|regex:/^[A-Za-z0-9.-]{1,40}$/', 'tujuan' => $teks, 'penandatangan' => $teks],
             'surat.disposisi' => ['ke_unit_id' => 'required|integer|exists:unit_kerja,id', 'catatan' => $panjang],
+            'surat.arsip' => ['diserahkan' => 'required|boolean'],
             'surat.tahap' => ['status' => 'required|in:baru,diproses'],
             'lapor.pin' => ['pos_jaga_id' => 'required|integer', 'pin' => 'required|digits_between:4,6'],
             'lapor.baru' => [
                 'petugas_id' => ['required', 'integer', Rule::exists('pegawai', 'id')->where('aktif', true)->where('is_security', true)],
-                'kategori' => 'required|in:pelanggaran,fasilitas,keamanan', 'tingkat' => 'required|in:ringan,sedang,berat',
-                'foto' => 'required|array|min:1|max:5', 'foto.*' => $foto, 'lokasi' => $teks,
+                'kategori' => ['required', Rule::in(array_keys(Laporan::KATEGORI))], 'tingkat' => 'required|in:ringan,sedang,berat',
+                'ada_tamu' => ['exclude_unless:kategori,jaga_malam', 'required', 'boolean'],
+                'tamu' => [...$tamu, 'required', 'array', 'min:1', 'max:10'], 'tamu.*' => [...$tamu, 'array:nama,asal,identitas'],
+                'tamu.*.nama' => [...$tamu, 'required', 'string', 'max:150'], 'tamu.*.asal' => [...$tamu, 'required', 'string', 'max:150'],
+                'tamu.*.identitas' => [...$tamu, 'required', 'boolean'],
+                'foto' => [Rule::requiredIf($this->input('kategori') !== 'jaga_malam'), 'array', 'min:1', 'max:5'], 'foto.*' => $foto, 'lokasi' => $teks,
                 'lat' => 'nullable|required_with:lng|numeric|between:-90,90', 'lng' => 'nullable|required_with:lat|numeric|between:-180,180',
                 'kronologi' => $panjang, 'pihak_terlibat' => 'nullable|string|max:1000', 'waktu_kejadian' => 'required|date_format:Y-m-d\TH:i|before_or_equal:'.now('Asia/Makassar')->format('Y-m-d\TH:i'),
             ],

@@ -5,7 +5,7 @@
 <table><tr><td>Hari dan waktu</td><td>{{ $item->waktu_kejadian->tz('Asia/Makassar')->locale('id')->translatedFormat('l, d F Y H.i') }} WITA</td></tr>
 <tr><td>Lokasi</td><td>{{ $item->lokasi }} {{ $item->lat }} {{ $item->lng }}</td></tr>
 <tr><td>Pelapor</td><td>{{ $item->nama_petugas }} · {{ $pos->nama }}</td></tr>
-<tr><td>Jenis kejadian</td><td>{{ ucfirst($item->kategori) }} · {{ ucfirst($item->tingkat) }}</td></tr></table>
+<tr><td>Jenis kejadian</td><td>{{ \App\Domain\Keamanan\Laporan::KATEGORI[$item->kategori] }} · {{ ucfirst($item->tingkat) }}</td></tr></table>
 <h3>Kronologi dan keterangan</h3>
 <div style="white-space:pre-wrap">{{ $item->berita->isi }}</div>
 <h3>Tindakan yang telah diambil</h3>

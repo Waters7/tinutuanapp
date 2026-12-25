@@ -9,7 +9,10 @@
 <span class="badge">{{ ucfirst($p->status->value) }}</span>
 <h2>{{ $p->aset->nama }}</h2>
 <p>{{ $p->mulai->setTimezone('Asia/Makassar')->translatedFormat('l, j F Y · H:i') }}–{{ $p->selesai->setTimezone('Asia/Makassar')->format('H:i') }} WITA</p>
-<p>{{ $p->keperluan }} · {{ $p->jumlah_peserta }} peserta</p>
+<p>{{ $p->keperluan }} · {{ $p->aset->tanya_kapasitas?'Butuh kapasitas '.$p->jumlah_peserta.' orang':$p->jumlah_peserta.' peserta' }}</p>
+@if($p->jenis==='sewa' && $p->tentatif())
+<p>Permohonan ini ditangani Unit Bisnis. {{ $p->aset->tarif?'Perkiraan biaya Rp'.number_format($p->aset->tarif->biaya($p->mulai,$p->selesai),0,',','.').'.':'Tarif akan ditetapkan setelah permohonan diperiksa.' }}</p>
+@endif
 <p>{{ $p->alasan }}</p>
 @if($p->tawaran)
 <h3>Tawaran jadwal lain</h3>

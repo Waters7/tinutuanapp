@@ -6,6 +6,7 @@ use App\Domain\Kalender\Agenda;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -106,7 +107,6 @@ class KelolaPinjaman
         return DB::transaction(function () use ($data, $sewa) {
             $aset = Aset::where('aktif', true)->where($sewa ? 'bisa_disewa' : 'bisa_dipinjam', true)
                 ->lockForUpdate()->findOrFail($data['aset_id']);
-            self::pastikan(! $sewa || $aset->tarif !== null, 'Tarif sewa belum ditetapkan.');
             self::pastikan(! $aset->kapasitas || $aset->kapasitas >= $data['jumlah_peserta'], 'Jumlah peserta melebihi kapasitas aset.');
             $kendala = self::cek($aset, $data['tanggal'], $data['sesi']);
             self::pastikan(! $kendala, $kendala ?? '');
@@ -138,6 +138,7 @@ class KelolaPinjaman
         return url('/permohonan/'.$p->kode.($p->jenis === 'sewa' ? '?akses='.self::akses($p->kode) : ''));
     }
 
+    /** Sewa dari pihak luar ditangani Unit Bisnis. Admin umum menangani pinjaman internal dan serah terima. */
     public static function boleh(User $user, Peminjaman $p, string $aksi): bool
     {
         if ($user->hasRole('super_admin')) {
@@ -148,7 +149,8 @@ class KelolaPinjaman
             'setujui', 'tolak_pejabat' => $user->hasRole('pejabat_penyetuju') &&
                 DB::table('penyetuju_aset')->where('jenis', $p->aset->jenis)->where('user_id', $user->id)->exists(),
             'bayar', 'tolak_bukti' => $user->hasRole('keuangan') && $p->jenis === 'sewa',
-            default => $user->hasRole('admin_umum'),
+            default => ($p->jenis === 'sewa' && $user->hasRole('unit_bisnis'))
+                || ($user->hasRole('admin_umum') && ($p->jenis === 'pinjam' || in_array($aksi, ['pakai', 'kembali'], true))),
         };
     }
 
@@ -206,7 +208,7 @@ class KelolaPinjaman
     {
         DB::transaction(function () use ($permohonan): void {
             $p = Peminjaman::lockForUpdate()->findOrFail($permohonan->id);
-            self::pastikan($p->dapatDibatalkan(), 'Permohonan ini tidak dapat dibatalkan lagi. Hubungi Subbag Umum.');
+            self::pastikan($p->dapatDibatalkan(), 'Permohonan ini tidak dapat dibatalkan lagi. Hubungi '.($p->jenis === 'sewa' ? 'Unit Bisnis.' : 'Subbag Umum.'));
             $p->update(['status' => Status::Batal, 'alasan' => 'Dibatalkan pemohon.', 'tawaran' => null]);
             audit('peminjaman.batal', ['kode' => $p->kode, 'id' => $p->id]);
         }, 3);
@@ -230,6 +232,12 @@ class KelolaPinjaman
                     self::pastikan(! Agenda::libur($p->mulai->setTimezone(self::ZONA)->toDateString()), 'Layanan tutup pada tanggal ini.');
                     self::pastikan($p->aset->aktif && ! $p->selesai->isPast(), 'Aset tidak aktif atau sesi telah berakhir.');
                     self::pastikan(! self::bentrok($p->aset, $p->mulai, $p->selesai, $p->id), 'Jadwal bentrok dengan permohonan lain.');
+                    if ($aksi === 'verifikasi' && $p->jenis === 'sewa' && ! $p->aset->tarif) {
+                        $tarif = array_filter(Arr::only($data, ['harga', 'satuan', 'dasar_penetapan']));
+                        self::pastikan(count($tarif) === 3, 'Isi tarif sewa, satuan dan dasar penetapannya terlebih dahulu.');
+                        $p->aset->tarif()->create($tarif);
+                        $p->aset->unsetRelation('tarif');
+                    }
                     $p->alasan = null;
                     $p->status = $aksi === 'verifikasi' ? Status::Diverifikasi : Status::Disetujui;
                     if ($p->status === Status::Disetujui && $p->jenis === 'sewa') {

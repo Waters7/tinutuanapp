@@ -27,6 +27,7 @@ class User extends Authenticatable implements FilamentUser
         'pegawai' => ['Pegawai', 'Tiket, pinjam aset, paket dan janji temu sendiri'],
         'pimpinan' => ['Pimpinan', 'Laporan layanan'],
         'pejabat_penyetuju' => ['Pejabat penyetuju', 'Persetujuan peminjaman aset'],
+        'unit_bisnis' => ['Unit bisnis', 'Permohonan sewa dari pihak luar'],
     ];
 
     protected $fillable = ['name', 'email', 'password', 'pegawai_id', 'aktif', 'loket_id'];

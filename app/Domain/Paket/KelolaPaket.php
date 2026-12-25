@@ -49,12 +49,12 @@ class KelolaPaket
         if ($request->filled('q')) {
             $cari = '%'.$request->q.'%';
             $query->where(fn (Builder $q) => $q->whereLike('paket.kode', $cari)->orWhereLike('resi', $cari)
-                ->orWhereLike('kurir', $cari)->orWhereLike('nama_penerima', $cari)->orWhereLike('no_hp', $cari)->orWhereLike('diambil_oleh', $cari));
+                ->orWhereLike('kurir', $cari)->orWhereLike('nama_penerima', $cari)->orWhereLike('no_hp', $cari)->orWhereLike('diambil_oleh', $cari)->orWhereLike('lokasi', $cari));
         }
         if ($request->query('format') === 'xlsx') {
-            return UnduhData::xlsx('paket', ['Kode', 'Nama penerima', 'Nomor HP', 'Unit', 'Tiba (WITA)', 'Status', 'Diambil oleh', 'Diambil (WITA)'],
+            return UnduhData::xlsx('paket', ['Kode', 'Nama penerima', 'Nomor HP', 'Unit', 'Lokasi', 'Diterima oleh', 'Tiba (WITA)', 'Status', 'Diambil oleh', 'Diambil (WITA)'],
                 $query->limit(UnduhData::BATAS + 1)->get(), fn (Paket $p): array => [
-                    $p->kode, $p->nama_penerima, $p->nomor_wa, $p->unit, UnduhData::waktu($p->tiba_pada),
+                    $p->kode, $p->nama_penerima, $p->nomor_wa, $p->unit, $p->lokasi, Paket::PENERIMA[$p->diterima_sebagai] ?? null, UnduhData::waktu($p->tiba_pada),
                     UnduhData::label($p->status), $p->diambil_oleh, UnduhData::waktu($p->diambil_pada),
                 ]);
         }
@@ -73,8 +73,16 @@ class KelolaPaket
         return redirect($url);
     }
 
+    /** Formulir tanpa login. Nama pegawai dan daftar paket tidak ditampilkan di sini. */
+    public function publik(): View
+    {
+        return view('layanan.terima-paket', ['staf' => false, 'pegawai' => collect(), 'nomor' => collect(), 'hariIni' => collect(),
+            'baru' => session('paket_baru') ? Paket::find(session('paket_baru')) : null]);
+    }
+
     public function terima(TautanWhatsapp $wa): View
     {
+        $staf = true;
         $pegawai = DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
             ->where('p.aktif', true)->orderBy('p.nama')->get(['p.nama', 'p.no_wa', 'u.nama as unit']);
         $nomor = $pegawai->groupBy(fn (object $p): string => mb_strtolower($p->nama))
@@ -84,16 +92,17 @@ class KelolaPaket
         $hariIni = Paket::where('tiba_pada', '>=', $hari)->latest('tiba_pada')->latest('id')->limit(8)->get();
         $baru = session('paket_baru') ? Paket::find(session('paket_baru')) : null;
 
-        return view('layanan.terima-paket', compact('pegawai', 'nomor', 'hariIni', 'baru'));
+        return view('layanan.terima-paket', compact('staf', 'pegawai', 'nomor', 'hariIni', 'baru'));
     }
 
     public function baru(FormLayanan $request, TautanWhatsapp $wa): RedirectResponse
     {
-        $data = $this->penerima($request, $wa);
+        $data = $this->penerima($request, $wa) + $request->safe()->only(['lokasi', 'diterima_sebagai']);
         $data['foto_path'] = unggah($request->file('foto'), 'paket');
         $paket = DB::transaction(fn () => Paket::create($data + ['kode' => nomor('paket'), 'tiba_pada' => now()]));
 
-        return redirect()->route('paket.terima')->with('success', 'Paket '.$paket->kode.' tercatat.')->with('paket_baru', $paket->id);
+        return redirect()->route($request->routeIs('paket.publik.baru') ? 'paket.publik' : 'paket.terima')
+            ->withInput($request->safe()->only(['lokasi', 'diterima_sebagai']))->with('success', 'Paket '.$paket->kode.' tercatat.')->with('paket_baru', $paket->id);
     }
 
     /**
@@ -126,7 +135,7 @@ class KelolaPaket
             $item = Paket::lockForUpdate()->findOrFail($id);
             abort_if($item->status === StatusPaket::Diambil->value, 409, 'Paket sudah diserahkan.');
             $nomorLama = $wa->normalisasi($item->nomor());
-            $item->fill($this->penerima($request, $wa));
+            $item->fill($this->penerima($request, $wa) + array_filter($request->safe()->only('lokasi')));
             if ($wa->normalisasi($item->nomor()) !== $nomorLama) {
                 $item->fill(['wa_dikirim_pada' => null, 'wa_pengingat_terakhir' => null]);
             }

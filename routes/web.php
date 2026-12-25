@@ -9,7 +9,7 @@ use App\Http\Controllers\PindaiQrController;
 use App\Http\Controllers\RiwayatController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'akses.beranda')->name('home');
+Route::get('/', [AksesController::class, 'beranda'])->name('home');
 Route::post('/qr/baca', PindaiQrController::class)->name('qr.baca')->middleware('throttle:20,1,qr');
 Route::middleware('guest')->group(function () {
     Route::view('/login', 'akses.login')->name('login');

@@ -6,6 +6,7 @@ use App\Domain\Aset\Peminjaman;
 use App\Domain\Aset\Status;
 use App\Domain\Kalender\Agenda;
 use App\Models\User;
+use Database\Seeders\KampusSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -115,7 +116,7 @@ it('mengubah jadwal sewa hanya setelah penyewa mengonfirmasi tawaran yang berlak
     $panel = '/panel/peminjaman/'.$p->id;
     $tawaran = ['aksi' => 'tawarkan', 'tanggal' => $this->tanggal, 'sesi' => 'siang', 'alasan' => 'Persiapan ruangan'];
     $this->actingAs(User::role('pejabat_penyetuju')->firstOrFail())->post($panel, $tawaran)->assertForbidden();
-    $admin = User::role('admin_umum')->firstOrFail();
+    $admin = User::role('unit_bisnis')->firstOrFail();
     $this->actingAs($admin)->post($panel, ['sesi' => 'pagi'] + $tawaran)->assertSessionHasErrors('status');
     $this->post($panel, $tawaran)->assertSessionHasNoErrors();
     $this->get('/panel/peminjaman?pilih='.$p->id)->assertOk()->assertSee('Menunggu jawaban pemohon')->assertDontSee('Verifikasi permohonan');
@@ -174,7 +175,9 @@ it('membatasi keputusan dan membatalkan tagihan jatuh tempo tanpa bukti', functi
     $url = '/panel/peminjaman/'.$p->id;
     $this->actingAs(User::role('admin_umum')->firstOrFail());
     $this->get('/panel/aset')->assertOk();
-    $this->get('/panel/peminjaman')->assertOk()->assertSee($p->kode);
+    $this->get('/panel/peminjaman')->assertOk()->assertSee($p->kode)->assertSee('diperiksa Unit Bisnis');
+    $this->post($url, ['aksi' => 'verifikasi'])->assertForbidden();
+    $this->actingAs(User::role('unit_bisnis')->firstOrFail());
     $this->post($url, ['aksi' => 'verifikasi'])->assertSessionHasNoErrors();
     $this->post($url, ['aksi' => 'setujui'])->assertForbidden();
     $this->actingAs(User::role('pejabat_penyetuju')->firstOrFail());
@@ -321,4 +324,41 @@ it('menyaring katalog dan menampilkan riwayat kondisi aset', function (): void {
     $this->actingAs(User::role('admin_umum')->firstOrFail());
     $this->get('/panel/aset?q=AULA&id='.$this->aset->id)->assertOk()->assertSee('Pemakai Lama')->assertSee('Kursi patah');
     $this->get('/panel/aset?jenis=kendaraan')->assertOk()->assertViewHas('daftar', fn ($daftar): bool => $daftar->every('jenis', 'kendaraan'));
+});
+
+it('meneruskan sewa ruangan kampus ke unit bisnis yang menetapkan tarifnya', function (): void {
+    $kelas = Aset::where('kode', 'KELAS')->firstOrFail();
+    $this->get('/sewa')->assertOk()->assertSeeInOrder(['Lab CBT', 'Ruang Bunaken', 'Ruang Siladen', 'Ruang Lihaga', 'Kelas'])->assertSee('Tarif ditetapkan Unit Bisnis');
+    $this->post('/sewa', ['aset_id' => $kelas->id, 'jumlah_peserta' => ''] + ($this->data)())->assertSessionHasErrors('jumlah_peserta');
+    $this->post('/sewa', ['aset_id' => $kelas->id, 'jumlah_peserta' => 45] + ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::sole();
+    $this->get(KelolaPinjaman::tautan($p))->assertOk()->assertSee('ditangani Unit Bisnis')->assertSee('Butuh kapasitas 45 orang');
+    $pegawai = User::role('pegawai')->firstOrFail();
+    $this->actingAs($pegawai)->post('/pinjam', ($this->data)())->assertSessionHasNoErrors();
+    $internal = Peminjaman::where('jenis', 'pinjam')->sole();
+
+    $url = '/panel/peminjaman/'.$p->id;
+    $this->actingAs(User::role('unit_bisnis')->firstOrFail())->get('/panel/peminjaman')->assertOk()
+        ->assertSee($p->kode)->assertDontSee($internal->kode)->assertSee('Dasar penetapan');
+    $this->get('/panel')->assertOk();
+    $this->get('/panel/aset')->assertForbidden();
+    $this->post('/panel/peminjaman/'.$internal->id, ['aksi' => 'verifikasi'])->assertForbidden();
+    $this->post($url, ['aksi' => 'verifikasi'])->assertSessionHasErrors('status');
+    expect($p->fresh()->status)->toBe(Status::Diajukan);
+    $this->post($url, ['aksi' => 'verifikasi', 'harga' => 300000, 'satuan' => 'hari', 'dasar_penetapan' => 'SK uji'])->assertSessionHasNoErrors();
+
+    expect($p->fresh()->status)->toBe(Status::Diverifikasi)->and((int) $kelas->tarif->harga)->toBe(300000);
+    $this->actingAs(User::role('pejabat_penyetuju')->firstOrFail())->post($url, ['aksi' => 'setujui'])->assertSessionHasNoErrors();
+    expect((int) $p->tagihan->jumlah)->toBe(300000);
+});
+
+it('menjaga data ruangan dan PIN pos saat data kampus dipasang ulang', function (): void {
+    Aset::where('kode', 'CBT')->update(['kapasitas' => 40]);
+    DB::table('pos_jaga')->where('nama', 'Kampus Perkamil')->update(['pin_hash' => 'tersimpan']);
+
+    $this->seed(KampusSeeder::class);
+
+    expect(Aset::where('kode', 'CBT')->sole()->kapasitas)->toBe(40)
+        ->and(DB::table('pos_jaga')->where('nama', 'like', 'Kampus%')->count())->toBe(3)
+        ->and(DB::table('pos_jaga')->where('nama', 'Kampus Perkamil')->value('pin_hash'))->toBe('tersimpan');
 });

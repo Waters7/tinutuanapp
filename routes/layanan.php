@@ -21,6 +21,9 @@ Route::controller(KelolaLaporan::class)->group(function () {
     });
 });
 
+Route::get('/terima-paket', [KelolaPaket::class, 'publik'])->name('paket.publik');
+Route::post('/terima-paket', [KelolaPaket::class, 'baru'])->middleware('throttle:15,1,paket-publik')->name('paket.publik.baru');
+
 Route::get('/legalisir/cek', [KelolaLegalisir::class, 'formCek'])->name('legalisir.cek');
 Route::post('/legalisir/cek', [KelolaLegalisir::class, 'cek'])->middleware('throttle:10,1,cek-legalisir');
 
@@ -53,6 +56,8 @@ Route::middleware('auth')->prefix('panel')->group(function () {
         Route::post('surat/keluar', [KelolaSurat::class, 'baru'])->name('surat.keluar');
         Route::post('surat/masuk/{id}/ubah', [KelolaSurat::class, 'ubah'])->whereNumber('id')->name('surat.masuk.ubah');
         Route::post('surat/keluar/{id}/ubah', [KelolaSurat::class, 'ubah'])->whereNumber('id')->name('surat.keluar.ubah');
+        Route::get('surat/{surat}/tanda-terima.pdf', [KelolaSurat::class, 'tandaTerima'])->whereNumber('surat')->name('surat.tanda-terima');
+        Route::post('surat/{surat}/arsip', [KelolaSurat::class, 'arsip'])->whereNumber('surat')->name('surat.arsip');
         Route::post('surat/{surat}/disposisi', [KelolaSurat::class, 'disposisi'])->name('surat.disposisi');
         Route::post('surat/{surat}/disposisi/{id}', [KelolaSurat::class, 'tahap'])->whereNumber('id')->name('surat.tahap');
     });

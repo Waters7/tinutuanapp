@@ -69,7 +69,7 @@
 @php($mulai=$item->mulai->setTimezone('Asia/Makassar'))
 @php($bentrok=$konflik[$item->id])
 <tr style="background:{{ $item->id===$p->id?'#eaf5ee':'white' }}">
-<td><a href="{{ request()->fullUrlWithQuery(['pilih'=>$item->id]) }}#detail"><strong>{{ $item->pemohon }}</strong></a><small>{{ $item->instansi }} · {{ $item->kode }}</small></td>
+<td><a href="{{ request()->fullUrlWithQuery(['pilih'=>$item->id]) }}#detail"><strong>{{ $item->pemohon }}</strong></a><small>{{ $item->instansi }} · {{ $item->kode }}{{ $item->jenis==='sewa'?' · Sewa':'' }}</small></td>
 <td><b>{{ $item->aset->nama }}</b><small>{{ $mulai->translatedFormat('D j M · H:i') }}–{{ $item->selesai->setTimezone('Asia/Makassar')->format('H:i') }}</small></td>
 <td>{{ $item->keperluan }}<small>{{ $item->jumlah_peserta }} peserta</small></td>
 <td><span class="badge">{{ $item->terlambat()?'Terlambat':($bentrok?'Bentrok dengan '.$bentrok:'Kosong') }}</span>@if($item->tawaran)<small>Menunggu jawaban</small>@endif</td></tr>
@@ -84,7 +84,8 @@
 <h2>{{ $p->aset->nama }}</h2>
 @if($p->aset->unit_jumlah>1)<small>1 dari {{ $p->aset->unit_jumlah }} unit</small>@endif
 <p>{{ $p->mulai->setTimezone('Asia/Makassar')->translatedFormat('l, j F Y · H:i') }}–{{ $p->selesai->setTimezone('Asia/Makassar')->format('H:i') }} WITA</p>
-<p>{{ $p->pemohon }} · {{ $p->instansi }}</p><p>{{ $p->keperluan }} · {{ $p->jumlah_peserta }} peserta</p>
+<p>{{ $p->pemohon }} · {{ $p->instansi }}</p><p>{{ $p->keperluan }} · {{ $p->aset->tanya_kapasitas?'Butuh kapasitas '.$p->jumlah_peserta.' orang':$p->jumlah_peserta.' peserta' }}</p>
+@if($p->jenis==='sewa' && $p->tentatif() && ! auth()->user()->hasAnyRole(['unit_bisnis','super_admin']))<p class="flash terlambat">Sewa dari pihak luar. Permohonan ini diperiksa Unit Bisnis.</p>@endif
 @if($p->surat_path)<a href="{{ berkas($p->surat_path) }}">Lihat surat permohonan</a>@endif
 @if($p->alasan)<p>{{ $p->alasan }}</p>@endif
 @if($p->tawaran)
@@ -109,7 +110,7 @@
 </div>
 @if(in_array($pengembalian->kondisi,['rusak','hilang']))
 <div class="flash terlambat">Periksa ketersediaan unit sebelum penyerahan berikutnya. Jumlah unit di katalog tidak berubah otomatis.
-<a href="{{ route('aset.master',['id'=>$p->aset_id]) }}">Periksa katalog aset</a></div>
+@can('kelola aset')<a href="{{ route('aset.master',['id'=>$p->aset_id]) }}">Periksa katalog aset</a>@endcan</div>
 @endif
 @endif
 @if($p->status->value==='diajukan' && in_array('verifikasi',$aksi))
@@ -133,7 +134,14 @@
 <form method="post" action="/panel/peminjaman/{{ $p->id }}" enctype="multipart/form-data">@csrf
 @if(($p->status->value==='diajukan' && in_array('verifikasi',$aksi)) || ($p->status->value==='diverifikasi' && in_array('setujui',$aksi)))
 @if($p->status->value==='diajukan')
-@unless($p->tawaran)<button name="aksi" value="verifikasi" class="btn">Verifikasi permohonan</button>@endunless
+@unless($p->tawaran)
+@if($p->jenis==='sewa' && ! $p->aset->tarif)
+<p class="muted">Tarif {{ $p->aset->nama }} belum ada. Isi sekali di sini, lalu berlaku untuk sewa berikutnya.</p>
+<label>Tarif sewa (Rp)<input type="number" name="harga" min="1" value="{{ old('harga') }}"></label>
+<label>Per<select name="satuan"><option value="hari">hari</option><option value="jam" @selected(old('satuan')==='jam')>jam</option></select></label>
+<label>Dasar penetapan<input name="dasar_penetapan" maxlength="250" value="{{ old('dasar_penetapan') }}" placeholder="Contoh, SK Direktur"></label>
+@endif
+<button name="aksi" value="verifikasi" class="btn">Verifikasi permohonan</button>@endunless
 @else
 <button name="aksi" value="setujui" class="btn">Setujui {{ $p->jenis==='sewa'?'sewa':'peminjaman' }}</button>
 @endif
@@ -143,7 +151,7 @@
 @if($t?->bukti_path && $t->status==='menunggu' && in_array('bayar',$aksi))
 <button name="aksi" value="bayar" class="btn">Verifikasi pembayaran</button>
 <textarea name="alasan" placeholder="Alasan penolakan"></textarea><button name="aksi" value="tolak_bukti" class="btn danger">Tolak bukti</button>
-@elseif(($p->jenis==='pinjam' || $t?->status==='terverifikasi') && in_array('verifikasi',$aksi))
+@elseif(($p->jenis==='pinjam' || $t?->status==='terverifikasi') && in_array('pakai',$aksi))
 @if($p->aset->siapDiserahkan()>0)
 <p class="muted">Cocokkan pemohon, aset, dan jadwal sebelum serah terima.</p>
 <button name="aksi" value="pakai" class="btn">Serahkan aset</button>
@@ -151,7 +159,7 @@
 <p class="flash terlambat">Belum ada unit yang bisa diserahkan. Periksa aset dan pengembalian sebelumnya.</p>
 @endif
 @endif
-@elseif($p->status->value==='dipakai' && in_array('verifikasi',$aksi))
+@elseif($p->status->value==='dipakai' && in_array('pakai',$aksi))
 <div class="row">
     <h3>Catat pengembalian</h3>
     @if($p->terlambat())<span class="badge terlambat">Terlambat {{ $p->selesai->locale('id')->diffForHumans(null,true) }}</span>@endif

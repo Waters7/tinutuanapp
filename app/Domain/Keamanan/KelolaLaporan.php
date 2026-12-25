@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -30,7 +31,7 @@ class KelolaLaporan
     {
         $pos = DB::table('pos_jaga')->where('aktif', true)->find(session('jaga.id'));
 
-        return $pos && session('jaga.sampai') > time() && session('jaga.tanda') === hash('sha256', $pos->pin_hash) ? $pos : null;
+        return $pos && session('jaga.sampai') > time() && session('jaga.tanda') === hash('sha256', (string) $pos->pin_hash) ? $pos : null;
     }
 
     public function form()
@@ -45,6 +46,9 @@ class KelolaLaporan
     public function pin(FormLayanan $request)
     {
         $pos = DB::table('pos_jaga')->where('aktif', true)->find($request->pos_jaga_id);
+        if ($pos && ! $pos->pin_hash) {
+            throw ValidationException::withMessages(['pin' => 'PIN '.$pos->nama.' belum diisi. Minta super admin mengisinya di Pengaturan, bagian Pos jaga.']);
+        }
         if (! $pos || ! Hash::check((string) $request->pin, $pos->pin_hash)) {
             throw ValidationException::withMessages(['pin' => 'Pos atau PIN salah.']);
         }
@@ -70,11 +74,14 @@ class KelolaLaporan
             abort_if(RateLimiter::hit($kunci, 3600) > 10, 429, 'Batas sepuluh laporan per jam telah tercapai.');
         }
         $data = $request->safe()->except(['petugas_id', 'foto']);
+        if (isset($data['tamu'])) {
+            $data['tamu'] = array_map(fn (array $t): array => ['identitas' => (bool) $t['identitas']] + $t, array_values($data['tamu']));
+        }
         $data['nama_petugas'] = DB::table('pegawai')->where('id', $request->petugas_id)->value('nama');
         $data['waktu_kejadian'] = Carbon::parse($data['waktu_kejadian'], 'Asia/Makassar')->utc();
         DB::transaction(function () use ($data, $pos, $ip, $request) {
             $item = Laporan::create($data + ['pos_jaga_id' => $pos->id, 'ip_hash' => $ip]);
-            foreach ($request->file('foto') as $file) {
+            foreach ($request->file('foto', []) as $file) {
                 $item->foto()->create(['path' => unggah($file, 'keamanan')]);
             }
             if ($item->tingkat === 'berat') {
@@ -96,7 +103,7 @@ class KelolaLaporan
 
     public function index(Request $request): View|BinaryFileResponse
     {
-        $request->validate(['q' => 'nullable|string|max:100', 'kategori' => 'nullable|in:pelanggaran,fasilitas,keamanan', 'pos' => 'nullable|integer',
+        $request->validate(['q' => 'nullable|string|max:100', 'kategori' => ['nullable', Rule::in(array_keys(Laporan::KATEGORI))], 'pos' => 'nullable|integer',
             'mulai' => 'nullable|date_format:Y-m-d', 'sampai' => 'nullable|date_format:Y-m-d|after_or_equal:mulai']);
         $status = $request->enum('status', StatusLaporan::class);
         $berat = $request->boolean('berat');
@@ -114,10 +121,10 @@ class KelolaLaporan
                 $query->where(fn (Builder $q) => $q->whereLike('lokasi', $cari)->orWhereLike('kronologi', $cari)->orWhereLike('nama_petugas', $cari));
             })->latest('id');
         if ($request->query('format') === 'xlsx') {
-            return UnduhData::xlsx('laporan-kejadian', ['ID', 'Waktu kejadian (WITA)', 'Pos', 'Petugas', 'Kategori', 'Tingkat', 'Lokasi', 'Kronologi', 'Pihak terlibat', 'Status', 'Tindak lanjut', 'Berita acara'],
+            return UnduhData::xlsx('laporan-kejadian', ['ID', 'Waktu kejadian (WITA)', 'Pos', 'Petugas', 'Kategori', 'Tingkat', 'Lokasi', 'Kronologi', 'Pihak terlibat', 'Tamu eksternal', 'Status', 'Tindak lanjut', 'Berita acara'],
                 $daftar->limit(UnduhData::BATAS + 1)->get(), fn (Laporan $l): array => [
                     $l->id, UnduhData::waktu($l->waktu_kejadian), $l->pos->nama, $l->nama_petugas, UnduhData::label($l->kategori), UnduhData::label($l->tingkat),
-                    $l->lokasi, $l->kronologi, $l->pihak_terlibat, UnduhData::label($l->status), $l->tindakan->pluck('catatan')->implode("\n"), $l->berita?->nomor,
+                    $l->lokasi, $l->kronologi, $l->pihak_terlibat, $l->ringkasanTamu(), UnduhData::label($l->status), $l->tindakan->pluck('catatan')->implode("\n"), $l->berita?->nomor,
                 ]);
         }
         $daftar = $daftar->paginate(20)->withQueryString();
@@ -128,7 +135,7 @@ class KelolaLaporan
 
     private function buatBerita(Laporan $item): void
     {
-        $item->berita()->create(['nomor' => nomor('berita_acara'), 'isi' => $item->kronologi."\n\nPihak terlibat — ".($item->pihak_terlibat ?: 'Belum dicatat')."\nSaksi — ................\nBarang bukti — foto terlampir"]);
+        $item->berita()->create(['nomor' => nomor('berita_acara'), 'isi' => $item->kronologi."\n\nPihak terlibat — ".($item->pihak_terlibat ?: 'Belum dicatat').($item->ringkasanTamu() ? "\nTamu eksternal — ".$item->ringkasanTamu() : '')."\nSaksi — ................\nBarang bukti — foto terlampir"]);
         $this->simpanDraf($item->fresh());
     }
 

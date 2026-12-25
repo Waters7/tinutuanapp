@@ -5,6 +5,7 @@
 <div class="lt flow">
 <h1>Surat dan disposisi</h1>
 <nav class="tabs"><a href="?jenis=masuk" class="{{ $masuk?'on':'' }}">Surat masuk</a><a href="?jenis=keluar" class="{{ !$masuk?'on':'' }}">Surat keluar</a></nav>
+@if(session('tanda_terima'))<p><a class="btn" target="_blank" rel="noopener" href="{{ route('surat.tanda-terima',session('tanda_terima')) }}">Cetak tanda terima</a></p>@endif
 <div class="split">
 <section class="flow">
 <form class="card row" method="get">
@@ -21,6 +22,9 @@
 <option value="">Semua unit</option>
 @foreach($unit as $id=>$nama)<option value="{{ $id }}" @selected(request('unit')==$id)>{{ $nama }}</option>@endforeach
 </select></label>
+<label>Arsiparis<select name="arsip">
+@foreach([''=>'Semua','belum'=>'Belum diserahkan','sudah'=>'Sudah diserahkan'] as $id=>$label)<option value="{{ $id }}" @selected(request('arsip')===$id)>{{ $label }}</option>@endforeach
+</select></label>
 @endif
 <button class="btn" style="align-self:end">Cari</button>
 <a href="{{ route('surat.index',['jenis'=>$masuk?'masuk':'keluar']) }}">Atur ulang</a>
@@ -28,15 +32,25 @@
 @forelse($daftar as $r)
 <article class="card flow">
 <div class="between"><b>{{ $r->nomor_surat }}</b><span class="pill">{{ $r->tanggal_surat }}</span></div>
-<div><h3>{{ $r->perihal }}</h3><p>{{ $r->asal??$r->tujuan }}</p>
+<div><h3>{{ $r->perihal }}</h3><p>@if($masuk)Dari {{ $r->asal }}@if($r->kepada) kepada {{ $r->kepada }}@endif @else{{ $r->tujuan }}@endif</p>
 <small>{{ $masuk?'Agenda '.$r->nomor_agenda.' · Diterima '.$r->tanggal_terima:'Ditandatangani '.$r->penandatangan }}</small></div>
+@if($masuk)
+<div class="between">
+<form method="post" action="{{ route('surat.arsip',$r) }}">@csrf
+<input type="hidden" name="diserahkan" value="{{ $r->diarsipkan_pada?0:1 }}">
+<label><input type="checkbox" onchange="this.form.requestSubmit()" @checked($r->diarsipkan_pada)> Sudah diserahkan ke arsiparis</label>
+@if($r->diarsipkan_pada)<small>{{ $r->diarsipkan_pada->tz('Asia/Makassar')->format('d/m/Y H.i') }} WITA, dicatat {{ $r->pengarsip?->name }}</small>@endif
+</form>
+<a class="btn secondary" target="_blank" rel="noopener" href="{{ route('surat.tanda-terima',$r) }}">Tanda terima</a>
+</div>
+@endif
 @if($r->file_path)<a href="{{ berkas($r->file_path) }}">Buka surat PDF</a>@endif
 <details @if(old('ubah_id')==$r->id) open @endif><summary>Ubah data{{ $r->file_path?'':' atau lampirkan PDF' }}</summary>
 <form class="flow" method="post" enctype="multipart/form-data" action="{{ route($masuk?'surat.masuk.ubah':'surat.keluar.ubah',$r->id) }}">@csrf
 <input type="hidden" name="ubah_id" value="{{ $r->id }}">
-@php($kolom=$masuk?['nomor_surat'=>'Nomor surat','asal'=>'Asal surat','perihal'=>'Perihal']:['tujuan'=>'Tujuan','penandatangan'=>'Penandatangan','perihal'=>'Perihal'])
+@php($kolom=$masuk?['nomor_surat'=>'Nomor surat','asal'=>'Dari','kepada'=>'Kepada','pengantar'=>'Diserahkan oleh (opsional)','perihal'=>'Perihal']:['tujuan'=>'Tujuan','penandatangan'=>'Penandatangan','perihal'=>'Perihal'])
 @foreach($kolom as $nama=>$label)
-<label>{{ $label }}<input name="{{ $nama }}" maxlength="255" required value="{{ old('ubah_id')==$r->id?old($nama):$r->$nama }}"></label>
+<label>{{ $label }}<input name="{{ $nama }}" maxlength="255" @required($nama!=='pengantar') value="{{ old('ubah_id')==$r->id?old($nama):$r->$nama }}"></label>
 @endforeach
 <div class="row">
 @foreach($masuk?['tanggal_surat'=>'Tanggal surat','tanggal_terima'=>'Tanggal diterima']:['tanggal_surat'=>'Tanggal surat'] as $nama=>$label)
@@ -81,7 +95,9 @@
 <aside class="card" id="catat"><form method="post" class="flow" enctype="multipart/form-data" action="{{ route($masuk?'surat.masuk':'surat.keluar') }}">@csrf
 <h2>Catat surat {{ $masuk?'masuk':'keluar' }}</h2>
 @if($masuk)
-<label>Nomor surat<input name="nomor_surat" value="{{ $isian('nomor_surat') }}" required></label><label>Asal surat<input name="asal" value="{{ $isian('asal') }}" required></label>
+<label>Nomor surat<input name="nomor_surat" value="{{ $isian('nomor_surat') }}" required></label><label>Dari<input name="asal" value="{{ $isian('asal') }}" placeholder="Instansi atau pengirim" required></label>
+<label>Kepada<input name="kepada" value="{{ $isian('kepada') }}" placeholder="Contoh, Direktur atau Jurusan Gizi" required></label>
+<label>Diserahkan oleh (opsional)<input name="pengantar" value="{{ $isian('pengantar') }}" placeholder="Nama pengantar atau kurir"></label>
 <label>Tanggal diterima<input type="date" name="tanggal_terima" value="{{ $isian('tanggal_terima',now('Asia/Makassar')->toDateString()) }}" required></label>
 @else
 <label>Kode klasifikasi<input name="kode_klasifikasi" value="{{ $isian('kode_klasifikasi') }}" required></label>

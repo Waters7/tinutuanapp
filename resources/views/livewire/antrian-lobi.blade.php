@@ -1,8 +1,13 @@
-<section class="loket-lobi" wire:poll.10s>
-<h2>Sedang dilayani</h2>
+<section class="loket-lobi" aria-label="{{ __('Antrian saat ini') }}" wire:poll.10s>
+<div class="wrap">
+<h2>{{ __('Sedang dilayani') }}</h2>
+<ul>
 @foreach($loket as $l)
-<div><div><small>{{ $l->nama }}</small>{{ $l->layanan }}</div>
-@if(isset($aktif[$l->id]))<strong>{{ $aktif[$l->id] }}</strong>@else<strong class="kosong">Belum ada</strong>@endif</div>
+@php($kode = $aktif[$l->id] ?? null)
+<li class="papan" wire:key="papan-{{ $l->id }}"><i class="bayang"></i><i class="kiri"></i><span class="nama-loket"><small>{{ preg_replace('/^Loket\b/', __('Loket'), $l->nama) }}</small>{{ __($l->layanan) }}</span>
+<span class="layar" wire:key="layar-{{ $l->id }}-{{ $kode ?? 'kosong' }}">@if($kode)<span class="baca">{{ $kode }}</span>@foreach(mb_str_split($kode) as $i => $huruf)<span class="keping" aria-hidden="true" style="--i:{{ $i }}">{{ $huruf }}</span>@endforeach @else<span class="kosong">{{ __('Belum ada') }}</span>@endif</span></li>
 @endforeach
-<a href="/display"><x-heroicon-o-tv width="21"/><span>Layar antrian</span><x-heroicon-o-arrow-right width="19"/></a>
+</ul>
+<a href="/display">{{ __('Layar antrian') }}</a>
+</div>
 </section>

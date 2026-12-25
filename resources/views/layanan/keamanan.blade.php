@@ -20,7 +20,7 @@
 @if($status)<input type="hidden" name="status" value="{{ $status->value }}">@endif
 @if($berat)<input type="hidden" name="berat" value="1">@endif
 <label style="flex:1 1 200px">Cari laporan<input type="search" name="q" maxlength="100" value="{{ request('q') }}" placeholder="Lokasi, kronologi, atau petugas"></label>
-<label>Jenis<select name="kategori"><option value="">Semua jenis</option>@foreach(['pelanggaran','fasilitas','keamanan'] as $jenis)<option value="{{ $jenis }}" @selected(request('kategori')===$jenis)>{{ ucfirst($jenis) }}</option>@endforeach</select></label>
+<label>Jenis<select name="kategori"><option value="">Semua jenis</option>@foreach(\App\Domain\Keamanan\Laporan::KATEGORI as $jenis=>$label)<option value="{{ $jenis }}" @selected(request('kategori')===$jenis)>{{ $label }}</option>@endforeach</select></label>
 <label>Pos<select name="pos"><option value="">Semua pos</option>@foreach($pos as $id=>$nama)<option value="{{ $id }}" @selected(request('pos')==$id)>{{ $nama }}</option>@endforeach</select></label>
 <label>Dari<input type="date" name="mulai" value="{{ request('mulai') }}"></label>
 <label>Sampai<input type="date" name="sampai" value="{{ request('sampai') }}"></label>
@@ -30,10 +30,11 @@
 </form>
 @forelse($daftar as $item)
 <article class="card flow">
-<div class="between"><h2>#{{ $item->id }} · {{ ucfirst($item->kategori) }} di {{ $item->lokasi }}</h2>
+<div class="between"><h2>#{{ $item->id }} · {{ \App\Domain\Keamanan\Laporan::KATEGORI[$item->kategori] }} di {{ $item->lokasi }}</h2>
 <span class="pill {{ $item->status==='selesai'?'':($item->tingkat==='berat'?'merah':'kuning') }}">{{ ucfirst($item->tingkat) }} · {{ $item->status }}</span></div>
 <div><small>{{ $item->nama_petugas }} · {{ $item->pos->nama }} · {{ $item->waktu_kejadian->tz('Asia/Makassar')->translatedFormat('d M Y H.i') }} WITA @if($item->lat!==null) · GPS {{ $item->lat }}, {{ $item->lng }} @endif</small>
 <p>{{ $item->kronologi }}</p>
+@if($item->ringkasanTamu())<small>Tamu eksternal · {{ $item->ringkasanTamu() }}</small>@endif
 @if($item->pihak_terlibat)<small>Pihak terlibat · {{ $item->pihak_terlibat }}</small>@endif</div>
 <div class="row">@foreach($item->foto as $foto)<a href="{{ berkas($foto->path) }}"><img class="thumb" alt="Foto kejadian" src="{{ berkas($foto->path) }}"></a>@endforeach</div>
 @foreach($item->tindakan as $t)

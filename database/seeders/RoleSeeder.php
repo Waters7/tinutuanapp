@@ -20,6 +20,7 @@ class RoleSeeder extends Seeder
         'pegawai' => ['tiket sendiri', 'pinjam', 'lihat paket sendiri', 'lihat booking sendiri'],
         'pimpinan' => ['lihat laporan'],
         'pejabat_penyetuju' => ['lihat peminjaman', 'setujui peminjaman'],
+        'unit_bisnis' => ['peminjaman'],
     ];
 
     public function run(): void

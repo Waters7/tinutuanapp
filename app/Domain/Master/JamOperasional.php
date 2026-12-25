@@ -100,37 +100,40 @@ class JamOperasional
     }
 
     /** @return array{buka: bool, pesan: string} */
-    public static function keadaan(): array
+    public static function keadaan(string $bahasa = 'id'): array
     {
         $sekarang = CarbonImmutable::now('Asia/Makassar');
         $pukul = $sekarang->format('H:i');
+        $jam = fn (string $waktu): string => $bahasa === 'id' ? self::tulis($waktu) : $waktu;
         $semua = self::semua();
         $libur = Agenda::where('memblokir_layanan', true)->where('mulai', '<=', $sekarang->addDays(14)->toDateString())
             ->where('selesai', '>=', $sekarang->toDateString())->get(['mulai', 'selesai']);
         for ($i = 0; $i <= 14; $i++) {
             $hari = $sekarang->addDays($i);
             $tanggal = $hari->toDateString();
-            $jam = $semua[$hari->dayOfWeekIso];
-            if (! $jam['aktif'] || $libur->contains(fn (Agenda $a): bool => $a->mulai <= $tanggal && $a->selesai >= $tanggal)) {
+            $jadwal = $semua[$hari->dayOfWeekIso];
+            if (! $jadwal['aktif'] || $libur->contains(fn (Agenda $a): bool => $a->mulai <= $tanggal && $a->selesai >= $tanggal)) {
                 continue;
             }
-            foreach (self::sesi($jam) as $urutan => [$mulai, $selesai]) {
+            foreach (self::sesi($jadwal) as $urutan => [$mulai, $selesai]) {
                 if ($i === 0 && $pukul >= $selesai) {
                     continue;
                 }
                 if ($i === 0 && $pukul >= $mulai) {
-                    return ['buka' => true, 'pesan' => 'Loket buka sampai pukul '.self::tulis($selesai)];
+                    return ['buka' => true, 'pesan' => __('Loket buka sampai pukul :jam', ['jam' => $jam($selesai)], $bahasa)];
                 }
-                $kapan = match ($i) {
-                    0 => '', 1 => 'besok ', default => $hari->locale('id')->translatedFormat('l, j F').' ',
+                $pesan = match (true) {
+                    $i === 0 && $urutan === 0 => 'Loket belum buka. Buka pukul :jam',
+                    $i === 0 => 'Loket istirahat. Buka lagi pukul :jam',
+                    $i === 1 => 'Loket tutup. Buka lagi besok pukul :jam',
+                    default => 'Loket tutup. Buka lagi :hari pukul :jam',
                 };
-                $awal = $i === 0 ? ($urutan > 0 ? 'Loket istirahat' : 'Loket belum buka') : 'Loket tutup';
 
-                return ['buka' => false, 'pesan' => $awal.'. Buka '.($i === 0 && $urutan === 0 ? '' : 'lagi ').$kapan.'pukul '.self::tulis($mulai)];
+                return ['buka' => false, 'pesan' => __($pesan, ['jam' => $jam($mulai), 'hari' => $hari->locale($bahasa)->translatedFormat('l, j F')], $bahasa)];
             }
         }
 
-        return ['buka' => false, 'pesan' => 'Loket tutup'];
+        return ['buka' => false, 'pesan' => __('Loket tutup', [], $bahasa)];
     }
 
     /**

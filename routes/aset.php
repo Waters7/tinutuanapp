@@ -31,7 +31,7 @@ Route::middleware(['auth', 'role:admin_umum|super_admin'])->group(function () {
     Route::get('/panel/aset', [PanelAset::class, 'master'])->name('aset.master');
     Route::post('/panel/aset', [PanelAset::class, 'simpan']);
 });
-Route::middleware(['auth', 'role:admin_umum|super_admin|keuangan|pejabat_penyetuju'])->group(function () {
+Route::middleware(['auth', 'role:admin_umum|super_admin|keuangan|pejabat_penyetuju|unit_bisnis'])->group(function () {
     Route::get('/panel/peminjaman', [PanelAset::class, 'index']);
     Route::post('/panel/peminjaman/{id}', [PanelAset::class, 'proses']);
 });

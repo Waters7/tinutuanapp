@@ -31,7 +31,8 @@ class RingkasanPanel
                 ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('pegawai_tujuan_id', $user->pegawai_id));
         }
         if ($user->can('kelola peminjaman')) {
-            $jumlah['/panel/peminjaman'] = DB::table('peminjaman')->whereNull('deleted_at')->where('status', 'diajukan');
+            $jumlah['/panel/peminjaman'] = DB::table('peminjaman')->whereNull('deleted_at')->where('status', 'diajukan')
+                ->when(! $user->hasRole('super_admin'), fn (Builder $q): Builder => $q->where('jenis', $user->hasRole('unit_bisnis') ? 'sewa' : 'pinjam'));
         } elseif ($user->can('setujui pembayaran')) {
             $jumlah['/panel/peminjaman'] = DB::table('pembayaran_sewa as b')->join('peminjaman as p', 'p.id', '=', 'b.peminjaman_id')
                 ->whereNull('p.deleted_at')->whereNull('b.deleted_at')->where('p.status', 'disetujui')
@@ -82,6 +83,8 @@ class RingkasanPanel
             ->whereNotIn('p.status', ['ditolak', 'batal', 'dikembalikan']);
         if (! $user->can('lihat peminjaman')) {
             $query->where('p.pemohon_id', $user->id);
+        } elseif ($user->hasRole('unit_bisnis')) {
+            $query->where('p.jenis', 'sewa');
         } elseif (! $user->can('kelola peminjaman')) {
             $query->where(function (Builder $batas) use ($user): void {
                 $batas->whereIn('a.jenis', DB::table('penyetuju_aset')->where('user_id', $user->id)->select('jenis'));

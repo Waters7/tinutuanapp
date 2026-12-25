@@ -37,12 +37,16 @@ class PanelAset
     public function index(Request $r)
     {
         $user = $r->user();
-        $petugasAset = $user->hasAnyRole(['admin_umum', 'super_admin']);
+        $semuaAset = $user->hasAnyRole(['admin_umum', 'super_admin']);
+        $petugasAset = $semuaAset || $user->hasRole('unit_bisnis');
         $data = Peminjaman::with(['aset', 'tagihan'])->latest('id');
-        if (! $petugasAset) {
+        if (! $semuaAset) {
             $jenis = DB::table('penyetuju_aset')->where('user_id', $user->id)->pluck('jenis');
             $data->where(function ($q) use ($jenis, $user) {
                 $q->whereHas('aset', fn ($a) => $a->whereIn('jenis', $jenis));
+                if ($user->hasRole('unit_bisnis')) {
+                    $q->orWhere('jenis', 'sewa');
+                }
                 if ($user->hasRole('keuangan')) {
                     $q->orWhereHas('tagihan');
                 }
@@ -84,7 +88,7 @@ class PanelAset
         $konflik = $r->has('kode') ? [] : $this->daftarBentrok($daftar->getCollection());
         $p = $r->filled('pilih') ? (clone $grup[$tab])->find($r->integer('pilih')) : null;
         $p ??= $daftar->first();
-        $aksi = array_filter(['verifikasi', 'setujui', 'bayar'], fn ($a) => $p && KelolaPinjaman::boleh($user, $p, $a));
+        $aksi = array_filter(['verifikasi', 'setujui', 'bayar', 'pakai'], fn ($a) => $p && KelolaPinjaman::boleh($user, $p, $a));
         $pengembalian = $petugasAset && $p?->status === Status::Dikembalikan
             ? DB::table('pengembalian')->where('peminjaman_id', $p->id)->whereNull('deleted_at')->first()
             : null;
@@ -152,19 +156,19 @@ class PanelAset
             'nama' => 'required|string|max:150', 'lokasi' => 'required|string|max:150', 'jenis' => ['required', Rule::in(Aset::JENIS)],
             'kapasitas' => 'nullable|integer|min:1|max:99999', 'unit_jumlah' => 'required|integer|min:1|max:9999',
             'foto' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:10240',
-            'harga' => 'required_if:bisa_disewa,1|nullable|integer|min:1|max:99999999999',
-            'satuan' => 'required|in:jam,hari', 'dasar_penetapan' => 'required_if:bisa_disewa,1|nullable|string|max:250',
+            'harga' => 'nullable|integer|min:1|max:99999999999',
+            'satuan' => 'required|in:jam,hari', 'dasar_penetapan' => 'required_with:harga|nullable|string|max:250',
         ]);
         DB::transaction(function () use ($r, $a, $d) {
             $a->fill($r->only('kode', 'nama', 'lokasi', 'jenis', 'kapasitas', 'unit_jumlah'));
-            foreach (['aktif', 'bisa_disewa', 'bisa_dipinjam'] as $flag) {
+            foreach (['aktif', 'bisa_disewa', 'bisa_dipinjam', 'tanya_kapasitas'] as $flag) {
                 $a->$flag = $r->boolean($flag);
             }
             if ($r->hasFile('foto')) {
                 $a->foto_path = unggah($d['foto'], 'aset');
             }
             $a->save();
-            if ($a->bisa_disewa) {
+            if ($a->bisa_disewa && isset($d['harga'])) {
                 $a->tarif()->updateOrCreate([], $r->only('harga', 'satuan', 'dasar_penetapan'));
             }
             audit('aset.simpan', ['kode' => $a->kode]);

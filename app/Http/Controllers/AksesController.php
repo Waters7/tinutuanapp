@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Master\Perangkat;
 use App\Http\Requests\MasukRequest;
 use App\Models\User;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,6 +14,22 @@ use Illuminate\Support\Facades\Storage;
 
 class AksesController extends Controller
 {
+    /** Bahasa yang tersedia di halaman awal. Halaman lain tetap berbahasa Indonesia. */
+    public const BAHASA = ['id' => 'Bahasa Indonesia', 'en' => 'English'];
+
+    public function beranda(Request $r): View|RedirectResponse
+    {
+        $pilihan = $r->query('bahasa');
+        if (is_string($pilihan) && isset(self::BAHASA[$pilihan])) {
+            return to_route('home')->withCookie(Cookie::forever('bahasa', $pilihan));
+        }
+        $bahasa = $r->cookie('bahasa');
+        $bahasa = is_string($bahasa) && isset(self::BAHASA[$bahasa]) ? $bahasa : 'id';
+        app()->setLocale($bahasa);
+
+        return view('akses.beranda', compact('bahasa'));
+    }
+
     public function masuk(MasukRequest $r)
     {
         if (! Auth::attempt($r->validated() + ['aktif' => true])) {

@@ -87,8 +87,8 @@ it('membuat pengguna baru yang dapat masuk dan mewajibkan loket untuk petugas lo
 });
 
 it('mengantar petugas dari halaman depan ke formulir catatan setelah masuk', function (): void {
-    $tautan = ['/panel/terima-paket', '/panel/surat', '/panel/kunjungan/vip'];
-    $halaman = $this->get('/')->assertOk();
+    $tautan = ['/panel/surat', '/panel/kunjungan/vip'];
+    $halaman = $this->get('/')->assertOk()->assertSee('href="/terima-paket"', false);
     foreach ($tautan as $url) {
         $halaman->assertSee('href="'.$url, false);
         $this->get($url)->assertRedirect('/login');

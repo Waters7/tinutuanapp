@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\DB;
 
 class Paket extends Transaksi
 {
+    public const LOKASI = ['Kampus Malalayang', 'Kampus Parigi 7', 'Kampus Perkamil'];
+
+    public const PENERIMA = ['security' => 'Security', 'resepsionis' => 'Resepsionis'];
+
     protected $table = 'paket';
 
     protected $casts = ['tiba_pada' => 'datetime', 'diambil_pada' => 'datetime', 'wa_dikirim_pada' => 'datetime', 'wa_pengingat_terakhir' => 'datetime'];
@@ -27,9 +31,9 @@ class Paket extends Transaksi
         return $this->tiba_pada->tz('Asia/Makassar')->translatedFormat('j F Y H.i').' WITA';
     }
 
-    /** @return array{nama: ?string, tiba: string, kode: string} */
+    /** @return array{nama: ?string, tiba: string, kode: string, lokasi: string} */
     public function isiPesan(): array
     {
-        return ['nama' => $this->nama_penerima, 'tiba' => $this->waktuTiba(), 'kode' => $this->kode];
+        return ['nama' => $this->nama_penerima, 'tiba' => $this->waktuTiba(), 'kode' => $this->kode, 'lokasi' => $this->lokasi ?? 'Layanan Terpadu'];
     }
 }

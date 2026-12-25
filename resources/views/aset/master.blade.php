@@ -28,12 +28,13 @@
 @endforeach
 <label>Jenis<select name="jenis">@foreach(\App\Domain\Aset\Aset::JENIS as $j)<option @selected($a->jenis===$j)>{{ $j }}</option>@endforeach</select></label>
 <label>Foto<input type="file" name="foto" accept="image/*"></label>
-@foreach(['aktif'=>'Aktif','bisa_dipinjam'=>'Bisa dipinjam','bisa_disewa'=>'Bisa disewa'] as $flag=>$label)
-<label><input style="width:auto" type="checkbox" name="{{ $flag }}" value="1" @checked($a->$flag ?? ($flag!=='bisa_disewa'))> {{ $label }}</label>
+@foreach(['aktif'=>'Aktif','bisa_dipinjam'=>'Bisa dipinjam','bisa_disewa'=>'Bisa disewa','tanya_kapasitas'=>'Tanyakan kapasitas yang dibutuhkan'] as $flag=>$label)
+<label><input style="width:auto" type="checkbox" name="{{ $flag }}" value="1" @checked($a->$flag ?? (! in_array($flag,['bisa_disewa','tanya_kapasitas'])))> {{ $label }}</label>
 @endforeach
 <label>Tarif sewa (Rp)<input name="harga" type="number" value="{{ old('harga',$a->tarif?->harga) }}"></label>
 <label>Per<select name="satuan"><option>hari</option><option @selected($a->tarif?->satuan==='jam')>jam</option></select></label>
 <label>Dasar penetapan<input name="dasar_penetapan" value="{{ old('dasar_penetapan',$a->tarif?->dasar_penetapan) }}"></label>
+<p class="muted" style="grid-column:1/-1">Tarif boleh dikosongkan. Unit Bisnis mengisinya saat memeriksa permohonan sewa pertama.</p>
 <button class="btn">Simpan aset</button>
 </div></form>
 </div>
