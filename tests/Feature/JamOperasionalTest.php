@@ -55,19 +55,19 @@ it('menolak jam yang tidak berurutan dan pengguna tanpa izin', function (array $
     'istirahat setelah tutup' => [['istirahat_selesai' => '17:00']],
 ]);
 
-it('menampilkan keadaan loket menurut hari dan jam', function (string $saat, bool $buka, string $pesan): void {
+it('menampilkan keadaan loket menurut hari dan jam', function (string $saat, string $status, string $pesan): void {
     DB::table('kalender_akademik')->insert(['judul' => 'Libur uji', 'jenis' => 'libur', 'mulai' => '2027-01-11', 'selesai' => '2027-01-11', 'memblokir_layanan' => true, 'sumber' => 'manual', 'warna' => '#112233']);
     $this->travelTo(now('Asia/Makassar')->parse($saat, 'Asia/Makassar'));
 
-    expect(Layanan::status()['operasional'])->toBe(compact('buka', 'pesan'));
-    $this->get('/')->assertOk()->assertSee($pesan);
+    expect(Layanan::status()['operasional'])->toBe(['buka' => $status === 'buka', 'status' => $status, 'pesan' => $pesan]);
+    $this->get('/')->assertOk()->assertSee($pesan)->assertSee('class="keadaan '.$status.'">'.ucfirst($status), false);
 })->with([
-    'belum buka' => ['2027-01-04 07:30', false, 'Loket belum buka. Buka pukul 08.00'],
-    'pagi' => ['2027-01-04 08:00', true, 'Loket buka sampai pukul 12.00'],
-    'istirahat Senin' => ['2027-01-04 12:00', false, 'Loket istirahat. Buka lagi pukul 13.00'],
-    'istirahat Jumat' => ['2027-01-08 11:30', false, 'Loket istirahat. Buka lagi pukul 13.00'],
-    'sore hari kerja' => ['2027-01-04 16:00', false, 'Loket tutup. Buka lagi besok pukul 08.00'],
-    'melewati akhir pekan dan libur' => ['2027-01-08 16:30', false, 'Loket tutup. Buka lagi Selasa, 12 Januari pukul 08.00'],
+    'belum buka' => ['2027-01-04 07:30', 'tutup', 'Loket belum buka. Buka pukul 08.00'],
+    'pagi' => ['2027-01-04 08:00', 'buka', 'Loket buka sampai pukul 12.00'],
+    'istirahat Senin' => ['2027-01-04 12:00', 'istirahat', 'Loket istirahat. Buka lagi pukul 13.00'],
+    'istirahat Jumat' => ['2027-01-08 11:30', 'istirahat', 'Loket istirahat. Buka lagi pukul 13.00'],
+    'sore hari kerja' => ['2027-01-04 16:00', 'tutup', 'Loket tutup. Buka lagi besok pukul 08.00'],
+    'melewati akhir pekan dan libur' => ['2027-01-08 16:30', 'tutup', 'Loket tutup. Buka lagi Selasa, 12 Januari pukul 08.00'],
 ]);
 
 it('memasang tanggal merah sekali dan menutup booking pada tanggalnya', function (): void {

@@ -26,6 +26,9 @@ class RingkasanPanel
                 $jumlah[$url] = DB::table($tabel)->whereNull('deleted_at')->whereIn('status', $status);
             }
         }
+        if ($user->can('lihat cctv')) {
+            $jumlah['/panel/cctv'] = DB::table('akses_cctv')->whereNull('deleted_at')->where('status', $user->can('setujui cctv') ? 'diajukan' : 'disetujui');
+        }
         if ($user->can('kelola booking') || $user->can('lihat booking sendiri')) {
             $jumlah['/panel/booking'] = DB::table('booking')->whereNull('deleted_at')->where('status', 'menunggu')
                 ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('pegawai_tujuan_id', $user->pegawai_id));

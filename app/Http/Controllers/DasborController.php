@@ -25,8 +25,8 @@ class DasborController
     {
         $user = $r->user();
         $hari = CarbonImmutable::now('Asia/Makassar');
-        $peran = ucwords(str_replace('_', ' ', $user->getRoleNames()->first() ?? ''));
-        $ringkas = $user->hasRole('pimpinan') && ! $user->hasAnyRole(['admin_layanan', 'super_admin']);
+        $peran = $user->namaPeran();
+        $ringkas = $user->hanyaAgregat();
         $lencana = $this->panel->lencana($user);
         $kartu = [];
         $janji = $kejadian = $pinjam = $loket = $antrian = collect();
@@ -69,6 +69,9 @@ class DasborController
                 ->select(['k.id', 'k.kategori', 'k.tingkat', 'k.lokasi', 'k.waktu_kejadian', 'pos.nama as pos', 'b.nomor'])
                 ->selectSub(DB::table('foto_kejadian')->whereColumn('laporan_kejadian_id', 'k.id')->whereNull('deleted_at')->selectRaw('count(*)'), 'foto')
                 ->latest('k.waktu_kejadian')->limit(3)->get();
+        }
+        if ($user->hasRole('ketua_tim')) {
+            $kartu[] = ['Akses CCTV perlu konfirmasi', $lencana['/panel/cctv'], 'Anda penanggung jawabnya', 'amber', route('cctv.panel', ['status' => 'diajukan'])];
         }
         if ($user->canAny(['lihat peminjaman', 'lihat pinjam'])) {
             $pinjam = $this->panel->peminjaman($user, $hari);

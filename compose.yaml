@@ -1,0 +1,62 @@
+name: tinutuan
+
+x-aplikasi: &aplikasi
+  image: tinutuan:terbaru
+  restart: unless-stopped
+  env_file: ${TINUTUAN_ENV:-.env}
+  volumes:
+    - berkas:/app/storage/app
+  depends_on:
+    db:
+      condition: service_healthy
+  logging: &catatan
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  web:
+    <<: *aplikasi
+    build: .
+    # Hanya untuk Nginx di server yang sama. HTTPS ditangani Nginx.
+    ports:
+      - "127.0.0.1:${PORT_LOKAL:-8088}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  antrean:
+    <<: *aplikasi
+    command: ["php", "artisan", "queue:work", "database", "--sleep=3", "--tries=3", "--timeout=60", "--max-time=3600"]
+    stop_grace_period: 90s
+
+  penjadwal:
+    <<: *aplikasi
+    command: ["php", "artisan", "schedule:work"]
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=+00:00", "--innodb-buffer-pool-size=256M", "--performance-schema=OFF"]
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:?}
+      MYSQL_USER: ${DB_USERNAME:?}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?}
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysqladmin ping -h 127.0.0.1 -u $$MYSQL_USER --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    logging: *catatan
+
+volumes:
+  berkas:
+  data:

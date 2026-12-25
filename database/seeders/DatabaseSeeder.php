@@ -50,19 +50,21 @@ class DatabaseSeeder extends Seeder
             return;
         }
         $hash = Hash::make($sandi);
-        $nama = ['Adrian Roring', 'Lidya Mandagi', 'Rani Lumentut', 'Johan Kaunang', 'Dewi Tumbelaka', 'Grace Mamahit', 'Ferry Wenas', 'Maya Warouw', 'Andre Pangemanan', 'Rina Sumual', 'Yanto Kairupan', 'Nita Langi', 'Stevi Rumondor'];
-        $roles = array_merge(array_diff(array_keys(RoleSeeder::PERAN), ['unit_bisnis']), ['petugas_loket', 'petugas_loket', 'unit_bisnis']);
+        // Akun uji langsung lengkap. Akun lokal melengkapinya sendiri saat pertama masuk.
+        $lengkap = $test ? ['pertanyaan_keamanan' => 'hewan', 'jawaban_keamanan' => Hash::make('milo'), 'sandi_diganti_pada' => now(), 'foto_path' => 'pengguna/contoh.jpg'] : [];
+        $nama = ['Adrian Roring', 'Lidya Mandagi', 'Rani Lumentut', 'Johan Kaunang', 'Dewi Tumbelaka', 'Grace Mamahit', 'Ferry Wenas', 'Maya Warouw', 'Andre Pangemanan', 'Rina Sumual', 'Yanto Kairupan', 'Nita Langi', 'Stevi Rumondor', 'Deni Lasut', 'Meity Tangkudung'];
+        $roles = array_merge(array_diff(array_keys(RoleSeeder::PERAN), ['unit_bisnis', 'security', 'ketua_tim']), ['petugas_loket', 'petugas_loket', 'unit_bisnis', 'security', 'ketua_tim']);
         foreach ($roles as $i => $role) {
             $nip = 'DEMO'.str_pad($i + 1, 4, '0', STR_PAD_LEFT);
             $loket = match ($i) {
                 3 => 1,10 => 2,11 => 3,default => null
             };
             $jabatan = match ($i) {
-                0 => 'Wakil Direktur I',7 => 'Ketua Jurusan Gizi',9 => 'Kepala Subbag Umum',default => ucwords(str_replace('_', ' ', $role))
+                0 => 'Wakil Direktur I',7 => 'Ketua Jurusan Gizi',9 => 'Kepala Subbag Umum',14 => User::PERAN['ketua_tim'][0],default => ucwords(str_replace('_', ' ', $role))
             };
-            DB::table('pegawai')->insertOrIgnore(['nip' => $nip, 'nama' => $nama[$i], 'jabatan' => $jabatan, 'unit_kerja_id' => $i === 7 ? 2 : 1, 'is_security' => $i === 6] + $stamp);
+            DB::table('pegawai')->insertOrIgnore(['nip' => $nip, 'nama' => $nama[$i], 'jabatan' => $jabatan, 'unit_kerja_id' => $i === 7 ? 2 : 1, 'is_security' => in_array($i, [6, 13], true)] + $stamp);
             $email = ($i === 0 ? 'admin' : $role.($i >= 10 ? $loket : '')).'@tinutuan.test';
-            $user = User::firstOrCreate(compact('email'), ['name' => $nama[$i], 'password' => $hash, 'pegawai_id' => DB::table('pegawai')->where('nip', $nip)->value('id'), 'loket_id' => $loket, 'aktif' => true]);
+            $user = User::firstOrCreate(compact('email'), ['name' => $nama[$i], 'password' => $hash, 'pegawai_id' => DB::table('pegawai')->where('nip', $nip)->value('id'), 'loket_id' => $loket, 'aktif' => true] + $lengkap);
             if ($user->wasRecentlyCreated) {
                 $user->assignRole($role);
             }

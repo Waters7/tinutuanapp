@@ -1,0 +1,1 @@
+@if($kode)<span class="baca">{{ $kode }}</span>@foreach(mb_str_split($kode) as $i => $huruf)<span class="keping" aria-hidden="true" style="--i:{{ $i }}">{{ $huruf }}</span>@endforeach @else<span class="kosong">{{ __('Belum ada') }}</span>@endif

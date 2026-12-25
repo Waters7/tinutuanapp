@@ -33,12 +33,8 @@ class Rekap
         $tanggal = $filter['tanggal'] ?? Layanan::hari();
         $kelompok = $filter['kelompok'] ?? 'kategori';
         $waktu = CarbonImmutable::parse($tanggal, 'Asia/Makassar');
-        [$awal, $akhir] = match ($periode) {
-            'tahunan' => [$waktu->startOfYear(), $waktu->endOfYear()],
-            'bulanan' => [$waktu->startOfMonth(), $waktu->endOfMonth()],
-            default => [$waktu->startOfDay(), $waktu->endOfDay()],
-        };
-        $ringkas = $request->user()->hasRole('pimpinan') && ! $request->user()->hasAnyRole(['admin_layanan', 'super_admin']);
+        [$awal, $akhir] = RekapLayanan::rentang($periode, $waktu);
+        $ringkas = $request->user()->hanyaAgregat();
         $judul = $awal->translatedFormat(match ($periode) {
             'tahunan' => 'Y',
             'bulanan' => 'F Y',

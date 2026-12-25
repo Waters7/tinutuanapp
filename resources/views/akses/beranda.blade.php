@@ -2,6 +2,7 @@
 @section('publik','1')
 @section('title', __('Layanan Terpadu'))
 @push('styles')
+<link href="/loket-3d.css" rel="stylesheet">
 <link href="/beranda.css" rel="stylesheet">
 @endpush
 @section('content')
@@ -20,6 +21,7 @@ $datang = [
 $status = [
     ['/antrian/cek', 'queue-list', __('Nomor antrian'), __('Posisi dan perkiraan waktu tunggu')],
     ['/booking/status', 'qr-code', __('Booking antrian'), __('QR kedatangan, nomor antrian dan pembatalan')],
+    ['/cctv', 'video-camera', __('Akses CCTV'), __('Ajukan melihat rekaman atau cek pengajuan Anda')],
     ['/legalisir/cek', 'academic-cap', __('Legalisir'), __('Apakah dokumen sudah siap diambil')],
 ];
 $catatan = [
@@ -41,13 +43,13 @@ $catatan = [
         <div class="pemandangan" id="pemandangan" hidden><canvas aria-hidden="true"></canvas><button type="button" class="jeda" id="jeda" aria-pressed="false" data-putar="{{ __('Putar animasi') }}" data-jeda="{{ __('Jeda animasi') }}">{{ __('Jeda animasi') }}</button></div>
         <div class="wrap"><div class="sapa">
             <h1>{{ __('Layanan Terpadu Poltekkes Kemenkes Manado') }}</h1>
-            <p>{{ __('Legalisir, ijazah, dan keperluan umum dilayani di satu tempat. Pilih jadwal kedatangan lebih dulu agar tidak perlu menunggu lama.') }}</p>
+            <p>{{ __('Macam-macam keperluan umum dilayani di satu tempat. Pilih jadwal kedatangan lebih dulu agar tidak perlu menunggu lama.') }}</p>
             <div class="utama">
                 @if($kiosk)<a class="btn" href="/kiosk">{{ __('Isi buku tamu') }}</a>@endif
                 <a class="btn {{ $kiosk ? 'secondary' : '' }}" href="/booking">{{ __('Booking antrian') }}</a>
                 @unless($kiosk)<a class="btn secondary" href="/antrian/cek">{{ __('Cek nomor antrian') }}</a>@endunless
             </div>
-            <p class="jam"><strong id="waktu">{{ now('Asia/Makassar')->format($bahasa === 'id' ? 'H.i' : 'H:i') }} WITA</strong> {{ now('Asia/Makassar')->locale($bahasa)->translatedFormat('l, j F Y') }}<br>{{ \App\Domain\Master\JamOperasional::keadaan($bahasa)['pesan'] }}</p>
+            <p class="jam"><strong id="waktu">{{ now('Asia/Makassar')->format($bahasa === 'id' ? 'H.i' : 'H:i') }} WITA</strong> {{ now('Asia/Makassar')->locale($bahasa)->translatedFormat('l, j F Y') }}</p>
         </div></div>
     </section>
     <div id="panggung"><livewire:antrian-lobi/></div>
@@ -66,7 +68,7 @@ $catatan = [
             </div>
         </section>
         <section class="cek">
-            <h2>{{ __('Cek status') }}</h2>
+            <h2>{{ __('Pengajuan dan status') }}</h2>
             <div class="baris">
                 @foreach($status as [$url, $ikon, $nama, $teks])
                 <a href="{{ $url }}"><i><x-dynamic-component :component="'heroicon-o-'.$ikon" width="24" aria-hidden="true"/></i><span><strong>{{ $nama }}</strong>{{ $teks }}</span><x-heroicon-o-chevron-right class="lanjut" width="20" aria-hidden="true"/></a>
@@ -98,5 +100,5 @@ setInterval(()=>document.getElementById('waktu').textContent=formatter.format(ne
     panggung.addEventListener('pointerleave',()=>miring(0,0));
 }
 </script>
-<script src="/manado-3d.js" defer></script>
+<script src="/gedung-3d.js" defer></script>
 @endsection

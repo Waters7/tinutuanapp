@@ -21,9 +21,10 @@ class RekapLayanan
         'tiket' => 'Tiket pegawai',
         'peminjaman' => 'Peminjaman dan sewa',
         'keamanan' => 'Keamanan',
+        'cctv' => 'Akses CCTV',
     ];
 
-    private const SUMBER = [
+    public const SUMBER = [
         'kunjungan' => ['kunjungan', 'waktu_masuk', 'pengunjung_id', 'Waktu masuk'],
         'booking' => ['booking', 'created_at', 'pengunjung_id', 'Tanggal pengajuan'],
         'legalisir' => ['legalisir', 'created_at', 'mahasiswa_alumni_id', 'Tanggal pengajuan'],
@@ -31,16 +32,27 @@ class RekapLayanan
         'tiket' => ['tiket', 'created_at', 'pemohon_id', 'Tanggal pengajuan'],
         'peminjaman' => ['peminjaman', 'mulai', 'pemohon_id', 'Awal pemakaian'],
         'keamanan' => ['laporan_kejadian', 'waktu_kejadian', 'nama_petugas', 'Waktu kejadian'],
+        'cctv' => ['akses_cctv', 'created_at', 'no_wa', 'Tanggal pengajuan'],
     ];
+
+    /** @return array{CarbonImmutable, CarbonImmutable} */
+    public static function rentang(string $periode, CarbonImmutable $waktu): array
+    {
+        return match ($periode) {
+            'tahunan' => [$waktu->startOfYear(), $waktu->endOfYear()],
+            'bulanan' => [$waktu->startOfMonth(), $waktu->endOfMonth()],
+            default => [$waktu->startOfDay(), $waktu->endOfDay()],
+        };
+    }
 
     /** @return array<string, string> */
     public function pilihan(User $user): array
     {
-        if ($user->hasRole('super_admin') || ($user->hasRole('pimpinan') && ! $user->hasRole('admin_layanan'))) {
+        if ($user->hasAnyRole(['super_admin', 'ketua_tim']) || $user->hanyaAgregat()) {
             return self::MODUL;
         }
 
-        return array_diff_key(self::MODUL, ['peminjaman' => true, 'keamanan' => true]);
+        return array_diff_key(self::MODUL, ['peminjaman' => true, 'keamanan' => true, 'cctv' => true]);
     }
 
     /**

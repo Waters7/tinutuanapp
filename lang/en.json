@@ -6,7 +6,6 @@
     "Jeda animasi": "Pause animation",
     "Putar animasi": "Play animation",
     "Layanan Terpadu Poltekkes Kemenkes Manado": "Poltekkes Kemenkes Manado Integrated Services",
-    "Legalisir, ijazah, dan keperluan umum dilayani di satu tempat. Pilih jadwal kedatangan lebih dulu agar tidak perlu menunggu lama.": "Document legalization, diplomas and general enquiries in one place. Choose your arrival time in advance to avoid a long wait.",
     "Isi buku tamu": "Sign the guest book",
     "Booking antrian": "Book a queue slot",
     "Cek nomor antrian": "Check queue number",
@@ -46,5 +45,12 @@
     "Loket tutup. Buka lagi besok pukul :jam": "Counters are closed. Reopening tomorrow at :jam",
     "Loket tutup. Buka lagi :hari pukul :jam": "Counters are closed. Reopening on :hari at :jam",
     "Loket tutup": "Counters are closed",
-    "Foto, lokasi kampus dan penerima, tanpa login": "Photo, campus location and recipient, no login needed"
+    "Foto, lokasi kampus dan penerima, tanpa login": "Photo, campus location and recipient, no login needed",
+    "Macam-macam keperluan umum dilayani di satu tempat. Pilih jadwal kedatangan lebih dulu agar tidak perlu menunggu lama.": "All kinds of general needs, served in one place. Choose your arrival time in advance to avoid a long wait.",
+    "Buka": "Open",
+    "Istirahat": "On break",
+    "Tutup": "Closed",
+    "Akses CCTV": "CCTV access",
+    "Ajukan melihat rekaman atau cek pengajuan Anda": "Request footage or check your request",
+    "Pengajuan dan status": "Requests and status"
 }

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'accepted' => ':attribute perlu disetujui.',
     'required' => ':attribute wajib diisi.',
     'required_if' => ':attribute wajib diisi untuk pilihan ini.',
     'required_without' => ':attribute wajib diisi.',
@@ -29,5 +30,5 @@ return [
     'max' => ['array' => 'Pilih maksimal :max entri untuk :attribute.', 'file' => 'Ukuran :attribute maksimal :max KB.', 'numeric' => ':attribute maksimal :max.', 'string' => ':attribute maksimal :max karakter.'],
     'min' => ['array' => 'Pilih setidaknya :min entri untuk :attribute.', 'file' => 'Ukuran :attribute minimal :min KB.', 'numeric' => ':attribute minimal :min.', 'string' => ':attribute minimal :min karakter.'],
     'between' => ['numeric' => ':attribute harus antara :min dan :max.', 'string' => ':attribute harus terdiri dari :min sampai :max karakter.'],
-    'attributes' => ['lokasi' => 'Lokasi', 'diterima_sebagai' => 'Penerima paket', 'kepada' => 'Kepada', 'pengantar' => 'Diserahkan oleh', 'ada_tamu' => 'Pertanyaan tamu', 'tamu.*.nama' => 'Nama tamu', 'tamu.*.asal' => 'Asal tamu', 'tamu.*.identitas' => 'Identitas tamu', 'nama' => 'Nama', 'password' => 'Kata sandi', 'email' => 'Email', 'nim' => 'NIM', 'no_wa' => 'Nomor WhatsApp', 'pegawai_tujuan_id' => 'Pegawai tujuan', 'loket_id' => 'Loket', 'pin' => 'PIN', 'foto' => 'Foto', 'file' => 'Berkas', 'jenis_layanan_id' => 'Jenis layanan', 'jenis' => 'Jenis', 'jadwal_usulan' => 'Jadwal usulan', 'keperluan' => 'Keperluan'],
+    'attributes' => ['lokasi' => 'Lokasi', 'diterima_sebagai' => 'Penerima paket', 'kepada' => 'Kepada', 'pengantar' => 'Diserahkan oleh', 'ada_tamu' => 'Pertanyaan tamu', 'tamu.*.nama' => 'Nama tamu', 'tamu.*.asal' => 'Asal tamu', 'tamu.*.identitas' => 'Identitas tamu', 'nama' => 'Nama', 'password' => 'Kata sandi', 'email' => 'Email', 'nim' => 'NIM', 'no_wa' => 'Nomor WhatsApp', 'pegawai_tujuan_id' => 'Pegawai tujuan', 'loket_id' => 'Loket', 'pin' => 'PIN', 'foto' => 'Foto', 'file' => 'Berkas', 'jenis_layanan_id' => 'Jenis layanan', 'jenis' => 'Jenis', 'jadwal_usulan' => 'Jadwal usulan', 'keperluan' => 'Keperluan', 'instansi' => 'Unit atau instansi', 'titik' => 'Titik kamera', 'mulai' => 'Waktu mulai', 'selesai' => 'Waktu selesai', 'bentuk' => 'Bentuk akses', 'surat' => 'Surat pengantar', 'setuju' => 'Persetujuan penggunaan rekaman', 'catatan' => 'Catatan'],
 ];

@@ -10,8 +10,8 @@ TINUTUAN melayani satu kampus dengan satu basis kode dan satu basis data. Slogan
 - Logika bisnis dikelompokkan dalam `app/Domain`. Nama tabel dan kolom bisnis berbahasa Indonesia. Gunakan status terdefinisi, transaksi dan penguncian baris pada nomor urut, serta indeks untuk pencarian menurut kode, status, waktu dan relasi.
 - Penomoran dikelola terpusat. Awalan dan format disimpan di pengaturan. Perubahan format harus dapat diaudit. Pengujian perlu mencakup permintaan bersamaan dan pergantian hari atau tahun.
 - Logo TINUTUAN berupa mangkuk berisi labu, daun dan jagung, tersimpan di `public/brand` dalam versi berwarna, putih dan ikon. Logo Kemenkes Poltekkes Manado tetap ditampilkan.
-- Halaman awal mengelompokkan layanan menurut keperluan: datang dan sewa, cek status, serta catatan petugas berisi terima paket, surat, tamu VIP dan laporan kejadian. Terima paket dapat diisi tanpa login. Catatan petugas lainnya memerlukan login atau PIN. Halaman awal tersedia dalam Bahasa Indonesia sebagai bawaan dan English, dengan terjemahan di `lang/en.json`. Halaman lain berbahasa Indonesia. Tombol booking antrian selalu tersedia, sedangkan buku tamu hanya muncul di perangkat resepsionis yang terdaftar. Halaman awal berlatar putih dengan panorama 3D Teluk Manado yang memuat Gunung Manado Tua, Pulau Bunaken dan perahu bercadik. Laut beriak pelan, sudut pandang bergeser mengikuti kursor, animasi dapat dijeda dan diam bila pengguna memilih gerakan minimal. Menu staf dikelompokkan per jenis pekerjaan sesuai hak akses.
-- Plus Jakarta Sans, hijau `#1F6B4A`, aksen `#F2B33D`, teks `#14211B`, latar `#F2F4F1`, radius kartu 16–24 px. Kiosk mulai 1024 × 768 dengan target sentuh minimal 64 px dan kembali otomatis setelah idle 60 detik. Layar lobi 16∶9 memakai latar gelap dan nomor panggilan minimal 180 px. Halaman ponsel diuji pada lebar 390 px dengan tombol utama mudah dijangkau di bawah.
+- Halaman awal mengelompokkan layanan menurut keperluan: datang dan sewa, cek status, serta catatan petugas berisi terima paket, surat, tamu VIP dan laporan kejadian. Terima paket dapat diisi tanpa login. Catatan petugas lainnya memerlukan login atau PIN. Halaman awal tersedia dalam Bahasa Indonesia sebagai bawaan dan English, dengan terjemahan di `lang/en.json`. Halaman lain berbahasa Indonesia. Tombol booking antrian selalu tersedia, sedangkan buku tamu hanya muncul di perangkat resepsionis yang terdaftar. Halaman awal berlatar putih dengan maket 3D gedung direktorat Poltekkes Kemenkes Manado. Bayangan matahari dan daun palem bergerak pelan, sudut pandang bergeser mengikuti kursor, animasi dapat dijeda dan diam bila pengguna memilih gerakan minimal. Menu staf dikelompokkan per jenis pekerjaan sesuai hak akses.
+- Plus Jakarta Sans, hijau `#1F6B4A`, aksen `#F2B33D`, teks `#14211B`, latar `#F2F4F1`, radius kartu 16–24 px. Halaman awal dan buku tamu menampilkan penanda Buka, Istirahat atau Tutup menurut jam operasional dan hari libur. Kiosk memakai tombol kategori putih bergaris halus yang berubah hijau saat disentuh dan maket gedung yang sama dengan halaman awal, mulai 1024 × 768 dengan target sentuh minimal 64 px dan kembali otomatis setelah idle 60 detik. Layar lobi 16∶9 memakai latar gelap dan nomor panggilan minimal 180 px. Halaman ponsel diuji pada lebar 390 px dengan tombol utama mudah dijangkau di bawah.
 
 ## Peran dan batas akses
 
@@ -23,11 +23,13 @@ TINUTUAN melayani satu kampus dengan satu basis kode dan satu basis data. Slogan
 | petugas_loket | Antrian loket penugasan dan proses legalisir |
 | admin_umum | Aset, tarif, verifikasi peminjaman internal, serah terima dan pengembalian |
 | keuangan | Verifikasi pembayaran sewa |
-| kepala_keamanan | Tindak lanjut laporan dan cetak berita acara |
+| kepala_keamanan | Tindak lanjut laporan, cetak berita acara dan pemberian akses CCTV |
 | pegawai | Tiket bantuan, pengajuan pinjam, booking dan paket miliknya |
-| pimpinan | Dasbor dan laporan agregat, hanya baca |
+| pimpinan | Dashboard eksekutif dan laporan agregat, hanya baca |
 | pejabat_penyetuju | Keputusan untuk jenis aset yang ditugaskan |
 | unit_bisnis | Verifikasi, tarif awal, tawaran jadwal dan penolakan permohonan sewa dari pihak luar |
+| security | Terima dan serahkan paket, membaca laporan kejadian, mencatat pemberian akses CCTV yang disetujui |
+| ketua_tim | Ketua tim umum, humas dan kerja sama. Memutuskan pengajuan akses CCTV, dashboard eksekutif, laporan semua layanan dan data kunjungan |
 
 Buku tamu di `/kiosk` hanya terbuka di perangkat resepsionis yang didaftarkan super admin melalui kode sekali pakai yang berlaku 30 menit. Perangkat dapat dinonaktifkan kapan saja di `/panel/pengaturan`. Layar antrian terbuka tanpa login. Halaman hasil kunjungan pribadi hanya bisa dibuka dari sesi yang mendaftarkan kunjungan terakhir. Panel petugas loket tetap memerlukan login dan izin. Form keamanan memakai PIN pos. Halaman publik lain meliputi booking, cek antrian, kalender, sewa dan pemantauan permohonan terkait. Pemeriksaan akses dilakukan pada server, termasuk hak atas catatan dan berkas tertentu.
 
@@ -41,6 +43,7 @@ Buku tamu di `/kiosk` hanya terbuka di perangkat resepsionis yang didaftarkan su
 - Libur nasional dan cuti bersama tersimpan di `config/libur.php` dan dipasang sekali dari Agenda akademik sebagai hari tutup. Pengelola dapat mengubah atau menghapusnya.
 - Jam operasional loket diatur per hari di `/panel/pengaturan`. Awalnya Senin–Jumat 08.00–16.00, istirahat Senin–Kamis 12.00–13.00 dan Jumat 11.30–13.00. Booking menawarkan jadwal setiap 30 menit di luar istirahat dan hari tutup. Halaman awal, kiosk, loket dan layar antrian menampilkan keadaan loket, tetapi pemanggilan nomor tidak dikunci.
 - Buku tamu dan janji temu menjadi satu alur. Di perangkat resepsionis pengunjung mendaftar langsung atau memindai QR booking. Dari luar, `/booking` menjadwalkan kedatangan untuk layanan terpadu atau untuk bertemu pegawai. Booking layanan langsung disetujui dengan batas tiga kedatangan per jam yang ditawarkan untuk tiap layanan, dan nomor antrian diberikan saat QR dipindai. Nomor dari booking memakai awalan B dan urutan sendiri, misalnya BL-001. Petugas loket dan admin layanan melihat booking yang sudah check-in di panel loket dan dapat mendahulukannya, dan tiap pilihan tercatat di riwayat. Halaman booking di ponsel pemohon lalu menampilkan nomor dan posisi antriannya. Pengajuan dibatasi lima per jam untuk tiap peramban dan 60 per jam untuk tiap jaringan. Janji dengan pegawai menunggu konfirmasi. Petugas menyetujui, menjadwal ulang atau menolak dengan alasan. Pemohon dapat membatalkan sebelum jadwal dimulai dengan mencocokkan nomor WhatsApp pengajuan, lalu jadwal dibuka kembali. Kode status dan QR memudahkan check-in. Resepsionis mencatat waktu keluar tamu pada hari kunjungan bila tidak ada nomor antrian yang masih aktif. Survei 1–5 dan rekap harian, bulanan, tahunan meliputi kategori, tujuan, waktu tunggu, durasi pelayanan dan nomor terlewat. Sediakan ekspor XLSX dan PDF. Panel kunjungan dapat disaring per tanggal WITA. Komentar survei hanya tampil di laporan bagi pengelola layanan, tidak bagi pimpinan dan tidak ikut ekspor. Petugas loket dapat meneruskan pengunjung ke loket lain dengan nomor baru pada kunjungan yang sama. Booking dapat disaring per tanggal jadwal.
+- QR booking, kunjungan dan peminjaman aset dapat dipindai langsung dengan kamera atau dibaca dari foto. Pemindaian kamera diproses di perangkat melalui `public/qr-baca.js`, termasuk di browser tanpa pembaca QR bawaan. Kamera hanya dapat dibuka lewat HTTPS atau localhost.
 
 ### B. Legalisir
 
@@ -53,6 +56,8 @@ Di `/panel/legalisir`, petugas memeriksa kelulusan dan penerbitan ijazah. Catat 
 ### D. Laporan keamanan
 
 Di `/lapor`, verifikasi PIN pos 4–6 digit, petugas, jenis dan tingkat kejadian, foto, waktu, lokasi, GPS jika diizinkan, kronologi serta pihak terkait. Pos kampus adalah Malalayang, Parigi 7 dan Perkamil dengan PIN masing-masing yang diisi di Pengaturan. Kategori jaga malam menanyakan tamu atau orang eksternal, asal dan pemeriksaan identitasnya, dan fotonya opsional. Batasi sepuluh laporan per jam per pos dan perangkat. Kejadian berat menghasilkan draf PDF yang bisa disunting, lampiran foto dan notifikasi kepala keamanan. Di `/panel/laporan-kejadian`, simpan catatan dari status baru melalui ditindaklanjuti hingga selesai. Kepala keamanan dapat mencari dan menyaring laporan, mencatat perkembangan tanpa menutup laporan, serta membuat berita acara untuk kejadian ringan atau sedang.
+
+Akses CCTV diajukan di `/cctv` tanpa login untuk melihat rekaman, meminta salinan atau memantau langsung. Pengajuan memuat pemohon, instansi, WhatsApp, kampus, titik kamera, rentang waktu, keperluan dan surat pengantar opsional. Hanya ketua tim umum, humas dan kerja sama yang dapat menyetujui atau menolak, dan penolakan memerlukan alasan. Super admin melihat semua pengajuan tanpa dapat memutuskan. Security dan kepala keamanan hanya melihat pengajuan yang disetujui, lalu mencatat pemberian aksesnya di `/panel/cctv`. Pemohon mengecek hasil di `/cctv/cek` dengan kode dan nomor WhatsApp.
 
 ### E. Peminjaman dan sewa
 
@@ -69,12 +74,18 @@ Di `/lapor`, verifikasi PIN pos 4–6 digit, petugas, jenis dan tingkat kejadian
 
 `/kalender` menyajikan ketersediaan ruangan mingguan dan bulanan dari permohonan, slot tentatif dan terkonfirmasi, tanpa nama pribadi atau telepon. Agenda akademik global atau per prodi dapat memblokir layanan booking dan peminjaman. Catat sumber agenda dan lindungi hasil sinkronisasi dari perubahan manual. Sediakan `/kalender/ruangan/{kode}.ics`, `/kalender/akademik.ics` dan `/kalender/semester.pdf`. Impor agenda melewati baris yang sudah ada.
 
+### H. Dashboard eksekutif
+
+`/panel/eksekutif` untuk ketua tim, pimpinan dan super admin menyajikan angka per hari, bulan atau tahun. Kunjungan dari booking yang check-in dihitung sebagai antrian online, selebihnya datang langsung, baik secara keseluruhan, menurut waktu maupun per layanan loket. Bagian semua layanan memuat jumlah masuk, selesai, berjalan dan ditolak atau batal serta pembanding periode sebelumnya. Periode berjalan dibandingkan dengan rentang yang sama. Bagi pimpinan, hitungan di bawah lima orang disembunyikan beserta rincian yang memungkinkannya dihitung balik.
+
 ## Integrasi dan tata kelola
 
 - Sumber sementara pegawai dan mahasiswa adalah impor Excel dengan kunci NIP dan NIM. PANADA bersifat opsional dengan cache 10 menit dan cadangan lokal. Pertahankan nomor ijazah manual. Hindari penyimpanan NIK, PIN ijazah dan tanggal lahir. Integrasi PANGI ditunda. Sinkronisasi agenda eksternal menunggu ketersediaan API resmi.
 - WhatsApp memakai tautan ke satu tab bernama `tinutuan_whatsapp` di desktop atau `wa.me` di ponsel. Normalisasi nomor Indonesia. Pembukaan tautan dicatat dan petugas menekan kirim. Email lingkungan lokal tidak dikirim keluar.
 - Validasi masukan, CSRF dan penyimpanan PIN dalam bentuk hash tetap berlaku. Batasi kiosk 30 permintaan, cek antrian 90 permintaan dan layar antrian 120 permintaan per menit per sesi. Setiap rute memakai penghitung sendiri. Pencarian NIM hanya mengembalikan nama serta kode prodi, maksimal 10 permintaan per menit per IP. Booking dan sewa masing-masing dibatasi lima pengajuan per jam per IP. Berkas privat beralamat acak dengan URL bertanda tangan, maksimal 10 MB per berkas, hanya JPG, PNG, WEBP, PDF dan XLSX. Batasi lebar foto 1.600 px.
-- Setiap staf dapat mengganti kata sandi di `/panel/akun` dan sesi di perangkat lain dikeluarkan.
+- Setiap staf dapat mengganti kata sandi di `/panel/akun` dan sesi di perangkat lain dikeluarkan. Masuk memakai nama pengguna atau email.
+- Saat pertama masuk, staf selain super admin wajib mengganti kata sandi, dan semua staf wajib mengisi pertanyaan keamanan. Admin layanan terpadu, resepsionis dan security juga wajib mengunggah foto. Menu lain terbuka setelah semuanya lengkap. Kewajiban ganti kata sandi berlaku lagi bila super admin mengaturnya.
+- `/lupa-sandi` memulihkan kata sandi dengan jawaban pertanyaan keamanan. Jawaban disimpan dalam bentuk hash dan pemulihan ditutup sehari setelah lima jawaban salah untuk satu akun.
 - Tombol masuk cepat sebagai super admin hanya ada saat `APP_ENV=local` dan halaman dibuka dari komputer yang menjalankan aplikasi. Server kampus wajib memakai `APP_ENV=production`.
 - Audit login, penghapusan, perubahan status, data master dan format penomoran. Catatan data master hanya memuat nama kolom, bukan isinya. Hapus foto wajah dan kejadian setelah satu tahun kecuali yang terkait berita acara. Sembunyikan hitungan di bawah lima orang pada agregat pimpinan.
 - Tiap daftar modul dapat diunduh ke Excel mengikuti hak akses, pencarian dan saringan yang dipakai, maksimal 5.000 baris. Setiap unduhan dicatat di riwayat.

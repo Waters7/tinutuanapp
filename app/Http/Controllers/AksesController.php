@@ -32,8 +32,10 @@ class AksesController extends Controller
 
     public function masuk(MasukRequest $r)
     {
-        if (! Auth::attempt($r->validated() + ['aktif' => true])) {
-            return back()->withInput($r->only('email'))->withErrors(['email' => 'Email atau kata sandi salah, atau akun tidak aktif.']);
+        $akun = mb_strtolower(trim($r->validated('email')));
+        $kolom = str_contains($akun, '@') ? 'email' : 'username';
+        if (! Auth::attempt([$kolom => $akun, 'password' => $r->validated('password'), 'aktif' => true])) {
+            return back()->withInput($r->only('email'))->withErrors(['email' => 'Nama pengguna, email atau kata sandi salah, atau akun tidak aktif.']);
         }
         $r->session()->regenerate();
 
@@ -84,6 +86,7 @@ class AksesController extends Controller
         abort_unless((int) $r->query('uid') === ($user?->id ?? 0), 403);
         $izin = match ($folder) {
             'aset' => true,
+            'pengguna' => $user !== null,
             'pengembalian','peminjaman','pembayaran' => $user?->can('lihat peminjaman') || $user?->can('lihat pinjam'),
             'paket' => $user?->can('lihat paket') || $user?->can('lihat paket sendiri'),
             'tiket' => $user?->can('lihat tiket') || $user?->can('lihat tiket sendiri'),

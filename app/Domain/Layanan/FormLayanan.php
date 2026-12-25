@@ -3,6 +3,7 @@
 namespace App\Domain\Layanan;
 
 use App\Domain\Integrasi\TautanWhatsapp;
+use App\Domain\Keamanan\AksesCctv;
 use App\Domain\Keamanan\Laporan;
 use App\Domain\Paket\Paket;
 use App\Domain\Tiket\Tiket;
@@ -65,6 +66,14 @@ class FormLayanan extends FormRequest
             ],
             'lapor.tindak' => ['catatan' => $panjang, 'status' => 'required|in:baru,ditindaklanjuti', 'catat' => 'nullable|boolean'],
             'lapor.draf' => ['isi' => 'required|string|max:15000'],
+            'cctv.kirim' => [
+                'nama' => $teks, 'instansi' => $teks, 'no_wa' => ['required', ...$hp], 'lokasi' => ['required', Rule::in(Paket::LOKASI)], 'titik' => $teks,
+                'bentuk' => ['required', Rule::in(array_keys(AksesCctv::BENTUK))], 'mulai' => 'required|date_format:Y-m-d\TH:i',
+                'selesai' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after:mulai', ...$this->input('bentuk') === 'langsung' ? [] : ['before_or_equal:'.now('Asia/Makassar')->format('Y-m-d\TH:i')]],
+                'keperluan' => 'required|string|min:10|max:2000', 'surat' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:10240', 'setuju' => 'accepted',
+            ],
+            'cctv.putuskan' => ['status' => 'required|in:disetujui,ditolak', 'catatan' => 'required_if:status,ditolak|nullable|string|max:1000'],
+            'cctv.serah' => ['catatan' => 'nullable|string|max:1000'],
             'tiket.baru' => [
                 'jenis' => ['required', Rule::in(array_keys(Tiket::JENIS))], 'rincian' => $panjang, 'tenggat' => 'required|in:hari_ini,besok,minggu_ini',
                 'mendesak' => 'nullable|boolean', 'lampiran' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf,xlsx|max:10240',

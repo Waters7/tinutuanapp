@@ -1,95 +1,102 @@
 @extends('kunjungan.base')
 @section('title','Pilih kategori')
 @push('styles')
+<link rel="stylesheet" href="/loket-3d.css">
 <style>
-.wrap{gap:20px;padding-bottom:30px}
-.judul{border-left:1px solid #C9D3CC;padding-left:18px}
-.judul p{font-size:12px;font-weight:600}
-.kategori{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:16px}
-.kategori a,.tautan{color:#14211B;transition:transform .15s}
-.kategori a{display:flex;flex-direction:column;justify-content:space-between;padding:22px;gap:24px;text-align:left}
-.kategori strong{font-size:clamp(18px,1.7vw,24px)}
-.kategori p{font-size:14px;margin-top:4px}
-.ikon{width:56px;height:56px;display:grid;place-items:center;border-radius:18px;flex:none}
-aside{width:clamp(300px,26.6vw,400px);gap:16px!important}
-.layan{background:#14211B;color:white;gap:14px}
-.layan .kicker{font-size:13px;color:#C8D4CD}
-.layan .kicker:before{content:'';display:inline-block;border-radius:50%;background:#5FD08A;width:8px;height:8px;margin-right:8px}
-.layan p{color:#A9B8B0;font-size:12px}
-.layanan{padding:11px 0;font-size:15px;border-bottom:1px solid #ffffff1f}
-.layanan:last-of-type{border:0}
-.layanan strong{font-size:30px;font-weight:800}
-.layanan:first-child strong{color:#F2B33D}
-.stat{margin-top:auto;gap:10px}
-.stat>div{padding:14px;background:#ffffff14;border-radius:16px;font-size:21px;font-weight:800}
-.tautan{padding:20px;border-radius:24px}
-.tautan b{font-size:19px}
-@media(hover:hover) and (prefers-reduced-motion:no-preference){.kategori a:hover,.tautan:hover{transform:translateY(-3px)}}
-@media(max-width:1120px){.wrap{padding:18px 24px 30px;gap:16px}.kategori a{padding:16px}.kategori{gap:12px}.judul p{max-width:270px}.tautan{padding:16px}.stat>div{padding:10px}.layan{padding:18px}.layanan{padding:8px 0}.judul p{font-size:11px}.tautan b{font-size:17px}}
-@media(max-width:900px){.kategori{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:16px}.kategori strong{font-size:16px}.kategori p{font-size:12px}.judul{padding-left:10px}.ikon{width:44px;height:44px;border-radius:14px}.kategori a{padding:14px;border-radius:18px}.judul p{display:none}}
+body{background:#e9f2ef}
+.wrap{padding:0;gap:0}
+.sampul{position:relative;overflow:hidden;background:#fff;padding:22px 40px 54px}
+.sampul>:not(.pemandangan){position:relative;z-index:1}
+.pemandangan{position:absolute;inset:0 0 28px auto;width:70%}
+.pemandangan canvas{width:100%;height:100%;display:block;background:linear-gradient(#cfe7ef,#eef7f8 62%,#fff);-webkit-mask-image:linear-gradient(90deg,transparent 8%,#0004 22%,#000 36%);mask-image:linear-gradient(90deg,transparent 8%,#0004 22%,#000 36%)}
+.jeda{position:absolute;right:40px;bottom:44px;min-height:44px;padding:6px 14px;border:0;border-radius:10px;background:#0b3a36b3;color:#fff;font-size:13px;font-weight:600}
+.sampul h1{margin-top:clamp(18px,3.4vh,40px);max-width:15ch;text-wrap:balance;font-size:clamp(34px,4vw,58px);font-weight:700;line-height:1.08}
+.sampul h1+p{margin-top:12px;max-width:34ch;font-size:clamp(16px,1.4vw,20px);color:#3f4f47}
+.jam-kiosk{background:#ffffffe0;box-shadow:0 4px 14px #0b3a3626}
+.isi{position:relative;z-index:1;flex:1;display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,25vw,390px);gap:24px;margin-top:-28px;padding:0 40px}
+.isi main{display:flex;flex-direction:column;gap:14px}
+.kategori{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(132px,1fr);gap:14px}
+.tuts{display:flex;color:#14211B;border:1px solid #CFDCD5;border-radius:14px;background:#fff;box-shadow:0 1px 2px #0b3a360d,0 14px 28px -20px #0b3a3659;transition:background-color .16s,border-color .16s,color .16s;-webkit-tap-highlight-color:transparent}
+.tuts strong{display:block;font-size:clamp(19px,1.7vw,25px);font-weight:700;letter-spacing:-.015em;line-height:1.25}
+.tuts p{font-size:15px;margin-top:3px;color:#4A5B52;transition:color .16s}
+.tuts:active,.tuts.utama{background:#17523C;border-color:#17523C;color:#fff}.tuts:active p,.tuts.utama p{color:#D3E6DC}.tuts.utama:active{background:#0F3F2E;border-color:#0F3F2E}
+.kategori .tuts{flex-direction:column;justify-content:space-between;gap:12px;padding:20px 22px}
+.kategori .ikon{align-self:flex-start;margin-left:-3px}
+.ikon{flex:none;display:grid;place-items:center;color:#1F6B4A;transition:color .16s}.ikon svg{width:38px;height:38px;stroke:currentColor;stroke-width:1.4}.tuts:active .ikon,.utama .ikon{color:#F2B33D}
+.pintas{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+.pintas .tuts{align-items:center;gap:16px;min-height:88px;padding:14px 20px}
+.layan{display:flex;flex-direction:column;gap:16px;padding:24px;border-radius:14px;color:#fff;background:#17523C;box-shadow:0 14px 28px -20px #0b3a3680}
+.layan h2{font-size:22px;font-weight:700}.layan p{color:#d3e6dc;font-size:14px}
+.layan ul{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;list-style:none;margin:0;padding:0}
+.layan li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;font-size:17px;font-weight:700}
+.layan li+li{border-top:1px solid #ffffff2e}
+.layan .layar{box-shadow:inset 0 4px 9px #000c,0 1px #ffffff4d;height:54px;min-width:108px}
+.stat{gap:10px}.stat>div{padding:12px 14px;background:#0003;border-radius:12px;font-size:21px;font-weight:700}
+.bawah{padding:12px 40px 8px}.bawah a{display:flex;align-items:center;min-height:64px;font-size:15px;font-weight:700}
+@media(hover:hover){.tuts:not(.utama):hover{border-color:#1F6B4A;background:#F3F9F6}.tuts.utama:hover{background:#124532}.tuts:not(.utama):hover:active{background:#17523C}}
+@media(prefers-reduced-motion:reduce){.tuts{transition:none}}
+@media(max-width:1120px){.sampul{padding:16px 24px 38px}.layan h2{font-size:19px;white-space:nowrap}.sampul h1{margin-top:14px}.jeda{right:24px;bottom:38px}.isi{padding:0 24px;gap:18px}.bawah{padding:0 24px}.kategori{grid-auto-rows:minmax(116px,1fr)}.kategori .tuts{padding:14px 16px}.tuts p{font-size:14px}.layan{padding:18px;gap:12px}.pintas .tuts{padding:12px 16px}}
+@media(max-width:900px){.isi{grid-template-columns:minmax(0,1fr)}.kategori{grid-template-columns:repeat(2,minmax(0,1fr))}.layan{margin-bottom:12px}}
+@media(max-width:600px){.sampul{padding:14px 16px 210px}.pemandangan{inset:auto 0 0;width:100%;height:190px}.pemandangan canvas{-webkit-mask-image:none;mask-image:none}.isi{padding:0 16px}.pintas{grid-template-columns:minmax(0,1fr)}.bawah{padding:8px 16px 0}.kategori .tuts{padding:14px}}
 </style>
 @endpush
 @section('content')
 @php
 $kartu = [
-    ['mahasiswa','Surat dan layanan akademik','#E3F1E8'],
-    ['alumni','Legalisir, ambil ijazah','#DDF1F0'],
-    ['camaba','Pendaftaran dan info SPMB','#E2ECF7'],
-    ['mitra','Instansi dan kerja sama','#FBF0D6'],
-    ['wali','Keluarga mahasiswa','#ECE8F6'],
-    ['tamu','Tamu undangan dan lainnya','#ECEFED'],
+    ['mahasiswa','Surat dan layanan akademik'],
+    ['alumni','Legalisir, ambil ijazah'],
+    ['camaba','Pendaftaran dan info SPMB'],
+    ['mitra','Instansi dan kerja sama'],
+    ['wali','Keluarga mahasiswa'],
+    ['tamu','Tamu undangan dan lainnya'],
 ];
 @endphp
 <div class="wrap">
-    <header class="row between">
-        <div class="row">
-            <img class="logo" src="/brand/logo.png" alt="Kemenkes Poltekkes Manado">
-            <div class="judul"><span class="brand">@include('layouts.tanda')</span><p>Macam-macam urusan dapat kami tangani</p></div>
-        </div>
-        <div class="row">
-            <img class="logo desktop" src="/brand/slogan.png" alt="Bergerak, Inovatif, Berdampak">
-            <div class="pill"><span style="font-size:20px" id="waktu"></span><span class="muted tiny phone-hide">{{ now('Asia/Makassar')->locale('id')->translatedFormat('l, j M') }}</span></div>
-        </div>
-    </header>
-    <div class="columns grow" style="display:flex;gap:24px">
-        <main class="grow stack" style="gap:24px">
-            <div><h1>Ada keperluan apa hari ini?</h1><p style="margin-top:8px;font-size:clamp(15px,1.4vw,20px)">Sentuh kategori Anda. Mahasiswa dan alumni cukup masukkan NIM.</p></div>
-            <div class="kategori grow">
-                @foreach($kartu as $i=>[$kategori,$ket,$warna])
-                <a href="/kiosk/daftar/{{ $kategori }}" class="card">
-                    <div class="row between" style="align-items:start">
-                        <span class="ikon" style="background:{{ $warna }}">@include('kunjungan.ikon',['ikon'=>$i])</span>
-                        @include('kunjungan.ikon',['ikon'=>8])
-                    </div>
-                    <div><strong>{{ \App\Domain\Kunjungan\FormKunjungan::KATEGORI[$kategori] }}</strong><p>{{ $ket }}</p></div>
+    <section class="sampul">
+        <div class="pemandangan" id="pemandangan" hidden><canvas aria-hidden="true"></canvas></div>
+        <header class="row between">
+            <div class="row">
+                <img class="logo" src="/brand/logo.png" alt="Kemenkes Poltekkes Manado">
+                <span class="brand">@include('layouts.tanda')</span>
+                <img class="logo desktop" src="/brand/slogan.png" alt="Bergerak, Inovatif, Berdampak">
+            </div>
+            <div class="pill jam-kiosk"><span style="font-size:20px" id="waktu"></span><span class="muted tiny phone-hide">{{ now('Asia/Makassar')->locale('id')->translatedFormat('l, j M') }}</span></div>
+        </header>
+        <h1>Ada keperluan apa hari ini?</h1>
+        <p>Sentuh kategori Anda. Mahasiswa dan alumni cukup masukkan NIM.</p>
+        <button type="button" class="jeda" id="jeda" aria-pressed="false" data-putar="Putar animasi" data-jeda="Jeda animasi" style="position:absolute">Jeda animasi</button>
+    </section>
+    <div class="isi">
+        <main>
+            <div class="kategori">
+                @foreach($kartu as $i=>[$kategori,$ket])
+                <a href="/kiosk/daftar/{{ $kategori }}" class="tuts">
+                    <span class="ikon">@include('kunjungan.ikon',['ikon'=>$i])</span>
+                    <span><strong>{{ \App\Domain\Kunjungan\FormKunjungan::KATEGORI[$kategori] }}</strong><p>{{ $ket }}</p></span>
                 </a>
                 @endforeach
             </div>
+            <div class="pintas">
+                <a href="/kiosk/booking" class="tuts utama"><span class="ikon">@include('kunjungan.ikon',['ikon'=>7])</span>
+                    <span><strong>Sudah booking?</strong><p>Pindai QR dan langsung dapat nomor</p></span></a>
+                <a href="/antrian/cek" class="tuts"><span class="ikon">@include('kunjungan.ikon',['ikon'=>6])</span>
+                    <span><strong>Cek antrian</strong><p>Pakai kode atau QR kunjungan</p></span></a>
+            </div>
         </main>
-        <aside class="stack">
-            <section class="card layan stack grow">
-                <div><span class="kicker">Sedang dilayani</span><p>{{ $operasional['pesan'] }}</p></div>
-                <div>
-                    @foreach($loket as $l)
-                    <div class="row between layanan">
-                        <div><b>{{ $l->nama }}</b><p>{{ $l->layanan }}</p></div><strong>{{ $l->nomor ?? '—' }}</strong>
-                    </div>
-                    @endforeach
-                </div>
-                <div class="grid stat">
-                    <div><p>Menunggu</p>{{ $total }} orang</div>
-                    <div><p>Rata-rata tunggu</p>{{ $rata===null?'—':'± '.round($rata).' mnt' }}</div>
-                </div>
-            </section>
-            <a href="/antrian/cek" class="row card tautan"><span class="ikon dark">@include('kunjungan.ikon',['ikon'=>6])</span>
-                <span><b>Cek antrian</b><p class="tiny">Pakai kode atau QR kunjungan</p></span>
-            </a>
-            <a href="/kiosk/booking" class="row amber tautan"><span class="ikon" style="background:#ffffff8c">@include('kunjungan.ikon',['ikon'=>7])</span>
-                <span><b>Sudah booking?</b><div class="tiny">Pindai QR dan langsung dapat nomor</div></span>
-            </a>
+        <aside class="layan" aria-label="Antrian saat ini">
+            <div data-bagian="keadaan" class="stack" style="gap:9px"><div class="row between"><h2>Sedang dilayani</h2>@include('kunjungan.keadaan')</div><p>{{ $operasional['pesan'] }}</p></div>
+            <ul>
+                @foreach($loket as $l)
+                <li data-bagian="loket-{{ $l->id }}"><span>{{ $l->nama }}<p>{{ $l->layanan }}</p></span><span class="layar">@include('kunjungan.nomor',['kode'=>$l->nomor])</span></li>
+                @endforeach
+            </ul>
+            <div class="grid stat" data-bagian="ringkasan">
+                <div><p>Menunggu</p>{{ $total }} orang</div>
+                <div><p>Rata-rata tunggu</p>{{ $rata===null?'—':'± '.round($rata).' mnt' }}</div>
+            </div>
         </aside>
     </div>
-    <div class="row between" style="margin:-16px 0 -28px"><a href="{{ route('kalender', ['tab' => 'akademik', 'kiosk' => 1]) }}" style="display:flex;align-items:center;height:64px;font-size:14px;font-weight:700">Kalender akademik ↗</a><a href="/" style="display:flex;align-items:center;height:64px;font-size:14px;font-weight:700">Beranda layanan</a></div>
+    <div class="row between bawah"><a href="{{ route('kalender', ['tab' => 'akademik', 'kiosk' => 1]) }}">Kalender akademik</a><a href="/">Beranda layanan</a></div>
 </div>
 <script>
 const jam=()=>document.getElementById('waktu').textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Makassar'});
@@ -99,9 +106,13 @@ setInterval(async()=>{
         const r=await fetch('/kiosk?ringkas=1');
         if(!r.ok)return;
         const doc=new DOMParser().parseFromString(await r.text(),'text/html');
-        const info=doc.querySelector('.layan');
-        if(info)document.querySelector('.layan').replaceWith(info);
+        /* Hanya bagian yang berubah yang diganti supaya keping nomor lain tidak ikut berputar. */
+        const baru=[...doc.querySelectorAll('.layan [data-bagian]')], lama=[...document.querySelectorAll('.layan [data-bagian]')];
+        if(!baru.length)return;
+        if(baru.length!==lama.length||baru.some((el,i)=>el.dataset.bagian!==lama[i].dataset.bagian))return document.querySelector('.layan').replaceWith(doc.querySelector('.layan'));
+        baru.forEach((el,i)=>{if(!el.isEqualNode(lama[i]))lama[i].replaceWith(el)});
     }catch{}
 },5000);
 </script>
+<script src="/gedung-3d.js" defer></script>
 @endsection

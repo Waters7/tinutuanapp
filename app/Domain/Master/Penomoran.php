@@ -18,6 +18,7 @@ final class Penomoran
         'surat_keluar' => ['UM', '{prefix}/{no}/{bulan_romawi}/{tahun}'],
         'paket' => ['PK', '{prefix}-{bulanhari}-{no}'],
         'tiket' => ['TK', '{prefix}-{no}'],
+        'cctv' => ['CC', '{prefix}-{tanggal}-{no}'],
     ];
 
     public function buat(string $jenis, ?string $awalan = null): string
@@ -28,7 +29,7 @@ final class Penomoran
         $prefix = $awalan ?? $setelan?->prefix ?? $prefix;
         $format = $setelan?->format ?? $format;
         $periode = match ($jenis) {
-            'kunjungan','booking','antrian','peminjaman','tagihan','paket' => $hari->format('Y-m-d'),
+            'kunjungan','booking','antrian','peminjaman','tagihan','paket','cctv' => $hari->format('Y-m-d'),
             'tiket' => 'semua',
             default => $hari->format('Y'),
         };

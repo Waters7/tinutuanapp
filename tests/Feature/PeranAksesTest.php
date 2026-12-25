@@ -1,0 +1,95 @@
+<?php
+
+use App\Domain\Keamanan\Laporan;
+use App\Models\User;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
+beforeEach(function (): void {
+    $this->seed();
+});
+
+it('membuka hanya halaman yang menjadi tugas tiap peran', function (string $peran, array $boleh, array $tolak): void {
+    $this->actingAs(User::role($peran)->firstOrFail());
+
+    foreach ($boleh as $url) {
+        $this->get($url)->assertOk();
+    }
+    foreach ($tolak as $url) {
+        $this->get($url)->assertForbidden();
+    }
+})->with([
+    'admin layanan terpadu' => ['admin_layanan', ['/panel/loket', '/panel/booking', '/panel/tiket', '/panel/surat'], ['/panel/eksekutif', '/panel/cctv', '/panel/laporan-kejadian', '/panel/pengaturan']],
+    'resepsionis' => ['resepsionis', ['/panel/kunjungan', '/panel/terima-paket', '/panel/surat'], ['/panel/eksekutif', '/panel/cctv', '/panel/loket', '/panel/laporan-kejadian']],
+    'security' => ['security', ['/panel/terima-paket', '/panel/paket', '/panel/laporan-kejadian', '/panel/cctv'], ['/panel/surat', '/panel/kunjungan', '/panel/eksekutif', '/panel/laporan']],
+    'ketua tim' => ['ketua_tim', ['/panel/eksekutif', '/panel/cctv', '/panel/laporan?modul=keamanan', '/panel/laporan-kejadian', '/panel/kunjungan', '/panel/ringkasan-loket'], ['/panel/loket', '/panel/surat', '/panel/pengaturan', '/panel/paket']],
+    'super admin' => ['super_admin', ['/panel/eksekutif', '/panel/cctv', '/panel/loket', '/panel/surat', '/panel/pengaturan'], []],
+]);
+
+it('memperlihatkan laporan kejadian kepada security tanpa hak menindaklanjuti', function (): void {
+    $laporan = Laporan::create([
+        'pos_jaga_id' => 1, 'nama_petugas' => 'Penjaga', 'kategori' => 'fasilitas', 'tingkat' => 'ringan', 'lokasi' => 'Gedung A',
+        'waktu_kejadian' => now(), 'kronologi' => 'Lampu koridor padam', 'ip_hash' => 'x', 'status' => 'baru',
+    ]);
+    $this->actingAs(User::role('security')->firstOrFail());
+
+    $this->get('/panel/laporan-kejadian')->assertOk()->assertSee('Lampu koridor padam')->assertDontSee('Tindak lanjuti')->assertDontSee('Buat berita acara');
+    $this->post(route('lapor.tindak', $laporan->id), ['status' => 'baru', 'catatan' => 'Dicek'])->assertForbidden();
+    expect($laporan->fresh()->status)->toBe('baru');
+});
+
+it('menambahkan peran baru pada pemasangan lama dengan izin yang sama seperti seeder', function (): void {
+    $izin = fn (string $peran): array => Role::findByName($peran)->permissions->pluck('name')->sort()->values()->all();
+    $peran = array_keys(array_diff_key(RoleSeeder::PERAN, ['super_admin' => true]));
+    $awal = array_combine($peran, array_map($izin, $peran));
+    $migrasi = require database_path('migrations/2026_12_25_153312_tambah_peran_security_dan_ketua_tim.php');
+
+    $migrasi->down();
+    expect(Role::whereIn('name', ['security', 'ketua_tim'])->exists())->toBeFalse()->and(Permission::where('name', 'lihat eksekutif')->exists())->toBeFalse();
+    $migrasi->up();
+
+    expect(array_combine($peran, array_map($izin, $peran)))->toBe($awal);
+});
+
+it('meminta pemilik akun melengkapi akunnya sebelum membuka menu lain', function (): void {
+    Storage::fake('local');
+    $user = User::role('resepsionis')->firstOrFail();
+    DB::table('users')->where('id', $user->id)->update(['sandi_diganti_pada' => null, 'pertanyaan_keamanan' => null, 'foto_path' => null]);
+    $this->actingAs($user->fresh());
+
+    $this->get('/panel/surat')->assertRedirect('/panel/akun');
+    $this->get('/panel/akun')->assertOk()->assertSee('Lengkapi akun Anda dulu')->assertSee('Unggah foto diri');
+    $this->post('/panel/akun/sandi', ['melengkapi' => 1, 'sandi_lama' => 'password', 'sandi_baru' => 'sandi-saya-26', 'sandi_baru_confirmation' => 'sandi-saya-26'])->assertRedirect('/panel/akun');
+    $this->post('/panel/akun/pertanyaan', ['melengkapi' => 1, 'pertanyaan' => 'hewan', 'jawaban' => '  Si  MILO ', 'sandi_jawaban' => 'sandi-saya-26'])->assertRedirect('/panel/akun');
+    $this->get('/panel/surat')->assertRedirect('/panel/akun');
+    $this->post('/panel/akun/foto', ['melengkapi' => 1, 'foto' => UploadedFile::fake()->image('saya.jpg', 400, 400)])->assertRedirect('/panel/surat');
+
+    $this->get('/panel/surat')->assertOk();
+    expect($user->fresh()->belumLengkap())->toBe([]);
+    Storage::disk('local')->assertExists($user->fresh()->foto_path);
+});
+
+it('hanya mewajibkan ganti kata sandi dan foto pada peran yang ditentukan', function (string $peran, array $kurang): void {
+    $user = User::role($peran)->firstOrFail();
+    DB::table('users')->where('id', $user->id)->update(['sandi_diganti_pada' => null, 'pertanyaan_keamanan' => null, 'foto_path' => null]);
+
+    expect($user->fresh()->belumLengkap())->toBe($kurang);
+})->with([
+    ['super_admin', ['pertanyaan']],
+    ['admin_layanan', ['sandi', 'pertanyaan', 'foto']],
+    ['security', ['sandi', 'pertanyaan', 'foto']],
+    ['ketua_tim', ['sandi', 'pertanyaan']],
+    ['pegawai', ['sandi', 'pertanyaan']],
+]);
+
+it('meminta ganti lagi setelah kata sandi diatur orang lain', function (): void {
+    $user = User::role('pegawai')->firstOrFail();
+
+    $user->update(['password' => 'dari-super-admin']);
+
+    expect($user->fresh()->belumLengkap())->toBe(['sandi']);
+});

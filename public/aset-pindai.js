@@ -36,7 +36,7 @@
         return /^[a-z0-9._/-]{3,100}$/i.test(value) ? value : '';
     }
 
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.BarcodeDetector) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.bacaQr) return;
     document.getElementById('petunjuk-pindai').textContent = 'Pindai QR pemohon atau masukkan kode peminjaman.';
     button.hidden = false;
     button.addEventListener('click', async () => {
@@ -47,7 +47,6 @@
         message.textContent = 'Menunggu izin kamera…';
         message.hidden = false;
         try {
-            const detector = new BarcodeDetector({formats:['qr_code']});
             const stream = await navigator.mediaDevices.getUserMedia({
                 video: {facingMode: {ideal:'environment'}}, audio:false
             });
@@ -64,10 +63,10 @@
             if (current !== session) return;
             message.textContent = 'Arahkan kamera ke QR peminjaman.';
             while (current === session) {
-                const [result] = await detector.detect(video);
+                const result = await window.bacaQr(video);
                 if (current !== session) return;
                 if (result) {
-                    const value = readCode(result.rawValue);
+                    const value = readCode(result);
                     if (value) {
                         stop();
                         code.value = value;
@@ -76,7 +75,7 @@
                     }
                     message.textContent = 'QR tidak sesuai. Pindai QR pada halaman status peminjaman.';
                 }
-                await new Promise(resolve => setTimeout(resolve, 300));
+                await new Promise(resolve => setTimeout(resolve, 150));
             }
         } catch {
             if (current === session) unavailable();

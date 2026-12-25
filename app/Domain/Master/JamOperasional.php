@@ -99,7 +99,7 @@ class JamOperasional
         return $jam['aktif'] && in_array($saat->format('H:i'), self::slot($jam), true);
     }
 
-    /** @return array{buka: bool, pesan: string} */
+    /** @return array{buka: bool, status: 'buka'|'istirahat'|'tutup', pesan: string} */
     public static function keadaan(string $bahasa = 'id'): array
     {
         $sekarang = CarbonImmutable::now('Asia/Makassar');
@@ -120,7 +120,7 @@ class JamOperasional
                     continue;
                 }
                 if ($i === 0 && $pukul >= $mulai) {
-                    return ['buka' => true, 'pesan' => __('Loket buka sampai pukul :jam', ['jam' => $jam($selesai)], $bahasa)];
+                    return ['buka' => true, 'status' => 'buka', 'pesan' => __('Loket buka sampai pukul :jam', ['jam' => $jam($selesai)], $bahasa)];
                 }
                 $pesan = match (true) {
                     $i === 0 && $urutan === 0 => 'Loket belum buka. Buka pukul :jam',
@@ -129,11 +129,11 @@ class JamOperasional
                     default => 'Loket tutup. Buka lagi :hari pukul :jam',
                 };
 
-                return ['buka' => false, 'pesan' => __($pesan, ['jam' => $jam($mulai), 'hari' => $hari->locale($bahasa)->translatedFormat('l, j F')], $bahasa)];
+                return ['buka' => false, 'status' => $i === 0 && $urutan > 0 ? 'istirahat' : 'tutup', 'pesan' => __($pesan, ['jam' => $jam($mulai), 'hari' => $hari->locale($bahasa)->translatedFormat('l, j F')], $bahasa)];
             }
         }
 
-        return ['buka' => false, 'pesan' => __('Loket tutup', [], $bahasa)];
+        return ['buka' => false, 'status' => 'tutup', 'pesan' => __('Loket tutup', [], $bahasa)];
     }
 
     /**

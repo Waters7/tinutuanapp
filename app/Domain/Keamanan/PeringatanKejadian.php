@@ -34,14 +34,19 @@ class PeringatanKejadian extends Notification implements ShouldQueue
         if ($this->catatan->status !== 'menunggu') {
             return false;
         }
-        if (! $penerima->aktif || ! $penerima->hasRole('kepala_keamanan') || $penerima->email !== $this->catatan->tujuan
-            || ! Laporan::whereKey($this->catatan->terkait_id)->where('status', StatusLaporan::Baru)->exists()) {
+        if (! $penerima->aktif || $penerima->email !== $this->catatan->tujuan || ! $this->masihPerlu($penerima)) {
             $this->catatan->update(['status' => 'batal']);
 
             return false;
         }
 
         return true;
+    }
+
+    protected function masihPerlu(User $penerima): bool
+    {
+        return $penerima->hasRole('kepala_keamanan')
+            && Laporan::whereKey($this->catatan->terkait_id)->where('status', StatusLaporan::Baru)->exists();
     }
 
     public function toMail(User $penerima): MailMessage

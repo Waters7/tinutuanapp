@@ -6,6 +6,7 @@ use App\Domain\Kunjungan\Kunjungan;
 use App\Domain\Kunjungan\Layanan;
 use App\Domain\Kunjungan\PanelKunjungan;
 use App\Domain\Kunjungan\Rekap;
+use App\Domain\Laporan\DashboardEksekutif;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,10 @@ RateLimiter::for('cek-antrian', fn (Request $r) => [
     Limit::perMinute(1200)->by('ip:'.$r->ip()),
 ]);
 RateLimiter::for('booking-publik', fn (Request $r) => [
+    Limit::perHour(5)->by('sesi:'.$r->session()->getId()),
+    Limit::perHour(60)->by('ip:'.$r->ip()),
+]);
+RateLimiter::for('cctv-publik', fn (Request $r) => [
     Limit::perHour(5)->by('sesi:'.$r->session()->getId()),
     Limit::perHour(60)->by('ip:'.$r->ip()),
 ]);
@@ -177,7 +182,7 @@ Route::prefix('panel')->middleware('auth')->group(function () {
         return back()->with('pesan', 'Status booking diperbarui.')->with('booking_id', $id)
             ->with('booking_url', route('booking.panel', ['pilih' => $id]).'#janji-'.$id);
     })->middleware('role:admin_layanan|super_admin')->name('booking.keputusan');
-    Route::get('/kunjungan', [PanelKunjungan::class, 'kunjungan'])->middleware('role:admin_layanan|super_admin|resepsionis')->name('kunjungan.panel');
+    Route::get('/kunjungan', [PanelKunjungan::class, 'kunjungan'])->middleware('role:admin_layanan|super_admin|resepsionis|ketua_tim')->name('kunjungan.panel');
     Route::middleware('role:super_admin|resepsionis')->group(function () {
         Route::post('/kunjungan/{id}/keluar', function (int $id) {
             $kode = Layanan::keluar($id);
@@ -196,5 +201,6 @@ Route::prefix('panel')->middleware('auth')->group(function () {
             return redirect('/panel/kunjungan')->with('pesan', 'Tamu VIP tercatat. Kode '.$k->kode);
         });
     });
-    Route::get('/laporan', Rekap::class)->middleware('role:admin_layanan|super_admin|pimpinan')->name('laporan');
+    Route::get('/laporan', Rekap::class)->middleware('role:admin_layanan|super_admin|pimpinan|ketua_tim')->name('laporan');
+    Route::get('/eksekutif', DashboardEksekutif::class)->middleware('role:ketua_tim|pimpinan|super_admin')->name('eksekutif');
 });

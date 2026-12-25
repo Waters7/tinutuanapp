@@ -6,5 +6,6 @@ return [
     'pengingat' => 'Halo {nama}, paket Anda yang tiba di {lokasi} pada {tiba} belum diambil. Mohon tunjukkan kode {kode} saat pengambilan.',
     'legalisir' => 'Halo {nama}, legalisir nomor {nomor} siap diambil di Layanan Terpadu.',
     'peminjaman' => 'Yth. {nama}, pengajuan {kode} berstatus {status}. Selengkapnya di {tautan}',
+    'cctv' => 'Yth. {nama}, pengajuan akses CCTV {kode} berstatus {status}. Cek dengan kode dan nomor WhatsApp Anda di {tautan}',
     'tiket' => 'Halo {nama}, tiket bantuan {kode} sudah selesai. Periksa hasilnya melalui TINUTUAN.',
 ];

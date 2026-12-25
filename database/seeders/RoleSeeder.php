@@ -16,18 +16,20 @@ class RoleSeeder extends Seeder
         'petugas_loket' => ['loket', 'legalisir'],
         'admin_umum' => ['aset', 'peminjaman'],
         'keuangan' => ['pembayaran', 'setujui pembayaran', 'lihat peminjaman'],
-        'kepala_keamanan' => ['keamanan'],
+        'kepala_keamanan' => ['keamanan', 'cctv'],
         'pegawai' => ['tiket sendiri', 'pinjam', 'lihat paket sendiri', 'lihat booking sendiri'],
-        'pimpinan' => ['lihat laporan'],
+        'pimpinan' => ['lihat laporan', 'lihat eksekutif'],
         'pejabat_penyetuju' => ['lihat peminjaman', 'setujui peminjaman'],
         'unit_bisnis' => ['peminjaman'],
+        'security' => ['lihat keamanan', 'cctv', 'paket'],
+        'ketua_tim' => ['lihat kunjungan', 'lihat keamanan', 'lihat cctv', 'setujui cctv', 'lihat laporan', 'lihat eksekutif'],
     ];
 
     public function run(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $semua = [];
-        foreach (['master', 'pengaturan', 'pengguna', 'perangkat', 'kunjungan', 'booking', 'loket', 'legalisir', 'tiket', 'paket', 'surat', 'kalender', 'aset', 'peminjaman', 'pembayaran', 'keamanan', 'tiket sendiri', 'pinjam', 'paket sendiri', 'booking sendiri', 'laporan'] as $modul) {
+        foreach (['master', 'pengaturan', 'pengguna', 'perangkat', 'kunjungan', 'booking', 'loket', 'legalisir', 'tiket', 'paket', 'surat', 'kalender', 'aset', 'peminjaman', 'pembayaran', 'keamanan', 'tiket sendiri', 'pinjam', 'paket sendiri', 'booking sendiri', 'laporan', 'cctv', 'eksekutif'] as $modul) {
             foreach (['lihat', 'kelola', 'setujui'] as $aksi) {
                 $semua[] = Permission::findOrCreate($aksi.' '.$modul, 'web')->name;
             }

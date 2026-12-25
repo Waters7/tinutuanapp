@@ -40,7 +40,7 @@
 @endforeach
 </div>
 <div class="tn-foot"><form method="post" action="/keluar">@csrf
-<a href="{{ route('akun') }}" title="Akun dan kata sandi" @if(request()->routeIs('akun')) aria-current="page" @endif><strong>{{ auth()->user()->name }}</strong><small>{{ str_replace('_',' ',auth()->user()->getRoleNames()->first()??'') }} · Akun saya</small></a>
+<a href="{{ route('akun') }}" title="Akun dan kata sandi" @if(request()->routeIs('akun')) aria-current="page" @endif>@if(auth()->user()->foto_path)<img src="{{ berkas(auth()->user()->foto_path) }}" alt="" style="float:left;width:36px;height:36px;border-radius:50%;object-fit:cover;margin-right:10px">@endif<strong>{{ auth()->user()->name }}</strong><small>{{ auth()->user()->namaPeran() }} · Akun saya</small></a>
 <button title="Keluar" aria-label="Keluar"><x-heroicon-o-arrow-right-on-rectangle width="20"/></button></form></div>
 </nav>
 <main class="tn-main">

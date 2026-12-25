@@ -43,6 +43,7 @@
 <p>{{ $t->catatan }}</p>
 </div>
 @endforeach
+@can('kelola keamanan')
 @if($item->status!=='selesai')
 <form method="post" action="{{ route('lapor.tindak',$item->id) }}" class="row">@csrf
 <input type="hidden" name="status" value="{{ $item->status }}">
@@ -62,6 +63,7 @@
 @else
 <form method="post" action="{{ route('lapor.berita',$item->id) }}">@csrf<button class="btn secondary">Buat berita acara</button></form>
 @endif
+@endcan
 </article>
 @empty
 <div class="kosong">Belum ada laporan kejadian.</div>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\LengkapiAkun;
 use App\Http\Middleware\PenggunaAktif;
 use App\Http\Middleware\PerangkatTerdaftar;
 use Illuminate\Foundation\Application;
@@ -19,11 +20,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
             'perangkat' => PerangkatTerdaftar::class,
         ]);
-        $middleware->web(append: [PenggunaAktif::class]);
+        $middleware->web(append: [PenggunaAktif::class, LengkapiAkun::class]);
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/panel');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['pin', 'sandi_lama', 'sandi_baru', 'sandi_baru_confirmation']);
+        $exceptions->dontFlash(['pin', 'sandi_lama', 'sandi_baru', 'sandi_baru_confirmation', 'jawaban', 'sandi_jawaban']);
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
     })->create();

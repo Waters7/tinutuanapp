@@ -53,7 +53,27 @@ Setelah super admin masuk, pasang tanggal merah dari Agenda akademik dan cocokka
 
 Jalankan seeder hanya pada pemasangan awal atau pembaruan master yang telah ditinjau. Dalam mode produksi seeder dasar mengisi peran, unit, prodi, penomoran dan layanan awal. Periksa contoh unit dan loket sebelum digunakan. Akun demo khusus lokal atau pengujian. Siapkan akun awal dari terminal server dengan `php artisan tinutuan:admin email@kampus --nama="Nama Lengkap"`. Kata sandi diminta secara tersembunyi. Perintah yang sama memulihkan akun super admin yang terkunci setelah konfirmasi. Uji akses ke `/panel`. Daftarkan pegawai, pos dan PIN produksi. Di `/panel/pengaturan`, tambahkan perangkat buku tamu lalu masukkan kodenya di `/kiosk` pada komputer resepsionis dalam 30 menit. Jangan memakai mode privat atau menghapus kuki di komputer itu karena pendaftarannya ikut hilang. Buka `/display` langsung tanpa login. Isi data master di `/panel/master`, cek format nomor di `/panel/pengaturan` dan lengkapi tarif serta pejabat penyetuju.
 
-## Pilihan VPS
+## VPS dengan Docker
+
+Cara ini memasang aplikasi, MySQL 8.4, antrean kerja dan penjadwal dalam kontainer. Hanya port lokal yang dibuka, lalu Nginx di server meneruskan domain ke port itu, sehingga situs lain di server yang sama tidak terganggu. Kode berada di `/srv/tinutuan/kode`, sedangkan `/srv/tinutuan/.env` dan data tersimpan di luar kode.
+
+Kirim kode yang sudah di-commit dari komputer pengembang melalui Git Bash. Perintah yang sama dipakai untuk memperbarui.
+
+```sh
+git archive HEAD | ssh -i ~/.ssh/tinutuan_deploy root@ALAMAT_SERVER "rm -rf /srv/tinutuan/kode && mkdir -p /srv/tinutuan/kode && tar -x -C /srv/tinutuan/kode && sh /srv/tinutuan/kode/docker/pasang.sh tinutuan.poltekkes-manado.ac.id"
+```
+
+`docker/pasang.sh` memasang Docker bila belum ada, membuat `.env` dengan kunci dan kata sandi acak pada pemasangan pertama, mencadangkan basis data sebelum migrasi pada pembaruan, dan menambahkan konfigurasi Nginx untuk domain ini saja. Setelah itu pasang HTTPS dan akun pertama di server.
+
+```sh
+certbot --nginx -d tinutuan.poltekkes-manado.ac.id --redirect
+cd /srv/tinutuan/kode && export TINUTUAN_ENV=/srv/tinutuan/.env
+docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:admin email@kampus --username=admin --nama="Nama Lengkap"
+```
+
+Simpan salinan `/srv/tinutuan/.env` di tempat rahasia kampus. Tanpa `APP_KEY` dan kata sandi di dalamnya, data tidak dapat dipulihkan. Cadangan harian berada di volume `berkas`, jadi salin juga ke penyimpanan lain. Jangan menjalankan `docker compose down -v` karena perintah itu menghapus basis data dan berkas.
+
+## VPS tanpa Docker
 
 Gunakan koneksi internal untuk penerbit peristiwa dan koneksi WSS melalui HTTPS bagi peramban. Isi `REVERB_APP_ID`, `REVERB_APP_KEY` dan `REVERB_APP_SECRET` dengan nilai unik lingkungan. Hanya variabel berawalan `VITE_` yang ditujukan untuk kode klien.
 

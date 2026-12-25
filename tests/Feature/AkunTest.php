@@ -120,7 +120,7 @@ it('mencatat perubahan data master tanpa menyimpan isinya', function (): void {
         ->assertHasNoTableActionErrors();
 
     $log = DB::table('activity_log')->where('description', 'master.users.ubah')->sole();
-    expect(json_decode($log->properties, true))->toBe(['id' => $user->id, 'kolom' => ['name', 'password']])
+    expect(json_decode($log->properties, true))->toBe(['id' => $user->id, 'kolom' => ['name', 'password', 'sandi_diganti_pada']])
         ->and($log->properties)->not->toContain('Nama Rahasia');
 });
 

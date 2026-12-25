@@ -41,8 +41,10 @@ class UserResource extends DataMaster
         return $schema->components([
             TextInput::make('name')->label('Nama')->required()->maxLength(255),
             TextInput::make('email')->label('Email untuk masuk')->email()->required()->maxLength(255)->unique(ignoreRecord: true),
+            TextInput::make('username')->label('Nama pengguna')->maxLength(50)->regex('/^[a-z0-9._-]{3,50}$/')->unique(ignoreRecord: true)
+                ->helperText('Boleh kosong. Huruf kecil, angka, titik, garis bawah atau tanda hubung. Dapat dipakai untuk masuk selain email.'),
             TextInput::make('password')->label('Kata sandi')->password()->revealable()->minLength(10)->maxLength(128)
-                ->helperText(fn (string $operation): string => $operation === 'create' ? 'Minimal 10 karakter. Pengguna dapat menggantinya di menu akun.' : 'Kosongkan bila kata sandi tidak diganti.')
+                ->helperText(fn (string $operation): string => $operation === 'create' ? 'Minimal 10 karakter. Pengguna wajib menggantinya saat pertama kali masuk.' : 'Kosongkan bila tidak diganti. Bila diisi, pengguna wajib menggantinya lagi saat masuk.')
                 ->required(fn (string $operation): bool => $operation === 'create')->dehydrated(fn (?string $state): bool => filled($state))
                 ->afterStateHydrated(fn (TextInput $component) => $component->state(null)),
             Select::make('roles')->label('Peran')->relationship('roles', 'name')->multiple()->maxItems(1)->preload()->required()->live()
