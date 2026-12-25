@@ -5,6 +5,7 @@ namespace App\Domain\Aset;
 use App\Domain\Kalender\Agenda;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +19,19 @@ class Permohonan
         $aset = Aset::with('tarif')->where('aktif', true)->where($sewa ? 'bisa_disewa' : 'bisa_dipinjam', true)->get();
         $hari = CarbonImmutable::today(KelolaPinjaman::ZONA);
         $unit = $sewa ? null : DB::table('unit_kerja')->where('id', $r->user()->pegawai?->unit_kerja_id)->value('nama');
-        $isi = Peminjaman::terisi($hari->utc(), $hari->addYear()->utc())->get(['aset_id', 'mulai', 'selesai'])
-            ->map(fn ($p) => [$p->aset_id, $p->mulai->setTimezone(KelolaPinjaman::ZONA)->format('Y-m-d'), $p->mulai->setTimezone(KelolaPinjaman::ZONA)->hour, $p->selesai->setTimezone(KelolaPinjaman::ZONA)->hour]);
+        $isi = Peminjaman::terisi($hari->utc(), $hari->addYear()->utc())->whereIn('aset_id', $aset->modelKeys())
+            ->get(['aset_id', 'mulai', 'selesai'])
+            ->groupBy(fn (Peminjaman $p): string => $p->kunciJadwal())
+            ->map(function (Collection $jadwal): array {
+                $tanggal = $jadwal->first()->mulai->setTimezone(KelolaPinjaman::ZONA)->toDateString();
+                $terpakai = [];
+                foreach (array_keys(KelolaPinjaman::SESI) as $sesi) {
+                    [$awal, $akhir] = KelolaPinjaman::rentang($tanggal, $sesi);
+                    $terpakai[$sesi] = KelolaPinjaman::pemakaianPuncak($jadwal, $awal, $akhir)['jumlah'];
+                }
+
+                return $terpakai;
+            });
         $libur = Agenda::where('memblokir_layanan', true)->where('selesai', '>=', $hari->toDateString())->get(['mulai', 'selesai']);
         $milik = $sewa ? collect() : Peminjaman::where('pemohon_id', auth()->id())->latest()->take(12)->get();
 
@@ -73,7 +85,7 @@ class Permohonan
             $p = Peminjaman::where('kode', $kode)->lockForUpdate()->firstOrFail();
             $this->akses($r, $p);
             $t = $p->tagihan;
-            if (! $t || $p->status !== Status::Disetujui || $t->jatuh_tempo->isPast() || ($t->bukti_path && $t->status !== 'ditolak')) {
+            if ($p->status !== Status::Disetujui || ! $t?->dapatDiunggah()) {
                 throw ValidationException::withMessages(['bukti' => 'Tagihan tidak dapat menerima bukti baru.']);
             }
             $t->update(['bukti_path' => unggah($r->file('bukti'), 'pembayaran'), 'status' => 'menunggu']);

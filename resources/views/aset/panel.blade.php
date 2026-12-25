@@ -66,7 +66,7 @@
 <thead><tr><th>Pemohon</th><th>Aset dan jadwal</th><th>Keperluan</th><th>Cek jadwal</th></tr></thead>
 @forelse($daftar as $item)
 @php($mulai=$item->mulai->setTimezone('Asia/Makassar'))
-@php($bentrok=\App\Domain\Aset\Peminjaman::terisi($item->mulai,$item->selesai)->where('aset_id',$item->aset_id)->whereKeyNot($item->id)->value('kode'))
+@php($bentrok=$konflik[$item->id])
 <tr style="background:{{ $item->id===$p->id?'#eaf5ee':'white' }}">
 <td><a href="{{ request()->fullUrlWithQuery(['pilih'=>$item->id]) }}#detail"><strong>{{ $item->pemohon }}</strong></a><small>{{ $item->instansi }} · {{ $item->kode }}</small></td>
 <td><b>{{ $item->aset->nama }}</b><small>{{ $mulai->translatedFormat('D j M · H:i') }}–{{ $item->selesai->setTimezone('Asia/Makassar')->format('H:i') }}</small></td>
@@ -80,6 +80,7 @@
 <div class="card" id="detail">
 <div class="row" style="justify-content:space-between"><strong>{{ $p->kode }}</strong><span class="badge">{{ ucfirst($p->status->value) }}</span></div>
 <h2>{{ $p->aset->nama }}</h2>
+@if($p->aset->unit_jumlah>1)<small>1 dari {{ $p->aset->unit_jumlah }} unit</small>@endif
 <p>{{ $p->mulai->setTimezone('Asia/Makassar')->translatedFormat('l, j F Y · H:i') }}–{{ $p->selesai->setTimezone('Asia/Makassar')->format('H:i') }} WITA</p>
 <p>{{ $p->pemohon }} · {{ $p->instansi }}</p><p>{{ $p->keperluan }} · {{ $p->jumlah_peserta }} peserta</p>
 @if($p->surat_path)<a href="{{ berkas($p->surat_path) }}">Lihat surat permohonan</a>@endif
@@ -89,8 +90,25 @@
 <p>{{ $p->jadwalTawaran() }}<br>{{ $p->tawaran['alasan'] }}</p>
 @endif
 @if($t=$p->tagihan)
-<b>Rp{{ number_format($t->jumlah,0,',','.') }} · {{ $t->status }}</b>
+<b>{{ $t->kode_tagihan }} · Rp{{ number_format($t->jumlah,0,',','.') }}</b>
+<small>{{ $t->keterangan() }} · Batas bayar {{ $t->jatuh_tempo->setTimezone('Asia/Makassar')->format('d/m/Y H:i') }} WITA</small>
 @if($t->bukti_path)<p><a href="{{ berkas($t->bukti_path) }}">Lihat bukti pembayaran</a></p>@endif
+@endif
+@if($pengembalian)
+@php($waktuKembali=\Carbon\CarbonImmutable::parse($pengembalian->dikembalikan_pada)->setTimezone('Asia/Makassar'))
+<h3>Hasil pengembalian</h3>
+<div>
+    <b>{{ ucfirst($pengembalian->kondisi) }}</b>
+    @if($waktuKembali->greaterThan($p->selesai))<span class="badge terlambat">Terlambat</span>@endif
+    <small>{{ $waktuKembali->translatedFormat('j F Y · H:i') }} WITA</small>
+    @if($pengembalian->km_akhir!==null)<small>Km akhir {{ number_format($pengembalian->km_akhir,0,',','.') }}</small>@endif
+    @if($pengembalian->catatan)<p>{{ $pengembalian->catatan }}</p>@endif
+    @if($pengembalian->foto_path)<a href="{{ berkas($pengembalian->foto_path) }}">Lihat foto kondisi</a>@endif
+</div>
+@if(in_array($pengembalian->kondisi,['rusak','hilang']))
+<div class="flash terlambat">Periksa ketersediaan unit sebelum penyerahan berikutnya. Jumlah unit di katalog tidak berubah otomatis.
+<a href="{{ route('aset.master',['id'=>$p->aset_id]) }}">Periksa katalog aset</a></div>
+@endif
 @endif
 @if($p->status->value==='diajukan' && in_array('verifikasi',$aksi))
 @php($hari=now('Asia/Makassar')->toImmutable())
@@ -123,9 +141,13 @@
 @if($t?->bukti_path && $t->status==='menunggu' && in_array('bayar',$aksi))
 <button name="aksi" value="bayar" class="btn">Verifikasi pembayaran</button>
 <textarea name="alasan" placeholder="Alasan penolakan"></textarea><button name="aksi" value="tolak_bukti" class="btn danger">Tolak bukti</button>
-@elseif((!$t || $t->status==='terverifikasi') && in_array('verifikasi',$aksi))
+@elseif(($p->jenis==='pinjam' || $t?->status==='terverifikasi') && in_array('verifikasi',$aksi))
+@if($p->aset->siapDiserahkan()>0)
 <p class="muted">Cocokkan pemohon, aset, dan jadwal sebelum serah terima.</p>
 <button name="aksi" value="pakai" class="btn">Serahkan aset</button>
+@else
+<p class="flash terlambat">Belum ada unit yang bisa diserahkan. Periksa aset dan pengembalian sebelumnya.</p>
+@endif
 @endif
 @elseif($p->status->value==='dipakai' && in_array('verifikasi',$aksi))
 <div class="row">

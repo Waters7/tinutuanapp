@@ -11,28 +11,28 @@
 <div class="between">
 <span class="pill {{ $terlambat || ($aktif && $item->mendesak) ? 'merah' : ($status==='proses'?'kuning':'') }}">
 {{ $aktif && $item->mendesak?'Mendesak · ':'' }}{{ $terlambat?'Lewat tenggat':$teks }}
-</span><small>{{ $item->kode }} · Tenggat {{ $item->tenggat->locale('id')->translatedFormat('d M Y') }}</small>
+</span><small>{{ $item->kode }} · @if($aktif)Tenggat {{ $item->tenggat->locale('id')->translatedFormat('d M Y') }}@else Selesai {{ $item->updated_at?->tz('Asia/Makassar')->locale('id')->translatedFormat('d M Y H.i') }} WITA @endif</small>
 </div>
 <div><h3>{{ $jenis[$item->jenis] }}</h3><p>{{ $item->rincian }}</p>
-@if($staf)<small>{{ $item->pemohon->name }} · {{ $item->pemohon->pegawai?->jabatan }}</small>@endif
+@if($staf)<small>{{ $item->pemohon->name }} · {{ $item->pemohon->pegawai?->unitKerja?->nama ?? $item->pemohon->pegawai?->jabatan }}</small>@endif
 @if($item->lampiran_path)<a href="{{ berkas($item->lampiran_path) }}">Buka lampiran</a>@endif
 </div>
 @if($status==='belum')
 @if($staf)
 <form method="post" action="{{ route('tiket.ambil',$item->id) }}">@csrf<button class="btn" style="width:100%">Ambil tiket</button></form>
 @else
-<small>Menunggu diambil petugas layanan terpadu</small>
+<small>{{ $item->jenis==='scan'?'Antarkan dokumen fisik ke meja layanan terpadu dan sebutkan kode tiket ini.':'Menunggu diambil petugas layanan terpadu' }}</small>
 @endif
 @else
 <div>
-<small>{{ $item->progres_selesai }} dari {{ $item->progres_total }} · dikerjakan {{ $item->petugas?->name }}</small>
+<small>{{ $item->progres_selesai }} dari {{ $item->progres_total }} {{ $item->jenis==='scan'?'lembar':($item->kontak_count?'kontak':'pekerjaan') }} · dikerjakan {{ $item->petugas?->name }}</small>
 <progress aria-label="Progres" value="{{ $item->progres_selesai }}" max="{{ max(1,$item->progres_total) }}"></progress>
 @if($item->kontak_count)
 <small>{{ $item->terhubung }} terhubung · {{ $item->tidak_aktif }} tidak aktif · {{ $item->kontak_count - $item->terhubung - $item->tidak_aktif }} belum</small>
 @endif
 </div>
 @if(!$aktif)
-@if($item->catatan_hasil)<p>{{ $item->catatan_hasil }}</p>@endif
+@if($item->catatan_hasil)<div><b>Catatan hasil</b><p style="white-space:pre-wrap">{{ $item->catatan_hasil }}</p></div>@endif
 @if($item->hasil_path)<a href="{{ berkas($item->hasil_path) }}">Unduh hasil PDF</a>@endif
 @if($staf)
 @include('layanan.wa',['url'=>whatsapp('tiket',$item->id,$item->pemohon->pegawai?->no_wa,['nama'=>$item->pemohon->name,'kode'=>$item->kode])])

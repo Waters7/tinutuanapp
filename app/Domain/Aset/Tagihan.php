@@ -14,4 +14,25 @@ class Tagihan extends Model
     protected $guarded = ['id'];
 
     protected $casts = ['jatuh_tempo' => 'immutable_datetime'];
+
+    public function menungguBukti(): bool
+    {
+        return $this->status === 'ditolak' || ($this->status === 'menunggu' && ! $this->bukti_path);
+    }
+
+    public function dapatDiunggah(): bool
+    {
+        return $this->menungguBukti() && ! $this->jatuh_tempo->isPast();
+    }
+
+    public function keterangan(): string
+    {
+        return match (true) {
+            $this->status === 'terverifikasi' => 'Pembayaran terverifikasi',
+            ! $this->menungguBukti() => 'Menunggu verifikasi keuangan',
+            $this->jatuh_tempo->isPast() => 'Batas pembayaran telah lewat',
+            $this->status === 'ditolak' => 'Bukti pembayaran ditolak',
+            default => 'Menunggu pembayaran',
+        };
+    }
 }

@@ -15,6 +15,7 @@ return [
     ['/panel/kalender', 'Kalender akademik', 'calendar', 'kelola kalender'],
     ['/panel/laporan', 'Laporan layanan', 'chart-bar', 'lihat laporan'],
     ['/panel/master', 'Data master', 'circle-stack', 'kelola master'],
+    ['/panel/riwayat', 'Riwayat aktivitas', 'clock', 'kelola pengaturan'],
     ['/panel/pengaturan', 'Pengaturan', 'cog-6-tooth', 'kelola pengaturan'],
     ['/pinjam', 'Pinjam aset', 'key', 'kelola pinjam'],
     ['/tiket', 'Tiket saya', 'lifebuoy', 'kelola tiket sendiri'],

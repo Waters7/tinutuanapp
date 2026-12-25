@@ -14,7 +14,7 @@ class KelolaPaket
 {
     public function index(Request $request, TautanWhatsapp $wa): View
     {
-        $request->validate(['q' => 'nullable|string|max:100', 'status' => 'nullable|in:belum_diambil,diambil,semua,lewat']);
+        $request->validate(['q' => 'nullable|string|max:100', 'status' => 'nullable|in:belum_diambil,diambil,semua,lewat,hari_ini,minggu_ini']);
         $staf = $request->is('panel/*');
         $status = $request->query('status', 'belum_diambil');
         $query = Paket::join('pegawai as p', 'p.id', '=', 'paket.pemilik_pegawai_id')
@@ -24,18 +24,23 @@ class KelolaPaket
             abort_unless($request->user()->pegawai_id, 403);
             $query->where('pemilik_pegawai_id', $request->user()->pegawai_id);
         }
-        $hari = now('Asia/Makassar')->startOfDay();
+        $hari = now('Asia/Makassar')->startOfDay()->toImmutable();
         $menunggu = (clone $query)->where('status', StatusPaket::BelumDiambil->value);
         $lewat = (clone $menunggu)->where('tiba_pada', '<', now()->subDays(3));
-        $statistik = ['Belum diambil' => $menunggu->count(), 'Tiba hari ini' => (clone $query)->where('tiba_pada', '>=', $hari->copy()->utc())->count(),
-            'Lewat 3 hari' => $lewat->count(), 'Diambil minggu ini' => (clone $query)->where('diambil_pada', '>=', $hari->startOfWeek()->utc())->count()];
+        $filter = [
+            'belum_diambil' => $menunggu,
+            'hari_ini' => (clone $query)->where('tiba_pada', '>=', $hari->utc())->where('tiba_pada', '<', $hari->addDay()->utc()),
+            'lewat' => $lewat,
+            'minggu_ini' => (clone $query)->where('diambil_pada', '>=', $hari->startOfWeek()->utc())->where('diambil_pada', '<', $hari->startOfWeek()->addWeek()->utc()),
+        ];
+        $statistik = array_map(fn (Builder $paket): int => $paket->count(), $filter);
         $antrian = $staf ? (clone $lewat)->reorder('tiba_pada')->select('paket.id', 'paket.kode', 'p.no_wa', 'p.nama')->get()
             ->filter(fn (Paket $paket): bool => $wa->normalisasi($paket->no_wa) !== null)
             ->map(fn (Paket $paket): array => ['url' => route('paket.ingatkan', $paket->id), 'nama' => $paket->nama, 'kode' => $paket->kode])->values() : collect();
-        if ($status === 'lewat') {
-            $query = $lewat;
-        } elseif (in_array($status, ['belum_diambil', 'diambil'], true)) {
-            $query->where('status', $status);
+        if ($status === 'diambil') {
+            $query->where('status', StatusPaket::Diambil->value);
+        } else {
+            $query = $filter[$status] ?? $query;
         }
         if ($request->filled('q')) {
             $cari = '%'.$request->q.'%';
@@ -43,7 +48,15 @@ class KelolaPaket
                 ->orWhereLike('kurir', $cari)->orWhereLike('p.nama', $cari)->orWhereLike('diambil_oleh', $cari));
         }
         $daftar = $query->paginate(25)->withQueryString();
-        $pegawai = $staf ? DB::table('pegawai')->where('aktif', true)->orderBy('nama')->get(['id', 'nama', 'nip']) : [];
+        $pegawai = $staf ? DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
+            ->where('p.aktif', true)->orderBy('p.nama')->get(['p.id', 'p.nama', 'p.nip', 'p.no_wa', 'u.nama as unit'])
+            ->map(function (object $pemilik) use ($wa): object {
+                $nomor = $wa->normalisasi($pemilik->no_wa);
+                $pemilik->wa = $nomor ? '0'.substr($nomor, 2, 3).'-••••-'.substr($nomor, -4) : null;
+                unset($pemilik->no_wa);
+
+                return $pemilik;
+            }) : [];
 
         return view('layanan.paket', compact('staf', 'pegawai', 'daftar', 'status', 'antrian', 'statistik'));
     }

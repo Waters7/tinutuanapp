@@ -125,12 +125,22 @@ class Layanan
         ];
     }
 
-    public static function loket(int $id, string $aksi, ?int $nomor, array $suara): void
+    /** @param  array{bel: bool, dua: bool, kecepatan: float}|null  $suara */
+    public static function loket(int $id, string $aksi, ?int $nomor, ?array $suara = null): void
     {
         $pesan = DB::transaction(function () use ($id, $aksi, $nomor, $suara) {
             $loket = DB::table('loket')->where('aktif', 1)->lockForUpdate()->find($id);
             abort_unless($loket, 404);
-            DB::table('suara_loket')->updateOrInsert(['loket_id' => $id], $suara + ['updated_at' => now('UTC')]);
+            if ($suara === null) {
+                $pengaturan = DB::table('suara_loket')->where('loket_id', $id)->first();
+                $suara = [
+                    'bel' => (bool) ($pengaturan->bel ?? true),
+                    'dua' => (bool) ($pengaturan->dua ?? false),
+                    'kecepatan' => (float) ($pengaturan->kecepatan ?? 0.95),
+                ];
+            } else {
+                DB::table('suara_loket')->updateOrInsert(['loket_id' => $id], $suara + ['updated_at' => now('UTC')]);
+            }
             if ($aksi === 'simpan') {
                 return null;
             }
@@ -144,7 +154,7 @@ class Layanan
                 $a = $aksi === 'berikut'
                     ? $q->where('status', 'menunggu')->oldest('id')->first()
                     : $q->where('status', 'terlewat')->whereKey($nomor)->first();
-                if (! $a || Antrian::where('pengganti_dari_id', $a->id)->lockForUpdate()->first()) {
+                if (! $a || ($nomor !== null && $nomor !== $a->id) || Antrian::where('pengganti_dari_id', $a->id)->lockForUpdate()->first()) {
                     $gagal();
                 }
             } elseif (! $a || $a->id !== $nomor) {

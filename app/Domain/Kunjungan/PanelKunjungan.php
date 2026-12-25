@@ -78,7 +78,7 @@ class PanelKunjungan
     {
         $r->validate(['id' => 'required|integer', 'aksi' => 'required|in:berikut,ulang,mulai,lewati,selesai,lagi,simpan', 'kecepatan' => 'required|in:0.8,0.95,1.15', 'nomor' => 'nullable|integer', 'lagi' => 'nullable|integer']);
         abort_unless($this->pilihan($r)->contains('id', $r->id), 403);
-        Layanan::loket($r->integer('id'), $r->aksi, $r->integer($r->aksi === 'lagi' ? 'lagi' : 'nomor'), [
+        Layanan::loket($r->integer('id'), $r->aksi, $r->integer($r->aksi === 'lagi' ? 'lagi' : 'nomor') ?: null, [
             'bel' => $r->boolean('bel'), 'dua' => $r->boolean('dua'), 'kecepatan' => (float) $r->kecepatan,
         ]);
 
@@ -87,10 +87,19 @@ class PanelKunjungan
 
     public function booking(Request $r)
     {
+        $r->validate([
+            'pilih' => 'nullable|integer|min:1', 'cari' => 'nullable|string|max:100',
+            'status' => 'nullable|in:menunggu,disetujui,dijadwalkan_ulang,ditolak,hadir',
+        ]);
         $kelola = $r->user()->hasAnyRole(['super_admin', 'admin_layanan']);
         $data = DB::table('booking as b')->join('pengunjung as p', 'p.id', '=', 'b.pengunjung_id')
             ->join('pegawai as g', 'g.id', '=', 'b.pegawai_tujuan_id')->whereNull('b.deleted_at')
             ->when(! $kelola, fn ($q) => $q->where('b.pegawai_tujuan_id', $r->user()->pegawai_id))
+            ->when($r->filled('pilih'), fn ($q) => $q->where('b.id', $r->integer('pilih')))
+            ->when($r->filled('cari'), function ($q) use ($r): void {
+                $kata = '%'.$r->string('cari')->toString().'%';
+                $q->where(fn ($cari) => $cari->whereLike('b.kode', $kata)->orWhereLike('p.nama', $kata)->orWhereLike('g.nama', $kata));
+            })
             ->when($r->filled('status'), fn ($q) => $q->where('b.status', $r->string('status')->toString()))
             ->latest('b.id')->paginate(20, ['b.*', 'p.nama', 'p.no_wa', 'g.nama as tujuan'])->withQueryString();
 

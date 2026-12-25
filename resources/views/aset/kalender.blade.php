@@ -141,10 +141,12 @@ $libur=$agendaHari->firstWhere('memblokir_layanan',true);
 @endforeach
 @foreach(['pagi','siang'] as $s)
 @php([$mulai,$selesai]=\App\Domain\Aset\KelolaPinjaman::rentang($key,$s))
-@if($mulai->isFuture() && !$slot->contains(fn($p)=>$p->mulai<$selesai && $p->selesai>$mulai))
+@php($sisa=$a->unit_jumlah-\App\Domain\Aset\KelolaPinjaman::pemakaianPuncak($slot,$mulai,$selesai)['jumlah'])
+@if($mulai->isFuture() && $sisa>0)
+@php($label=ucfirst($s).($a->unit_jumlah>1?' · Sisa '.$sisa.' unit':' kosong'))
 @if(!$kiosk && $pinjam && $a->bisa_dipinjam)
-<a href="/pinjam?aset={{ $a->id }}&tanggal={{ $key }}&sesi={{ $s }}" class="kosong">+ {{ ucfirst($s) }} kosong</a>
-@else<span class="kosong">{{ ucfirst($s) }} kosong</span>@endif
+<a href="/pinjam?aset={{ $a->id }}&tanggal={{ $key }}&sesi={{ $s }}" class="kosong">+ {{ $label }}</a>
+@else<span class="kosong">{{ $label }}</span>@endif
 @endif
 @endforeach
 @endif

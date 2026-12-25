@@ -9,7 +9,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx as PembacaXlsx;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 beforeEach(function () {
@@ -66,18 +66,22 @@ it('mengaitkan legalisir hanya dengan kunjungan milik alumni yang sesuai', funct
 });
 
 it('merekam foto, membatasi tampilan paket dan menyimpan bukti penyerahan', function () {
+    DB::table('pegawai')->where('id', $this->pegawai->pegawai_id)->update(['no_wa' => '081234567890']);
     $this->actingAs($this->staf)->post('/panel/paket', [
         'foto' => UploadedFile::fake()->image('paket.jpg'), 'kurir' => 'Pos', 'resi' => 'AB-CDE', 'pemilik_pegawai_id' => $this->pegawai->pegawai_id,
     ])->assertSessionHasNoErrors();
     $item = Paket::firstOrFail();
     Storage::disk('local')->assertExists($item->foto_path);
-    $this->get('/panel/paket')->assertOk()->assertSee('AB-CDE');
+    $this->get('/panel/paket?status=hari_ini')->assertOk()->assertSee('AB-CDE')->assertSee('0812-••••-7890')->assertDontSee('081234567890');
+    $this->get('/panel/paket?status=minggu_ini')->assertOk()->assertDontSee('AB-CDE');
     $this->actingAs($this->pegawai)->get('/paket')->assertOk()->assertSee('AB-CDE');
     $this->get('/panel/paket')->assertForbidden();
     $this->actingAs($this->staf)->post('/panel/paket/'.$item->id, [
         'foto_serah' => UploadedFile::fake()->image('serah.jpg'), 'diambil_oleh' => 'Penerima',
     ])->assertSessionHasNoErrors();
     expect($item->fresh()->status)->toBe('diambil');
+    $this->actingAs($this->pegawai)->get('/paket?status=minggu_ini')->assertOk()->assertSee('AB-CDE')->assertSee('Bukti serah terima');
+    $this->actingAs(User::role('super_admin')->firstOrFail())->get('/paket?status=minggu_ini')->assertOk()->assertDontSee('AB-CDE');
 });
 
 it('mengagendakan surat dan mencatat disposisi', function () {
@@ -139,13 +143,20 @@ it('memeriksa PIN dan membuat draf PDF untuk kejadian berat', function () {
 });
 
 it('mengimpor daftar kontak, menghitung progres dan menampilkan hasil kepada pemohon', function () {
-    $buku = new Spreadsheet;
-    $buku->getActiveSheet()->fromArray([['nama', 'nim_atau_kode', 'no_wa'], ['Uji', '123', '081234567890']]);
+    $this->actingAs($this->staf)->get('/tiket/contoh-kontak')->assertForbidden();
+    $this->actingAs($this->pegawai)->get('/tiket?baru=1')->assertOk()->assertSee('Unduh templat kontak XLSX');
+    $contoh = $this->get('/tiket/contoh-kontak')->assertDownload('daftar-kontak.xlsx');
     $path = tempnam(sys_get_temp_dir(), 'kontak');
     try {
+        file_put_contents($path, $contoh->streamedContent());
+        $buku = (new PembacaXlsx)->load($path);
+        $buku->getActiveSheet()->fromArray(['Uji', '00123', '081234567890'], null, 'A2');
         (new Xlsx($buku))->save($path);
-        $this->actingAs($this->pegawai)->get('/tiket?baru=1')->assertOk();
         $this->post('/tiket', ['jenis' => 'hubungi_alumni', 'rincian' => 'Survei', 'tenggat' => 'besok', 'lampiran' => new UploadedFile($path, 'kontak.xlsx', null, null, true)])->assertSessionHasNoErrors();
+        $buku->getActiveSheet()->fromArray(['Tanpa nomor', '00456'], null, 'A3');
+        (new Xlsx($buku))->save($path);
+        $this->post('/tiket', ['jenis' => 'hubungi_alumni', 'rincian' => 'Survei', 'tenggat' => 'besok', 'lampiran' => new UploadedFile($path, 'kontak.xlsx', null, null, true)])
+            ->assertSessionHasErrors(['lampiran' => 'Periksa baris 3. Nama dan no_wa wajib terisi. Maksimal 255 karakter per kolom.']);
     } finally {
         if (is_file($path)) {
             unlink($path);
@@ -153,6 +164,7 @@ it('mengimpor daftar kontak, menghitung progres dan menampilkan hasil kepada pem
     }
     $item = Tiket::firstOrFail();
     $kontak = $item->kontak()->firstOrFail();
+    expect($kontak->nim_atau_kode)->toBe('00123');
     $this->actingAs($this->staf)->post('/panel/tiket/'.$item->id.'/ambil')->assertRedirect();
     $this->get('/panel/tiket')->assertOk()->assertSee('Survei');
     $this->get('/panel/tiket/'.$item->id.'/kontak?filter=belum&q=123')->assertOk()->assertSee('081234567890');
@@ -164,6 +176,21 @@ it('mengimpor daftar kontak, menghitung progres dan menampilkan hasil kepada pem
     $unduhan = $this->get('/tiket/'.$item->id.'/kontak?unduh=1')->assertDownload('hasil-'.$item->kode.'.xlsx');
     expect($unduhan->streamedContent())->toStartWith('PK');
     $this->actingAs(User::role('super_admin')->firstOrFail())->get('/tiket/'.$item->id.'/kontak?unduh=1')->assertNotFound();
+});
+
+it('menghitung tenggat tiket menurut WITA dan mengelompokkan permintaan untuk menghubungi kontak', function () {
+    $this->travelTo(now()->setTimezone('UTC')->setDate(2026, 12, 18)->setTime(16, 5));
+    $this->actingAs($this->pegawai);
+    foreach (['hubungi_camaba' => 'hari_ini', 'hubungi_mahasiswa' => 'besok', 'hubungi_alumni' => 'minggu_ini', 'scan' => 'hari_ini'] as $jenis => $tenggat) {
+        $this->post('/tiket', ['jenis' => $jenis, 'tenggat' => $tenggat, 'rincian' => 'Uji '.$jenis])->assertSessionHasNoErrors();
+    }
+    $daftar = Tiket::get()->keyBy('jenis');
+    expect($daftar['hubungi_camaba']->tenggat->toDateString())->toBe('2026-12-19')
+        ->and($daftar['hubungi_mahasiswa']->tenggat->toDateString())->toBe('2026-12-20')
+        ->and($daftar['hubungi_alumni']->tenggat->toDateString())->toBe('2026-12-20');
+    $this->actingAs($this->staf)->get('/panel/tiket?jenis=kontak')->assertOk()
+        ->assertSee('Uji hubungi_camaba')->assertSee('Uji hubungi_mahasiswa')->assertSee('Uji hubungi_alumni')->assertDontSee('Uji scan');
+    $this->get('/panel/tiket?prioritas=hari_ini')->assertOk()->assertSee('Uji hubungi_camaba')->assertDontSee('Uji hubungi_mahasiswa');
 });
 
 it('membagi kontak per halaman dan menolak formulir lama tanpa menimpa catatan', function () {

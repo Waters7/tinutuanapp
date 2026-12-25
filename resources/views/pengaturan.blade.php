@@ -30,6 +30,6 @@
 <button class="btn {{ $p?'secondary':'' }}">{{ $p?'Simpan':'Tambah pos' }}</button></form>
 @endforeach
 </section>
-<section class="card stack"><h2>Aktivitas terbaru</h2><div class="overflow"><table><thead><tr><th>Waktu (WITA)</th><th>Pengguna</th><th>Aktivitas</th></tr></thead>
+<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Aktivitas terbaru</h2><a href="{{ route('riwayat') }}">Semua aktivitas dan notifikasi →</a></div><div class="overflow"><table><thead><tr><th>Waktu (WITA)</th><th>Pengguna</th><th>Aktivitas</th></tr></thead>
 <tbody>@foreach($aktivitas as $log)<tr><td>{{ \Carbon\Carbon::parse($log->created_at,'UTC')->timezone('Asia/Makassar')->format('d/m/Y H.i') }}</td><td>{{ $log->name ?? 'Sistem' }}</td><td>{{ $log->description }}</td></tr>@endforeach</tbody></table></div></section>
 @endsection

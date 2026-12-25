@@ -2,75 +2,134 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Kalender\Agenda;
+use App\Domain\Kunjungan\FormKunjungan;
+use App\Domain\Kunjungan\Layanan;
 use App\Domain\Laporan\RekapLayanan;
+use App\Domain\Laporan\RingkasanPanel;
+use App\Http\Requests\PanggilanDasborRequest;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 class DasborController
 {
-    public function __invoke(Request $r)
+    public function __construct(private RingkasanPanel $panel) {}
+
+    public function __invoke(Request $r): View
     {
         $user = $r->user();
-        $hari = now('Asia/Makassar')->toImmutable();
-        $rentang = [$hari->startOfDay()->utc(), $hari->endOfDay()->utc()];
+        $hari = CarbonImmutable::now('Asia/Makassar');
         $peran = ucwords(str_replace('_', ' ', $user->getRoleNames()->first() ?? ''));
-        $ringkas = $user->hasRole('pimpinan');
-        $angka = fn (int $jumlah, int $orang): int|string => $ringkas && $orang < 5 ? '< 5' : $jumlah;
+        $ringkas = $user->hasRole('pimpinan') && ! $user->hasAnyRole(['admin_layanan', 'super_admin']);
+        $lencana = $this->panel->lencana($user);
         $kartu = [];
         $janji = $kejadian = $pinjam = $loket = $antrian = collect();
+        $tunggu = $keputusan = null;
         if ($user->can('lihat kunjungan') || $ringkas) {
-            $kunjungan = DB::table('kunjungan as k')->whereNull('k.deleted_at')->whereBetween('k.waktu_masuk', $rentang)
-                ->selectRaw('count(*) as jumlah');
-            if ($ringkas) {
-                $kunjungan->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')
-                    ->selectRaw('count(distinct '.RekapLayanan::IDENTITAS.') as orang');
-            }
-            $rekap = $kunjungan->first();
-            $kartu[] = ['Kunjungan hari ini', $angka($rekap->jumlah, $rekap->orang ?? 0), 'Semua kategori', '', $ringkas ? '/panel/laporan' : '/panel/kunjungan'];
+            $kartu[] = $this->kunjungan($hari, $ringkas);
         }
-        if ($user->can('lihat loket') || $user->can('lihat laporan') || $user->can('lihat kunjungan')) {
-            $loket = DB::table('loket as l')->join('jenis_layanan as j', 'j.id', '=', 'l.jenis_layanan_id')
-                ->where('l.aktif', 1)->when($user->hasRole('petugas_loket'), fn ($q) => $q->where('l.id', $user->loket_id))->orderBy('l.id')->get(['l.id', 'l.nama', 'j.nama as layanan']);
-            $nomor = DB::table('antrian as a')->whereNull('a.deleted_at')->whereIn('a.loket_id', $loket->pluck('id'))->where('a.tanggal', $hari->toDateString());
-            if ($ringkas) {
-                $status = $nomor->join('kunjungan as k', 'k.id', '=', 'a.kunjungan_id')->whereNull('k.deleted_at')
-                    ->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')->groupBy('a.status')
-                    ->selectRaw('a.status, count(*) as jumlah, count(distinct '.RekapLayanan::IDENTITAS.') as orang')->get()->keyBy('status');
-                $hitung = fn (string $jenis): int|string => $angka($status[$jenis]->jumlah ?? 0, $status[$jenis]->orang ?? 0);
-            } else {
-                $antrian = $nomor->get(['loket_id', 'status', 'kode_tampil']);
-                $hitung = fn (string $jenis): int => $antrian->where('status', $jenis)->count();
+        if ($ringkas) {
+            $kartu[] = $this->antreanPimpinan($hari);
+        } elseif ($user->canAny(['lihat loket', 'lihat laporan', 'lihat kunjungan'])) {
+            ['loket' => $loket, 'antrian' => $antrian, 'tunggu' => $tunggu] = $this->panel->antrean($user);
+            $catatan = $antrian->where('status', 'terlewat')->count().' terlewat';
+            if ($tunggu !== null) {
+                $catatan .= ' · Rata-rata tunggu '.str_replace('.', ',', (string) $tunggu).' mnt';
             }
-            $kartu[] = ['Antrian menunggu', $hitung('menunggu'), $hitung('terlewat').' terlewat', '', $user->can('lihat loket') ? '/panel/loket' : ($ringkas ? '/panel/laporan' : '/panel/kunjungan')];
+            $kartu[] = ['Antrian menunggu', $antrian->where('status', 'menunggu')->count(), $catatan, '',
+                $user->can('lihat loket') ? route('loket') : route('kunjungan.panel')];
         }
-        if ($user->can('kelola booking') || $user->can('lihat booking sendiri')) {
-            $booking = DB::table('booking as b')->join('pengunjung as p', 'b.pengunjung_id', '=', 'p.id')->join('pegawai as g', 'b.pegawai_tujuan_id', '=', 'g.id')
-                ->whereNull('b.deleted_at')->where('b.status', 'menunggu')->when(! $user->can('kelola booking'), fn ($q) => $q->where('g.id', $user->pegawai_id));
-            $kartu[] = ['Booking menunggu', $booking->count(), 'Perlu konfirmasi', 'amber', '/panel/booking'];
-            $janji = $booking->orderBy('jadwal_usulan')->limit(4)->get(['p.nama', 'p.kategori', 'g.nama as tujuan', 'b.keperluan', 'b.jadwal_usulan']);
+        if (isset($lencana['/panel/booking'])) {
+            $booking = $this->booking($user);
+            $besok = $hari->addDay()->startOfDay();
+            $pagi = (clone $booking)->where('b.jadwal_usulan', '>=', $besok->utc())
+                ->where('b.jadwal_usulan', '<', $besok->setTime(12, 0)->utc())->count();
+            $kartu[] = [$user->can('kelola booking') ? 'Booking perlu konfirmasi' : 'Janji temu menunggu',
+                $lencana['/panel/booking'], $pagi.' untuk besok pagi', 'amber', route('booking.panel', ['status' => 'menunggu'])];
+            $janji = $booking->orderBy('b.jadwal_usulan')->limit(4)
+                ->get(['b.id', 'p.nama', 'p.kategori', 'p.instansi', 'g.nama as tujuan', 'g.jabatan', 'b.keperluan', 'b.jadwal_usulan']);
+            if ($user->can('kelola booking') && session()->has('booking_id')) {
+                $keputusan = DB::table('booking as b')->join('pengunjung as p', 'p.id', '=', 'b.pengunjung_id')
+                    ->whereNull('b.deleted_at')->where('b.diputuskan_oleh', $user->id)
+                    ->where('b.id', session('booking_id'))->first(['b.id', 'b.kode', 'b.status', 'p.nama', 'p.no_wa']);
+            }
         }
         if ($user->can('lihat keamanan')) {
-            $baru = DB::table('laporan_kejadian')->whereNull('deleted_at')->where('status', 'baru');
-            $berat = (clone $baru)->where('tingkat', 'berat')->count();
-            $kartu[] = ['Laporan security baru', $baru->count(), $berat.' kejadian berat', 'red', '/panel/laporan-kejadian'];
-            $kejadian = $baru->latest('id')->limit(3)->get();
+            $baru = DB::table('laporan_kejadian as k')->whereNull('k.deleted_at')->where('k.status', 'baru');
+            $berat = (clone $baru)->where('k.tingkat', 'berat')->count();
+            $kartu[] = ['Laporan security baru', $lencana['/panel/laporan-kejadian'], $berat.' kejadian berat', 'red', route('lapor.panel', ['status' => 'baru'])];
+            $kejadian = $baru->join('pos_jaga as pos', 'pos.id', '=', 'k.pos_jaga_id')
+                ->leftJoin('berita_acara as b', 'b.laporan_kejadian_id', '=', 'k.id')
+                ->select(['k.id', 'k.kategori', 'k.tingkat', 'k.lokasi', 'k.waktu_kejadian', 'pos.nama as pos', 'b.nomor'])
+                ->selectSub(DB::table('foto_kejadian')->whereColumn('laporan_kejadian_id', 'k.id')->whereNull('deleted_at')->selectRaw('count(*)'), 'foto')
+                ->latest('k.waktu_kejadian')->limit(3)->get();
         }
-        if ($user->can('lihat peminjaman') || $user->can('lihat pinjam')) {
-            $pinjam = DB::table('peminjaman as p')->join('aset as a', 'p.aset_id', '=', 'a.id')->whereNull('p.deleted_at')
-                ->whereNotIn('p.status', ['ditolak', 'batal', 'dikembalikan'])
-                ->when(! $user->can('lihat peminjaman'), fn ($q) => $q->where('pemohon_id', $user->id))
-                ->when($user->hasRole('pejabat_penyetuju'), fn ($q) => $q->whereIn('a.jenis', DB::table('penyetuju_aset')->where('user_id', $user->id)->select('jenis')))
-                ->when($user->hasRole('keuangan'), fn ($q) => $q->where('p.jenis', 'sewa'))
-                ->where('mulai', '<=', $rentang[1])->where('selesai', '>=', $rentang[0])->orderBy('mulai')->limit(6)->get(['a.nama', 'p.status', 'p.instansi', 'p.mulai']);
+        if ($user->canAny(['lihat peminjaman', 'lihat pinjam'])) {
+            $pinjam = $this->panel->peminjaman($user, $hari);
         }
-        $lain = [];
-        foreach ([['legalisir', 'Legalisir', 'kelola legalisir', 'diambil'], ['paket', 'Paket', 'kelola paket', 'diambil'], ['tiket', 'Tiket', 'kelola tiket', 'selesai'], ['peminjaman', 'Peminjaman', 'lihat peminjaman', 'dikembalikan']] as [$tabel,$judul,$izin,$akhir]) {
-            if (! $user->can($izin) || ($tabel === 'peminjaman' && ! $user->can('kelola peminjaman'))) {
-                continue;
-            }
-            $lain[] = [$judul, DB::table($tabel)->whereNull('deleted_at')->whereNotIn('status', [$akhir, 'ditolak', 'batal'])->count(), '/panel/'.$tabel];
+        $agenda = Agenda::where('selesai', '>=', $hari->toDateString())->orderBy('mulai')->limit(3)
+            ->get(['judul', 'mulai', 'selesai', 'prodi_kode', 'memblokir_layanan']);
+        $pekerjaan = collect(config('menu'))->filter(fn (array $item): bool => isset($lencana[$item[0]]) && ! in_array($item[0], ['/panel/booking', '/panel/laporan-kejadian'], true));
+
+        return view('dasbor', compact('hari', 'peran', 'kartu', 'lencana', 'pekerjaan', 'janji', 'keputusan', 'loket', 'antrian', 'tunggu', 'kejadian', 'pinjam', 'agenda', 'ringkas'));
+    }
+
+    private function booking(User $user): Builder
+    {
+        return DB::table('booking as b')->join('pengunjung as p', 'b.pengunjung_id', '=', 'p.id')
+            ->join('pegawai as g', 'b.pegawai_tujuan_id', '=', 'g.id')
+            ->whereNull('b.deleted_at')->where('b.status', 'menunggu')
+            ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('g.id', $user->pegawai_id));
+    }
+
+    /** @return array{string, int|string, string, string, string} */
+    private function kunjungan(CarbonImmutable $hari, bool $ringkas): array
+    {
+        $query = DB::table('kunjungan as k')->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')
+            ->whereNull('k.deleted_at')->whereBetween('k.waktu_masuk', [$hari->startOfDay()->utc(), $hari->endOfDay()->utc()]);
+        if ($ringkas) {
+            $rekap = $query->selectRaw('count(*) as jumlah, count(distinct '.RekapLayanan::IDENTITAS.') as orang')->first();
+
+            return ['Kunjungan hari ini', $rekap->orang < 5 ? '< 5' : $rekap->jumlah, 'Semua kategori', '', route('laporan')];
+        }
+        $kategori = $query->groupBy('p.kategori')->selectRaw('p.kategori, count(*) as jumlah')
+            ->orderByDesc('jumlah')->orderBy('p.kategori')->pluck('jumlah', 'kategori');
+        $rincian = $kategori->take(2)->map(fn (int $jumlah, string $jenis): string => (FormKunjungan::KATEGORI[$jenis] ?? ucfirst($jenis)).' '.$jumlah);
+        if ($kategori->count() > 2) {
+            $rincian->push('Lainnya '.$kategori->slice(2)->sum());
         }
 
-        return view('dasbor', compact('hari', 'peran', 'kartu', 'lain', 'janji', 'loket', 'antrian', 'kejadian', 'pinjam', 'ringkas'));
+        return ['Kunjungan hari ini', $kategori->sum(), $rincian->implode(' · ') ?: 'Semua kategori', '', route('kunjungan.panel')];
+    }
+
+    /** @return array{string, int|string, string, string, string} */
+    private function antreanPimpinan(CarbonImmutable $hari): array
+    {
+        $status = DB::table('antrian as a')->join('loket as l', 'l.id', '=', 'a.loket_id')
+            ->join('kunjungan as k', 'k.id', '=', 'a.kunjungan_id')->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')
+            ->whereNull('a.deleted_at')->whereNull('k.deleted_at')->where('l.aktif', true)->where('a.tanggal', $hari->toDateString())
+            ->groupBy('a.status')->selectRaw('a.status, count(*) as jumlah, count(distinct '.RekapLayanan::IDENTITAS.') as orang')
+            ->get()->keyBy('status');
+        $angka = fn (string $jenis): int|string => ($status[$jenis]->orang ?? 0) < 5 ? '< 5' : $status[$jenis]->jumlah;
+
+        return ['Antrian menunggu', $angka('menunggu'), $angka('terlewat').' terlewat', '', route('laporan')];
+    }
+
+    public function loket(Request $request): Response
+    {
+        return response()->view('kunjungan.panel-loket', $this->panel->antrean($request->user()))->header('Cache-Control', 'no-store');
+    }
+
+    public function panggil(PanggilanDasborRequest $request): RedirectResponse
+    {
+        Layanan::loket($request->integer('loket'), 'berikut', $request->integer('berikut'));
+
+        return to_route('panel')->with('pesan', 'Nomor berikutnya sudah dipanggil.');
     }
 }

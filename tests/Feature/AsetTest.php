@@ -36,6 +36,78 @@ it('memisahkan sesi, menjaga data pribadi di kalender, dan menolak bentrok', fun
     }
 });
 
+it('membatasi peminjaman dan sewa berdasarkan jumlah unit yang dipakai bersamaan', function (): void {
+    $this->aset->update(['unit_jumlah' => 2]);
+    $this->post('/sewa', ($this->data)())->assertSessionHasNoErrors();
+    $this->post('/sewa', ['sesi' => 'siang'] + ($this->data)())->assertSessionHasNoErrors();
+    $this->get('/sewa')->assertOk()->assertViewHas('isi', function ($isi): bool {
+        return $isi[$this->aset->id.'-'.$this->tanggal] === ['pagi' => 1, 'siang' => 1, 'seharian' => 1];
+    });
+    $kalender = route('kalender', ['tanggal' => $this->tanggal]);
+    $this->get($kalender)->assertOk()->assertSee('Pagi · Sisa 1 unit')->assertSee('Siang · Sisa 1 unit');
+    $pegawai = User::role('pegawai')->firstOrFail();
+    $this->actingAs($pegawai)->post('/pinjam', ['sesi' => 'seharian'] + ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::where('pemohon_id', $pegawai->id)->firstOrFail();
+    $this->post('/pinjam', ($this->data)())->assertSessionHasErrors('status');
+    $this->post('/sewa', ['sesi' => 'siang'] + ($this->data)())->assertSessionHasErrors('status');
+    $this->get($kalender)->assertDontSee('Pagi · Sisa 1 unit')->assertDontSee('Siang · Sisa 1 unit');
+    $this->actingAs(User::role('super_admin')->firstOrFail())->get('/panel/peminjaman')->assertOk()->assertDontSee('Bentrok dengan');
+    $this->post('/panel/peminjaman/'.$p->id, ['aksi' => 'verifikasi'])->assertSessionHasNoErrors();
+    $this->post('/panel/peminjaman/'.$p->id, ['aksi' => 'setujui'])->assertSessionHasNoErrors();
+    expect($p->fresh()->status)->toBe(Status::Disetujui);
+});
+
+it('menunggu unit kembali dan menandai kerusakan tanpa mengurangi inventaris', function (): void {
+    $this->actingAs(User::role('super_admin')->firstOrFail());
+    foreach (['pagi', 'siang'] as $sesi) {
+        $this->post('/pinjam', ['sesi' => $sesi] + ($this->data)())->assertSessionHasNoErrors();
+        $item = Peminjaman::latest('id')->firstOrFail();
+        $url[$sesi] = '/panel/peminjaman/'.$item->id;
+        $this->post($url[$sesi], ['aksi' => 'verifikasi'])->assertSessionHasNoErrors();
+        $this->post($url[$sesi], ['aksi' => 'setujui'])->assertSessionHasNoErrors();
+    }
+    $this->post($url['pagi'], ['aksi' => 'pakai'])->assertSessionHasNoErrors();
+    $this->get('/panel/peminjaman?kode='.$item->kode)->assertSee('Belum ada unit yang bisa diserahkan')->assertDontSee('Serahkan aset');
+    $this->post($url['siang'], ['aksi' => 'pakai'])->assertSessionHasErrors('status');
+    $this->post($url['pagi'], [
+        'aksi' => 'kembali', 'kondisi' => 'rusak', 'catatan' => 'Pintu perlu diperiksa',
+        'foto' => UploadedFile::fake()->image('kerusakan.jpg'),
+    ])->assertSessionHasNoErrors();
+    $this->get('/panel/peminjaman?tab=Selesai')->assertOk()->assertSee('Pintu perlu diperiksa')
+        ->assertSee('Lihat foto kondisi')->assertSee('Periksa katalog aset');
+    expect($this->aset->fresh()->unit_jumlah)->toBe(1)
+        ->and($item->fresh()->status)->toBe(Status::Disetujui);
+});
+
+it('menghitung sewa per jam dan menjaga bukti tepat waktu selama pemeriksaan setelah tiga hari kerja', function (): void {
+    $this->travelTo(now('Asia/Makassar')->setDate(2027, 1, 8)->setTime(10, 0));
+    $this->tanggal = '2027-01-20';
+    $this->aset->tarif->update(['harga' => 75000, 'satuan' => 'jam']);
+    Agenda::create(['judul' => 'Tutup layanan', 'jenis' => 'libur', 'mulai' => '2027-01-11', 'selesai' => '2027-01-11', 'memblokir_layanan' => true]);
+    $this->get('/sewa')->assertOk()->assertSee('data-biaya=', false)->assertSee('225000');
+    $this->post('/sewa', ['sesi' => 'siang'] + ($this->data)())->assertSessionHasNoErrors();
+    $p = Peminjaman::where('pemohon', 'Nama Privat')->firstOrFail();
+    $url = '/panel/peminjaman/'.$p->id;
+    $this->actingAs(User::role('super_admin')->firstOrFail());
+    $this->post($url, ['aksi' => 'verifikasi'])->assertSessionHasNoErrors();
+    $this->post($url, ['aksi' => 'setujui'])->assertSessionHasNoErrors();
+    expect((int) $p->tagihan->jumlah)->toBe(225000)
+        ->and($p->tagihan->jatuh_tempo->setTimezone('Asia/Makassar')->format('Y-m-d H:i'))->toBe('2027-01-14 23:59');
+    $tautan = KelolaPinjaman::tautan($p);
+    $this->travelTo(now('Asia/Makassar')->setDate(2027, 1, 14)->setTime(23, 58));
+    $this->post($tautan, ['bukti' => UploadedFile::fake()->create('bukti.pdf', 10, 'application/pdf')])->assertSessionHasNoErrors();
+    $this->travel(5)->minutes();
+    KelolaPinjaman::batalkanKedaluwarsa();
+    expect($p->fresh()->status)->toBe(Status::Disetujui);
+    $this->get($tautan)->assertSee('Menunggu verifikasi keuangan')->assertDontSee('Kirim bukti');
+    $this->post($url, ['aksi' => 'tolak_bukti', 'alasan' => 'Nominal berbeda'])->assertSessionHasNoErrors();
+    $this->get($tautan)->assertSee('Batas pembayaran telah lewat')->assertDontSee('Kirim bukti');
+    $this->post($tautan, ['bukti' => UploadedFile::fake()->create('baru.pdf', 10, 'application/pdf')])->assertSessionHasErrors('bukti');
+    KelolaPinjaman::batalkanKedaluwarsa();
+    expect($p->fresh()->status)->toBe(Status::Batal)
+        ->and(KelolaPinjaman::cek($this->aset, $this->tanggal, 'siang'))->toBeNull();
+});
+
 it('mengubah jadwal sewa hanya setelah penyewa mengonfirmasi tawaran yang berlaku', function () {
     $this->post('/sewa', ($this->data)())->assertSessionHasNoErrors();
     $p = Peminjaman::where('pemohon', 'Nama Privat')->firstOrFail();
@@ -138,9 +210,15 @@ it('mengikat identitas pegawai lalu memproses serah terima dan pengembalian', fu
     expect($p->fresh()->status)->toBe(Status::Disetujui);
     $this->post($url, ['aksi' => 'pakai'])->assertSessionDoesntHaveErrors();
     $this->get($pindai)->assertOk()->assertSee('Catat pengembalian')->assertDontSee('Serahkan aset');
+    $this->travelTo($p->selesai->addDay());
+    $this->get(route('panel'))->assertOk()->assertSee('Belum kembali')->assertSee('/panel/peminjaman?q='.$p->kode);
+    $this->actingAs($pegawai)->get(route('panel'))->assertOk()->assertSee('/permohonan/'.$p->kode);
+    $this->actingAs(User::role('keuangan')->firstOrFail())->get(route('panel'))->assertOk()->assertDontSee($p->kode);
+    $this->actingAs(User::role('admin_umum')->firstOrFail());
     $this->post($url, ['aksi' => 'kembali', 'kondisi' => 'baik', 'foto' => UploadedFile::fake()->image('kondisi.jpg')])->assertSessionDoesntHaveErrors();
     expect($p->fresh()->status)->toBe(Status::Dikembalikan);
     $this->assertDatabaseHas('pengembalian', ['peminjaman_id' => $p->id, 'kondisi' => 'baik']);
+    $this->get(route('panel'))->assertOk()->assertDontSee('Belum kembali');
     $this->get($pindai)->assertOk()->assertSee('Kode tidak ditemukan')->assertDontSee('Catat pengembalian');
 });
 

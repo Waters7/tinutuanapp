@@ -30,15 +30,13 @@
 @if($p->jenis==='sewa')<p>Simpan tautan ini untuk memeriksa status dan pembayaran. Jaga kerahasiaannya.</p>@endif
 @if($t=$p->tagihan)
 <h3>{{ $t->kode_tagihan }} · Rp{{ number_format($t->jumlah,0,',','.') }}</h3>
+<p>{{ $t->keterangan() }}</p>
 @if($t->status==='terverifikasi')
 <a class="btn" href="{{ request()->fullUrlWithQuery(['pdf'=>1]) }}">Unduh perjanjian PDF</a>
-@elseif($p->status->value==='disetujui')
-@if($t->bukti_path && $t->status==='menunggu')Menunggu verifikasi keuangan
-@else
+@elseif($p->status->value==='disetujui' && $t->dapatDiunggah())
 <p>Batas pembayaran {{ $t->jatuh_tempo->setTimezone('Asia/Makassar')->format('d/m/Y H:i') }} WITA</p>
 <form method="post" enctype="multipart/form-data">@csrf
-<label>Bukti bayar<input type="file" name="bukti" required></label><button class="btn">Kirim bukti</button></form>
-@endif
+<label>Bukti bayar (PDF, JPG, PNG, atau WebP, maksimal 10 MB)<input type="file" name="bukti" accept=".pdf,.jpg,.jpeg,.png,.webp" required></label><button class="btn">Kirim bukti</button></form>
 @endif
 @endif
 </div>

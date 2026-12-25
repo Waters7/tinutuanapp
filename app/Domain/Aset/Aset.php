@@ -17,4 +17,14 @@ class Aset extends Model
     {
         return $this->hasOne(Tarif::class);
     }
+
+    public function siapDiserahkan(): int
+    {
+        if (! $this->aktif) {
+            return 0;
+        }
+        $dipakai = Peminjaman::where('aset_id', $this->id)->where('status', Status::Dipakai)->count();
+
+        return max(0, $this->unit_jumlah - $dipakai);
+    }
 }

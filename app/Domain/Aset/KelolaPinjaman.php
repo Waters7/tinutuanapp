@@ -5,6 +5,8 @@ namespace App\Domain\Aset;
 use App\Domain\Kalender\Agenda;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +26,60 @@ class KelolaPinjaman
         return array_map(fn ($jam) => CarbonImmutable::parse("$tanggal $jam", self::ZONA)->utc(), self::SESI[$sesi]);
     }
 
+    /**
+     * Sesi pagi dan siang bisa memakai satu unit yang sama secara bergantian.
+     *
+     * @param  iterable<Peminjaman>  $jadwal
+     * @return array{jumlah: int, terakhir: ?Peminjaman}
+     */
+    public static function pemakaianPuncak(iterable $jadwal, CarbonInterface $awal, CarbonInterface $akhir): array
+    {
+        $perubahan = [];
+        $masuk = [];
+        foreach ($jadwal as $item) {
+            if ($item->mulai >= $akhir || $item->selesai <= $awal) {
+                continue;
+            }
+            $mulai = $item->mulai->getTimestamp();
+            $selesai = $item->selesai->getTimestamp();
+            $perubahan[$mulai] = ($perubahan[$mulai] ?? 0) + 1;
+            $perubahan[$selesai] = ($perubahan[$selesai] ?? 0) - 1;
+            $masuk[$mulai] = $item;
+        }
+        ksort($perubahan);
+        $aktif = $jumlah = 0;
+        $terakhir = null;
+        foreach ($perubahan as $waktu => $selisih) {
+            $aktif += $selisih;
+            if ($aktif > $jumlah) {
+                $jumlah = $aktif;
+                $terakhir = $masuk[$waktu];
+            }
+        }
+
+        return compact('jumlah', 'terakhir');
+    }
+
+    private static function bentrok(Aset $aset, CarbonInterface $awal, CarbonInterface $akhir, ?int $abaikan = null): ?string
+    {
+        $jadwal = Peminjaman::terisi($awal, $akhir)->where('aset_id', $aset->id)
+            ->when($abaikan, fn ($q) => $q->whereKeyNot($abaikan))
+            ->get(['kode', 'mulai', 'selesai']);
+
+        return self::kodeBentrok($aset, $awal, $akhir, $jadwal);
+    }
+
+    /** @param Collection<int, Peminjaman> $jadwal */
+    public static function kodeBentrok(Aset $aset, CarbonInterface $awal, CarbonInterface $akhir, Collection $jadwal): ?string
+    {
+        if ($jadwal->count() < $aset->unit_jumlah) {
+            return null;
+        }
+        $puncak = self::pemakaianPuncak($jadwal, $awal, $akhir);
+
+        return $puncak['jumlah'] >= $aset->unit_jumlah ? $puncak['terakhir']?->kode : null;
+    }
+
     public static function cek(Aset $aset, string $tanggal, string $sesi, ?int $abaikan = null): ?string
     {
         [$awal, $akhir] = self::rentang($tanggal, $sesi);
@@ -33,10 +89,9 @@ class KelolaPinjaman
         if (Agenda::libur($tanggal)) {
             return 'Layanan tutup pada tanggal ini.';
         }
-        $bentrok = Peminjaman::terisi($awal, $akhir)->where('aset_id', $aset->id)
-            ->when($abaikan, fn ($q) => $q->where('id', '!=', $abaikan))->first();
+        $bentrok = self::bentrok($aset, $awal, $akhir, $abaikan);
 
-        return $bentrok ? "Bentrok dengan $bentrok->kode." : null;
+        return $bentrok ? "Bentrok dengan $bentrok." : null;
     }
 
     private static function pastikan(bool $valid, string $alasan = 'Status telah berubah. Muat ulang halaman.'): void
@@ -108,9 +163,8 @@ class KelolaPinjaman
                 $sisa--;
             }
         }
-        $pengali = $tarif->satuan === 'jam' ? ceil($p->mulai->diffInHours($p->selesai)) : 1;
         $p->tagihan()->create([
-            'jumlah' => $tarif->harga * $pengali, 'kode_tagihan' => nomor('tagihan'),
+            'jumlah' => $tarif->biaya($p->mulai, $p->selesai), 'kode_tagihan' => nomor('tagihan'),
             'jatuh_tempo' => $jatuh->utc(), 'status' => 'menunggu', 'dibuat_oleh' => auth()->id(),
         ]);
     }
@@ -152,6 +206,9 @@ class KelolaPinjaman
     {
         DB::transaction(function () use ($id, $aksi, $data) {
             $p = Peminjaman::lockForUpdate()->findOrFail($id);
+            if (in_array($aksi, ['verifikasi', 'setujui', 'pakai'], true)) {
+                $p->setRelation('aset', Aset::lockForUpdate()->findOrFail($p->aset_id));
+            }
             $hak = $aksi === 'tolak' && $p->status === Status::Diverifikasi ? 'tolak_pejabat' : $aksi;
             abort_unless(self::boleh(auth()->user(), $p, $hak), 403);
             $alasan = $data['alasan'] ?? null;
@@ -162,7 +219,7 @@ class KelolaPinjaman
                     self::pastikan(! $p->tawaran, 'Tunggu jawaban pemohon atas tawaran jadwal.');
                     self::pastikan(! Agenda::libur($p->mulai->setTimezone(self::ZONA)->toDateString()), 'Layanan tutup pada tanggal ini.');
                     self::pastikan($p->aset->aktif && ! $p->selesai->isPast(), 'Aset tidak aktif atau sesi telah berakhir.');
-                    self::pastikan(! Peminjaman::terisi($p->mulai, $p->selesai)->where('aset_id', $p->aset_id)->whereKeyNot($p->id)->exists(), 'Jadwal bentrok dengan permohonan lain.');
+                    self::pastikan(! self::bentrok($p->aset, $p->mulai, $p->selesai, $p->id), 'Jadwal bentrok dengan permohonan lain.');
                     $p->alasan = null;
                     $p->status = $aksi === 'verifikasi' ? Status::Diverifikasi : Status::Disetujui;
                     if ($p->status === Status::Disetujui && $p->jenis === 'sewa') {
@@ -200,6 +257,7 @@ class KelolaPinjaman
                     break;
                 case 'pakai':
                     self::pastikan($p->status === Status::Disetujui && ($p->jenis === 'pinjam' || $p->tagihan?->status === 'terverifikasi'));
+                    self::pastikan($p->aset->siapDiserahkan() > 0, 'Belum ada unit yang bisa diserahkan. Periksa aset dan pengembalian sebelumnya.');
                     $p->status = Status::Dipakai;
                     break;
                 case 'kembali':
@@ -223,7 +281,9 @@ class KelolaPinjaman
 
     public static function batalkanKedaluwarsa(): void
     {
-        $kedaluwarsa = fn ($q) => $q->where('jatuh_tempo', '<', now())->where(fn ($x) => $x->whereNull('bukti_path')->orWhere('status', 'ditolak'));
+        $kedaluwarsa = fn ($q) => $q->where('jatuh_tempo', '<', now())
+            ->where(fn ($x) => $x->where(fn ($t) => $t->where('status', 'menunggu')->whereNull('bukti_path'))
+                ->orWhere('status', 'ditolak'));
         Peminjaman::where('status', Status::Disetujui)->whereHas('tagihan', $kedaluwarsa)
             ->eachById(function ($p) use ($kedaluwarsa) {
                 DB::transaction(function () use ($p, $kedaluwarsa) {

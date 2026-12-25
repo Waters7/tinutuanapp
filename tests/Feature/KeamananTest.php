@@ -42,10 +42,13 @@ it('memberi tahu kepala aktif hanya untuk kejadian berat tanpa menyertakan data 
     $this->get($tautan)->assertRedirect();
     $this->actingAs($kepala)->get($tautan)->assertOk()->assertSee($berat->lokasi)->assertDontSee($ringan->lokasi);
     $this->get(route('lapor.pdf', $ringan))->assertNotFound();
+    $this->get(route('panel'))->assertOk()->assertSee('1 kejadian berat')->assertSee($tautan)
+        ->assertSee('Draf berita acara siap')->assertDontSee('Kronologi rahasia')->assertDontSee('Saksi pribadi');
     $prioritas = route('lapor.panel', ['status' => 'baru', 'berat' => 1]);
     $this->get($prioritas)->assertOk()->assertSee($berat->lokasi)->assertDontSee($ringan->lokasi);
     $this->post(route('lapor.tindak', $berat->id), ['status' => 'baru', 'catatan' => 'Petugas sudah di lokasi'])->assertRedirect();
     $this->get($prioritas)->assertDontSee($berat->lokasi);
+    $this->get(route('panel'))->assertOk()->assertDontSee($berat->lokasi)->assertSee($ringan->lokasi);
     $this->get(route('lapor.panel', ['status' => 'ditindaklanjuti']))->assertSee('Tindak lanjut · '.$kepala->name)->assertSee('Petugas sudah di lokasi');
 });
 

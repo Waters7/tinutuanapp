@@ -4,11 +4,34 @@ namespace App\Domain\Aset;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class PanelAset
 {
+    /**
+     * @param  Collection<int, Peminjaman>  $daftar
+     * @return array<int, string|null>
+     */
+    private function daftarBentrok(Collection $daftar): array
+    {
+        if ($daftar->isEmpty()) {
+            return [];
+        }
+        $terisi = Peminjaman::terisi($daftar->min('mulai'), $daftar->max('selesai'))
+            ->whereIn('aset_id', $daftar->pluck('aset_id')->unique())
+            ->get(['id', 'kode', 'aset_id', 'mulai', 'selesai'])
+            ->groupBy(fn (Peminjaman $p): string => $p->kunciJadwal());
+        $konflik = [];
+        foreach ($daftar as $item) {
+            $lain = $terisi->get($item->kunciJadwal(), collect())->where('id', '!=', $item->id);
+            $konflik[$item->id] = KelolaPinjaman::kodeBentrok($item->aset, $item->mulai, $item->selesai, $lain);
+        }
+
+        return $konflik;
+    }
+
     public function index(Request $r)
     {
         $user = $r->user();
@@ -43,10 +66,14 @@ class PanelAset
         ];
         $tab = $r->input('tab') ?? collect($kelompok)->filter(fn ($g) => $g->count())->keys()->first() ?? 'Menunggu';
         $daftar = $kelompok[$tab] ?? collect();
+        $konflik = $r->has('kode') ? [] : $this->daftarBentrok($daftar);
         $p = $daftar->firstWhere('id', $r->integer('pilih')) ?? $daftar->first();
         $aksi = array_filter(['verifikasi', 'setujui', 'bayar'], fn ($a) => $p && KelolaPinjaman::boleh($user, $p, $a));
+        $pengembalian = $petugasAset && $p?->status === Status::Dikembalikan
+            ? DB::table('pengembalian')->where('peminjaman_id', $p->id)->whereNull('deleted_at')->first()
+            : null;
 
-        return view('aset.panel', compact('kelompok', 'tab', 'daftar', 'p', 'aksi', 'petugasAset'));
+        return view('aset.panel', compact('kelompok', 'tab', 'daftar', 'p', 'aksi', 'petugasAset', 'pengembalian', 'konflik'));
     }
 
     public function proses(ProsesRequest $r, int $id)
@@ -110,6 +137,6 @@ class PanelAset
             audit('aset.simpan', ['kode' => $a->kode]);
         });
 
-        return redirect('/panel/aset')->with('success', 'Aset disimpan.');
+        return redirect()->route('aset.master')->with('success', 'Aset disimpan.');
     }
 }

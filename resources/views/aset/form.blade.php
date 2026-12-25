@@ -31,10 +31,12 @@
 @forelse($aset as $a)
 <label class="pilih">
 <span class="simbol">@if($a->foto_path)<img width="58" alt="" src="{{ berkas($a->foto_path) }}">@else{{ $a->kode }}@endif</span>
-<span><strong>{{ $a->nama }}</strong><small>{{ $a->lokasi }} {{ $a->kapasitas?'· '.$a->kapasitas.' orang':'' }}</small>
+<span><strong>{{ $a->nama }}</strong><small>{{ $a->lokasi }} {{ $a->kapasitas?'· '.$a->kapasitas.' orang':'' }}@if($a->unit_jumlah>1) · {{ $a->unit_jumlah }} unit @endif</small>
 @if($sewa && $a->tarif)<small>Rp{{ number_format($a->tarif->harga,0,',','.') }} / {{ $a->tarif->satuan }} · {{ $a->tarif->dasar_penetapan }}</small>@endif
 <small class="tersedia"></small></span>
-<input type="radio" name="aset_id" required value="{{ $a->id }}" data-nama="{{ $a->nama }}" @checked(old('aset_id',request('aset'))==$a->id)>
+<input type="radio" name="aset_id" required value="{{ $a->id }}" data-nama="{{ $a->nama }}" data-unit="{{ $a->unit_jumlah }}"
+   @if($sewa && $a->tarif) data-biaya="{{ json_encode($a->tarif->biayaSesi($hari->toDateString())) }}" @endif
+   @checked(old('aset_id',request('aset'))==$a->id)>
 </label>
 @empty <p>Belum ada aset yang tersedia.</p> @endforelse
 <a href="/kalender">Lihat kalender aset →</a>
@@ -52,13 +54,14 @@
 <input type="hidden" name="tanggal" value="{{ old('tanggal',request('tanggal',$hari->addDay()->toDateString())) }}">
 <small>Tanggal dicoret sudah penuh, tutup, atau lewat.</small>
 </div>
-<b>Pilih waktu</b>
+<div><b>Pilih waktu</b><small id="info-unit" hidden>Satu permohonan berlaku untuk satu unit.</small></div>
 @foreach(\App\Domain\Aset\KelolaPinjaman::SESI as $nama=>$jam)
 <label class="pilih"><span>{{ ucfirst($nama) }}<small>{{ implode('–',$jam) }} WITA</small></span><span class="muted"></span><input type="radio" required name="sesi" value="{{ $nama }}" @checked(old('sesi',request('sesi'))===$nama)></label>
 @endforeach
 </section>
 <section hidden>
-<div class="card"><b class="nama"></b><small id="jadwal"></small></div>
+<div class="card"><b class="nama"></b><small id="jadwal"></small>
+@if($sewa)<p id="biaya"></p><small>Tagihan terbit setelah persetujuan. Batas pembayaran tiga hari kerja.</small>@endif</div>
 <label>Untuk kegiatan apa?<input name="keperluan" required maxlength="250" value="{{ old('keperluan') }}" placeholder="Judul kegiatan di kalender publik"></label>
 <label>Perkiraan peserta<input type="number" required name="jumlah_peserta" min="1" value="{{ old('jumlah_peserta',1) }}"></label>
 <label>Surat permohonan (PDF atau foto)<input type="file" name="surat" required accept=".pdf,.png,.jpg,.jpeg,.webp"></label>
@@ -76,10 +79,13 @@
 (()=>{
 const f=document.querySelector('#pj'), isi=@json($isi), libur=@json($libur), halaman=[...f.querySelectorAll('section')], tombol=f.querySelector('#lanjut');
 const tgl=f.elements.tanggal, sesi=f.elements.sesi, aset=f.elements.aset_id;
-function cek(id,t,a,b) {
+const jumlah=Object.fromEntries([...f.querySelectorAll('[name=aset_id]')].map(el=>[el.value,Number(el.dataset.unit)]));
+const jam=@json(\App\Domain\Aset\KelolaPinjaman::SESI);
+const sisa=(id,t,nama)=>Math.max(0,jumlah[id]-(isi[id+'-'+t]?.[nama]??0));
+function cek(id,t,nama) {
  if(!t||libur.some(l=>l.mulai<=t&&l.selesai>=t))return 'Tutup';
- if(new Date(t+'T'+('0'+a).slice(-2)+':00:00+08:00')<=new Date())return 'Lewat';
- return isi.some(([i,d,m,s])=>i==id&&d===t&&m<b&&s>a)?'Penuh':'';
+ if(new Date(t+'T'+jam[nama][0]+':00+08:00')<=new Date())return 'Lewat';
+ return sisa(id,t,nama)>0?'':'Penuh';
 }
 let n=0;
 const pertama='{{ $hari->toDateString() }}', terakhir='{{ $hari->addYear()->subDay()->toDateString() }}';
@@ -99,7 +105,7 @@ function kalender(){
   const el=document.createElement('button'), t=d.toISOString().slice(0,10);
   el.textContent=d.getUTCDate(); el.type='button';
   if(d.getUTCDate()===1)el.style.gridColumnStart=(d.getUTCDay()||7);
-  el.disabled=t<pertama||t>terakhir||!!(cek(aset?.value,t,8,12)&&cek(aset?.value,t,13,16));
+  el.disabled=t<pertama||t>terakhir||!!(cek(aset?.value,t,'pagi')&&cek(aset?.value,t,'siang'));
   el.setAttribute('aria-pressed',String(t===tgl.value));
   el.setAttribute('aria-label',d.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}));
   el.onclick=()=>{tgl.value=t;periksa()}; wadah.append(el);
@@ -114,12 +120,27 @@ function tampil(i) {
  tombol.textContent=['Pilih jadwal →','Lanjut →','Kirim permohonan'][i];
  f.querySelectorAll('.nama').forEach(e=>e.textContent=f.querySelector('[name=aset_id]:checked')?.dataset.nama||'');
  f.querySelector('#jadwal').textContent=tgl.value+' · '+sesi.value;
+ if(i===2 && f.querySelector('#biaya')){
+  const tarif=JSON.parse(f.querySelector('[name=aset_id]:checked').dataset.biaya||'{}');
+  f.querySelector('#biaya').textContent=tarif[sesi.value]?'Perkiraan biaya Rp'+tarif[sesi.value].toLocaleString('id-ID'):'Tarif belum tersedia';
+ }
  periksa();window.scrollTo(0,0);
 }
 function periksa(){
  if(n===1)kalender();
- f.querySelectorAll('[name=aset_id]').forEach(x=>{x.closest('label').querySelector('.tersedia').textContent=cek(x.value,tgl.value,8,12)&&cek(x.value,tgl.value,13,16)?'Penuh pada tanggal terpilih':'Tersedia · '+tgl.value});
- if(n) [...sesi].forEach((x,j)=>{const alasan=cek(aset.value,tgl.value,[8,13,8][j],[12,16,16][j]);x.disabled=!!alasan;if(alasan)x.checked=false;x.previousElementSibling.textContent=alasan});
+ f.querySelectorAll('[name=aset_id]').forEach(x=>{
+  const status=cek(x.value,tgl.value,'pagi')&&cek(x.value,tgl.value,'siang');
+  x.closest('label').querySelector('.tersedia').textContent=tgl.value?(status||'Tersedia')+' · '+tgl.value:'Pilih tanggal untuk melihat ketersediaan';
+ });
+ if(n){
+  f.querySelector('#info-unit').hidden=jumlah[aset.value]<=1;
+  [...sesi].forEach(x=>{
+   const alasan=cek(aset.value,tgl.value,x.value);
+   x.disabled=!!alasan;
+   if(alasan)x.checked=false;
+   x.previousElementSibling.textContent=alasan||(jumlah[aset.value]>1?'Sisa '+sisa(aset.value,tgl.value,x.value)+' unit':'');
+  });
+ }
  tombol.disabled=n===0?!f.querySelector('[name=aset_id]:checked'):n===1?!tgl.value||!sesi.value:false;
 }
 f.addEventListener('change',periksa);

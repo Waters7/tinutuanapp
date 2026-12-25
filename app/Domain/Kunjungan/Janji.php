@@ -4,6 +4,7 @@ namespace App\Domain\Kunjungan;
 
 use App\Domain\Kalender\Agenda;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -11,11 +12,42 @@ class Janji
 {
     public const JAM = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '13:30', '14:00', '14:30'];
 
-    public static function jadwal(int $pegawai, ?int $kecuali = null)
+    public static function jadwal(int $pegawai, ?int $kecuali = null): Builder
     {
         return DB::table('booking')->whereNull('deleted_at')->where('pegawai_tujuan_id', $pegawai)
             ->when($kecuali, fn ($q) => $q->where('id', '!=', $kecuali))
             ->whereIn('status', ['menunggu', 'disetujui', 'dijadwalkan_ulang', 'hadir']);
+    }
+
+    /** @return list<array{tanggal: string, label: string, jam: array<string, bool>}> */
+    public static function ketersediaan(int $pegawai, ?string $tanggal = null): array
+    {
+        abort_unless(DB::table('pegawai')->where('aktif', 1)->where('id', $pegawai)->exists(), 404);
+        $sekarang = CarbonImmutable::now('Asia/Makassar');
+        $awal = $tanggal ? CarbonImmutable::parse($tanggal, 'Asia/Makassar') : $sekarang->startOfDay();
+        $akhir = $tanggal ? $awal : $awal->addDays(13);
+        $terisi = self::jadwal($pegawai)
+            ->whereRaw('coalesce(jadwal_final,jadwal_usulan) between ? and ?', [$awal->utc(), $akhir->endOfDay()->utc()])
+            ->get(['jadwal_final', 'jadwal_usulan'])
+            ->map(fn (object $b): string => Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i'));
+        $libur = Agenda::where('memblokir_layanan', true)->where('mulai', '<=', $akhir->toDateString())
+            ->where('selesai', '>=', $awal->toDateString())->get(['mulai', 'selesai']);
+        $hari = [];
+        for ($d = $awal; $d <= $akhir; $d = $d->addDay()) {
+            if (! $tanggal && $d->isWeekend()) {
+                continue;
+            }
+            $tgl = $d->toDateString();
+            $tutup = $d->isWeekend() || $libur->contains(fn (Agenda $agenda): bool => $agenda->mulai <= $tgl && $agenda->selesai >= $tgl);
+            $jam = [];
+            foreach (self::JAM as $j) {
+                $slot = $tgl.'T'.$j;
+                $jam[$j] = ! $tutup && $slot > $sekarang->format('Y-m-d\TH:i') && ! $terisi->contains($slot);
+            }
+            $hari[] = ['tanggal' => $tgl, 'label' => $d->locale('id')->translatedFormat('D, j M'), 'jam' => $jam];
+        }
+
+        return $hari;
     }
 
     private static function pastikan(int $pegawai, string $jadwal, ?int $kecuali = null): CarbonImmutable
@@ -25,7 +57,7 @@ class Janji
         if (! $tujuan || ! $saat->isFuture() || ! $saat->isWeekday() || ! in_array($saat->format('H:i'), self::JAM)
             || Agenda::libur($saat->toDateString())
             || self::jadwal($pegawai, $kecuali)->whereRaw('coalesce(jadwal_final,jadwal_usulan) = ?', [$saat->utc()->toDateTimeString()])->lockForUpdate()->first()) {
-            throw ValidationException::withMessages(['jadwal_usulan' => 'Jadwal tidak tersedia. Pilih hari kerja dan jam lain.']);
+            throw ValidationException::withMessages([($kecuali ? 'jadwal_final' : 'jadwal_usulan') => 'Jadwal tidak tersedia. Pilih hari kerja dan jam lain.']);
         }
 
         return $saat->utc();
@@ -50,11 +82,20 @@ class Janji
     public static function putuskan(int $id, array $data): void
     {
         DB::transaction(function () use ($id, $data) {
-            $b = DB::table('booking')->whereNull('deleted_at')->whereIn('status', ['menunggu', 'disetujui', 'dijadwalkan_ulang'])->lockForUpdate()->find($id);
+            $b = DB::table('booking')->whereNull('deleted_at')->lockForUpdate()->find($id);
             abort_unless($b, 404);
+            $awal = Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i');
+            if (! in_array($b->status, ['menunggu', 'disetujui', 'dijadwalkan_ulang'])
+                || ($data['status_awal'] ?? $b->status) !== $b->status
+                || ($data['jadwal_awal'] ?? $awal) !== $awal) {
+                throw ValidationException::withMessages(['status' => 'Booking sudah berubah. Periksa kembali jadwal dan status terbaru.']);
+            }
+            if ($data['status'] === 'dijadwalkan_ulang' && $data['jadwal_final'] === $awal) {
+                throw ValidationException::withMessages(['jadwal_final' => 'Pilih jadwal baru yang berbeda dari jadwal saat ini.']);
+            }
             $jadwal = match ($data['status']) {
                 'ditolak' => null,
-                'disetujui' => Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i'),
+                'disetujui' => $awal,
                 default => $data['jadwal_final'],
             };
             DB::table('booking')->where('id', $id)->update([

@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Kalender\Agenda;
 use App\Domain\Kunjungan\FormKunjungan;
 use App\Domain\Kunjungan\Janji;
 use App\Domain\Kunjungan\Kunjungan;
@@ -96,40 +95,28 @@ Route::post('/antrian/survei', function (Request $r) {
 })->middleware('throttle:10,1');
 
 Route::get('/booking', function () {
-    $tujuan = DB::table('pegawai')->where('aktif', 1)->orderBy('nama')->get(['id', 'nama', 'jabatan']);
+    $tujuan = DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
+        ->where('p.aktif', 1)->orderBy('p.nama')->get(['p.id', 'p.nama', 'p.jabatan', 'u.nama as unit']);
 
     return view('kunjungan.booking', compact('tujuan'));
-});
-Route::get('/booking/jadwal/{pegawai}', function (int $pegawai) {
-    $awal = now('Asia/Makassar')->toImmutable();
-    $penuh = Janji::jadwal($pegawai)->whereRaw('coalesce(jadwal_final,jadwal_usulan) >= ?', [$awal->utc()->toDateTimeString()])
-        ->get()->map(fn ($b) => Layanan::waktu($b->jadwal_final ?? $b->jadwal_usulan, 'Y-m-d\TH:i'));
-    $hari = [];
-    for ($d = $awal; count($hari) < 10; $d = $d->addDay()) {
-        if ($d->isWeekend()) {
-            continue;
-        }
-        $tgl = $d->toDateString();
-        $libur = Agenda::libur($tgl);
-        $jam = [];
-        foreach (Janji::JAM as $j) {
-            $slot = $tgl.'T'.$j;
-            $jam[$j] = ! $libur && $slot > $awal->format('Y-m-d\TH:i') && ! $penuh->contains($slot);
-        }
-        $hari[] = ['tanggal' => $tgl, 'label' => $d->locale('id')->translatedFormat('D, j M'), 'jam' => $jam];
-    }
+})->name('booking.form');
+Route::get('/booking/jadwal/{pegawai}', function (Request $r, int $pegawai) {
+    $data = $r->validate(['tanggal' => 'sometimes|required|date_format:Y-m-d']);
 
-    return $hari;
-})->middleware('throttle:40,1');
+    return response()->json(Janji::ketersediaan($pegawai, $data['tanggal'] ?? null))->header('Cache-Control', 'no-store');
+})->whereNumber('pegawai')->middleware('throttle:40,1')->name('booking.jadwal');
 Route::post('/booking', function (FormKunjungan $r) {
-    return redirect('/booking/status?kode='.urlencode(Janji::buat($r->validated())));
-})->middleware('throttle:booking-publik');
+    return redirect()->route('booking.status', ['kode' => Janji::buat($r->validated())]);
+})->middleware('throttle:booking-publik')->name('booking.kirim');
 Route::get('/booking/status', function (Request $r) {
     $r->validate(['kode' => 'nullable|string|max:60']);
-    $booking = $r->filled('kode') ? DB::table('booking')->where('kode', strtoupper($r->kode))->whereNull('deleted_at')->first() : null;
+    $booking = $r->filled('kode') ? DB::table('booking as b')->join('pegawai as p', 'p.id', '=', 'b.pegawai_tujuan_id')
+        ->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
+        ->where('b.kode', strtoupper($r->kode))->whereNull('b.deleted_at')
+        ->first(['b.kode', 'b.status', 'b.alasan', 'b.jadwal_usulan', 'b.jadwal_final', 'p.nama', 'p.jabatan', 'u.nama as unit']) : null;
 
-    return view('kunjungan.status', compact('booking'));
-})->middleware('throttle:25,1');
+    return response()->view('kunjungan.status', compact('booking'))->header('Cache-Control', 'no-store');
+})->middleware('throttle:25,1')->name('booking.status');
 
 Route::middleware('throttle:display-publik')->group(function () {
     Route::get('/display', [PanelKunjungan::class, 'display']);
@@ -138,21 +125,27 @@ Route::middleware('throttle:display-publik')->group(function () {
 
 Route::prefix('panel')->middleware('auth')->group(function () {
     Route::middleware('role:petugas_loket|super_admin')->group(function () {
-        Route::get('/loket', [PanelKunjungan::class, 'loket']);
+        Route::get('/loket', [PanelKunjungan::class, 'loket'])->name('loket');
         Route::post('/loket', [PanelKunjungan::class, 'panggil']);
     });
-    Route::get('/booking', [PanelKunjungan::class, 'booking'])->middleware('role:admin_layanan|super_admin|pegawai');
+    Route::get('/booking', [PanelKunjungan::class, 'booking'])->middleware('role:admin_layanan|super_admin|pegawai')->name('booking.panel');
     Route::post('/booking/{id}', function (Request $r, int $id) {
         $data = $r->validate([
             'status' => 'required|in:disetujui,dijadwalkan_ulang,ditolak',
+            'status_awal' => 'sometimes|required|in:menunggu,disetujui,dijadwalkan_ulang',
+            'jadwal_awal' => 'sometimes|required|date_format:Y-m-d\TH:i',
             'alasan' => 'nullable|required_if:status,ditolak,dijadwalkan_ulang|string|max:255',
-            'jadwal_final' => 'nullable|required_if:status,dijadwalkan_ulang|date_format:Y-m-d\TH:i',
+            'jadwal_final' => 'exclude_unless:status,dijadwalkan_ulang|required|date_format:Y-m-d\TH:i',
+        ], [
+            'alasan.required_if' => 'Tuliskan alasan penolakan atau perubahan jadwal.',
+            'jadwal_final.required' => 'Pilih tanggal dan jam baru untuk menjadwalkan ulang.',
         ]);
         Janji::putuskan($id, $data);
 
-        return back()->with('pesan', 'Status booking diperbarui.');
-    })->middleware('role:admin_layanan|super_admin');
-    Route::get('/kunjungan', [PanelKunjungan::class, 'kunjungan'])->middleware('role:admin_layanan|super_admin|resepsionis');
+        return back()->with('pesan', 'Status booking diperbarui.')->with('booking_id', $id)
+            ->with('booking_url', route('booking.panel', ['pilih' => $id]).'#janji-'.$id);
+    })->middleware('role:admin_layanan|super_admin')->name('booking.keputusan');
+    Route::get('/kunjungan', [PanelKunjungan::class, 'kunjungan'])->middleware('role:admin_layanan|super_admin|resepsionis')->name('kunjungan.panel');
     Route::middleware('role:super_admin|resepsionis')->group(function () {
         Route::get('/kunjungan/vip', fn () => view('kunjungan.daftar', [
             'pegawai' => DB::table('pegawai')->where('aktif', 1)->get(['id', 'nama', 'jabatan']),

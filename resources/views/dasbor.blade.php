@@ -2,67 +2,202 @@
 @section('title','Dasbor')
 @push('styles')
 <style>
-.d-head,.d-title,.d-rit{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}.d-head p{margin-top:4px}.d-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:16px}
-.d-stat{display:grid;gap:6px;color:var(--muted);font-size:13px;font-weight:500}.d-stat strong{line-height:1.25;font-size:32px;font-weight:800;color:var(--ink)}.d-stat:hover{text-decoration:none;box-shadow:0 3px 15px #14211b0b}
-.d-stat.amber{background:#fff6e3;border-color:#f2d9a0;color:#6b4e10}.d-stat.red{background:#fdece8;border-color:#f4c2b6;color:#8a2814}.d-book{padding:0;overflow:hidden}.d-title{padding:18px 20px}
-.d-rit{background:#f6f7f3;padding:14px;border-radius:14px}.d-rit .btn{background:#14211b;min-height:38px;padding:8px 12px;font-size:13px}.d-rit b{font-size:22px}.d-rit>div{flex:1}.d-rit small{display:block}.d-list{gap:14px}.d-list .muted{font-size:13px}.d-list .row{justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0}.d-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr));gap:20px}.d-empty{padding:20px;color:var(--muted);font-size:14px}.d-quick{font-size:16px;display:flex;gap:14px;align-items:center}.d-quick svg:last-child{margin-left:auto}
+.d-head,.d-title,.d-rit,.d-between{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.d-head p{margin-top:5px}.d-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:16px}
+.d-stat{display:grid;align-content:start;gap:7px;color:var(--muted);font-size:13px;font-weight:500}
+.d-stat strong{line-height:1.25;font-size:32px;font-weight:800;color:var(--ink)}.d-stat:hover,.d-quick:hover{text-decoration:none;box-shadow:0 3px 15px #14211b0b}
+.d-stat.amber{background:#fff6e3;border-color:#f2d9a0;color:#6b4e10}.d-stat.red{background:#fdece8;border-color:#f4c2b6;color:#8a2814}
+.d-book{padding:0;overflow:hidden}.d-title{padding:18px 20px}.d-book td{font-size:13px;overflow-wrap:anywhere;max-width:250px}.d-book td:last-child{max-width:none}
+.d-aksi{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.d-aksi .btn,.d-rit .btn{min-height:38px;padding:8px 11px;font-size:13px;border-radius:10px}
+.d-rit{background:#f6f7f3;padding:14px;border-radius:14px;color:var(--ink);font-weight:500}.d-rit .btn{background:#14211b}.d-rit b{font-size:22px;min-width:58px;font-variant-numeric:tabular-nums}.d-rit>div{flex:1;min-width:110px;overflow-wrap:anywhere}
+.d-rit small,.d-book small,.d-item small{display:block;margin-top:3px;font-size:12px}
+.d-loket{gap:10px}.d-list{gap:14px}.d-list .muted{font-size:13px}.d-item{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--ink);overflow-wrap:anywhere}
+.d-item+.d-item{border-top:1px solid var(--line);padding-top:13px}.d-item small{font-weight:450}.d-item .badge{flex-shrink:0}
+.d-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr));gap:20px;align-items:start}
+.d-empty{padding:20px;color:var(--muted);font-size:14px}.d-quick{font-size:15px;display:flex;gap:14px;align-items:center}.d-quick svg:last-child{margin-left:auto}
+.d-alert{background:#fdece8;color:#8a2814}.d-result{background:#f2fbf4;border-color:#bfdfc7}
+.d-dialog{padding:24px;border:0;border-radius:20px;background:#fff;color:var(--ink);width:min(440px,94vw)}.d-dialog::backdrop{background:#14211b70}
+@media(max-width:750px){
+.d-book thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.d-book table,.d-book tr,.d-book tbody{display:block}.d-book tr{padding:12px 17px;border-top:1px solid var(--line)}
+.d-book td{display:flex;justify-content:space-between;gap:14px;max-width:none;border:0;text-align:right;padding:6px 0}
+.d-book td:first-child{display:block;text-align:left;font-size:16px}.d-book td[data-label]::before{content:attr(data-label);color:var(--muted);flex-shrink:0}
+.d-book .d-aksi{margin-top:5px}.d-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.d-stat,.d-quick{padding:14px;font-size:12px}.d-stat strong{font-size:27px}.d-quick{gap:6px}.d-quick svg{width:18px}
+.d-rit form,.d-rit .btn{width:100%}.d-grid{gap:14px}.d-head .btn{font-size:13px;padding:10px 12px}
+}
 </style>
 @endpush
 @section('content')
-<header class="d-head"><div><h1>Dasbor hari ini</h1><p class="muted">{{ $hari->translatedFormat('l, j F Y') }} · {{ $peran }}</p></div>
-@can('lihat laporan')<a class="btn" href="{{ route('laporan', ['modul' => 'ringkasan', 'periode' => 'bulanan']) }}"><x-heroicon-o-chart-bar width="18"/>Laporan bulan ini</a>@endcan</header>
-@if(count($kartu))<div class="d-cards">
-@foreach($kartu as [$judul,$nilai,$catatan,$warna,$url])
-<a class="card d-stat {{ $warna }}" href="{{ $url }}"><span>{{ $judul }}</span><strong>{{ $nilai }}</strong><span>{{ $catatan }}</span></a>
-@endforeach
-</div>@endif
+<header class="d-head">
+    <div><h1>Dasbor hari ini</h1><p class="muted">{{ $hari->translatedFormat('l, j F Y') }} · {{ $peran }}</p></div>
+    @can('lihat laporan')
+    <div class="row">
+        @php($laporan = ['modul' => 'ringkasan', 'periode' => 'bulanan'])
+        <a href="{{ route('laporan', $laporan) }}">Lihat laporan</a>
+        <a class="btn" href="{{ route('laporan', $laporan + ['format' => 'xlsx']) }}"><x-heroicon-o-arrow-down-tray width="18"/>Unduh rekap bulan ini</a>
+    </div>
+    @endcan
+</header>
+@if($keputusan)
+    @php($wa = whatsapp('booking', $keputusan->id, $keputusan->no_wa, ['nama' => $keputusan->nama, 'kode' => $keputusan->kode, 'status' => str_replace('_', ' ', $keputusan->status), 'tautan' => route('booking.status', ['kode' => $keputusan->kode])]))
+    <div class="card d-between d-result">
+        <div><b>{{ $keputusan->kode }} · {{ $keputusan->nama }}</b><p>Kabari pemohon tentang keputusan janji temu.</p></div>
+        <div class="row"><a href="{{ session('booking_url') }}">Detail booking</a>@include('layanan.wa', ['url' => $wa])</div>
+    </div>
+@endif
+@if(count($kartu))
+<div class="d-cards">
+    @foreach($kartu as [$judul, $nilai, $catatan, $warna, $url])
+    <a class="card d-stat {{ $warna }}" href="{{ $url }}" @if($judul === 'Antrian menunggu') id="stat-antrian" @endif>
+        <span>{{ $judul }}</span><strong>{{ $nilai }}</strong><span>{{ $catatan }}</span>
+    </a>
+    @endforeach
+</div>
+@endif
 @if(count($kartu)<2)
 <div class="d-cards">
-@foreach(config('menu') as [$url,$label,$ikon,$izin])
-@if($izin && auth()->user()->can($izin))<a class="card d-quick" href="{{ $url }}"><x-dynamic-component :component="'heroicon-o-'.$ikon" width="26"/>{{ $label }}<x-heroicon-o-chevron-right width="18"/></a>@endif
-@endforeach
+    @foreach(config('menu') as [$url,$label,$ikon,$izin])
+        @if($izin && auth()->user()->can($izin))
+            <a class="card d-quick" href="{{ $url }}"><x-dynamic-component :component="'heroicon-o-'.$ikon" width="25"/>{{ $label }}<x-heroicon-o-chevron-right width="18"/></a>
+        @endif
+    @endforeach
 </div>
 @endif
-@if(auth()->user()->can('kelola booking') || auth()->user()->can('lihat booking sendiri'))
-<section class="card d-book"><div class="d-title"><h2>Booking menunggu konfirmasi</h2><a href="/panel/booking">Lihat semua</a></div>
-<div class="overflow"><table><thead><tr><th>Pengunjung</th><th>Bertemu</th><th>Keperluan</th><th>Jadwal usulan</th><th></th></tr></thead><tbody>
-@forelse($janji as $j)
-<tr><td><b>{{ $j->nama }}</b><br><small>{{ ucfirst($j->kategori) }}</small></td><td>{{ $j->tujuan }}</td><td>{{ $j->keperluan }}</td><td>{{ \Carbon\Carbon::parse($j->jadwal_usulan,'UTC')->timezone('Asia/Makassar')->translatedFormat('j M, H.i') }} WITA</td><td><a href="/panel/booking?status=menunggu">Tinjau</a></td></tr>
-@empty<tr><td colspan="5" class="d-empty">Belum ada janji temu yang menunggu konfirmasi.</td></tr>@endforelse
-</tbody></table></div></section>
+@if(isset($lencana['/panel/booking']))
+<section class="card d-book">
+    <div class="d-title"><h2>Booking menunggu konfirmasi</h2><a href="{{ route('booking.panel',['status'=>'menunggu']) }}">Lihat semua</a></div>
+    <div class="overflow"><table>
+        <thead><tr><th>Pengunjung</th><th>Bertemu</th><th>Keperluan</th><th>Jadwal usulan</th><th>Aksi</th></tr></thead>
+        <tbody>
+        @forelse($janji as $j)
+            @php($awal = \App\Domain\Kunjungan\Layanan::waktu($j->jadwal_usulan,'Y-m-d\TH:i'))
+            @php($detail = route('booking.panel',['pilih'=>$j->id]).'#janji-'.$j->id)
+            <tr>
+                <td><b>{{ $j->nama }}</b><small>{{ \App\Domain\Kunjungan\FormKunjungan::KATEGORI[$j->kategori] ?? ucfirst($j->kategori) }}{{ $j->instansi ? ' · '.$j->instansi : '' }}</small></td>
+                <td data-label="Bertemu"><span>{{ $j->jabatan ?: $j->tujuan }} @if($j->jabatan)<small>{{ $j->tujuan }}</small>@endif</span></td>
+                <td data-label="Keperluan">{{ $j->keperluan }}</td>
+                <td data-label="Jadwal usulan">{{ \App\Domain\Kunjungan\Layanan::waktu($j->jadwal_usulan,'j M, H.i') }} WITA</td>
+                <td>
+                    @can('kelola booking')
+                    <div class="d-aksi">
+                        @if($j->jadwal_usulan > $hari->utc()->toDateTimeString())
+                        <form method="post" action="{{ route('booking.keputusan', $j->id) }}">
+                            @csrf
+                            <input type="hidden" name="status_awal" value="menunggu">
+                            <input type="hidden" name="jadwal_awal" value="{{ $awal }}">
+                            <button class="btn" name="status" value="disetujui">Setujui</button>
+                        </form>
+                        @else<span class="badge d-alert">Terlewat</span>@endif
+                        <a class="btn secondary" href="{{ $detail }}">Jadwal ulang</a>
+                        <button class="btn danger" type="button" onclick="document.getElementById('tolak-{{ $j->id }}').showModal()">Tolak</button>
+                    </div>
+                    <dialog id="tolak-{{ $j->id }}" class="d-dialog">
+                        <form class="stack" method="post" action="{{ route('booking.keputusan', $j->id) }}">
+                            @csrf
+                            <input type="hidden" name="status_awal" value="menunggu">
+                            <input type="hidden" name="jadwal_awal" value="{{ $awal }}">
+                            <h2>Tolak janji temu {{ $j->nama }}?</h2>
+                            <label>Alasan penolakan<textarea name="alasan" maxlength="255" required rows="3" placeholder="Jelaskan alasannya kepada pemohon"></textarea></label>
+                            <div class="row">
+                                <button type="button" class="btn secondary" onclick="this.closest('dialog').close()">Batal</button>
+                                <button class="btn danger" name="status" value="ditolak">Tolak booking</button>
+                            </div>
+                        </form>
+                    </dialog>
+                    @else
+                        <a href="{{ $detail }}">Lihat detail</a>
+                    @endcan
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="d-empty">Belum ada janji temu yang menunggu konfirmasi.</td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
+</section>
 @endif
 <div class="d-grid">
-@if($loket->count() && !$ringkas)
-<section class="card stack d-list"><h2>Antrian loket</h2>
-@foreach($loket as $l)
-@php($baris=$antrian->where('loket_id',$l->id))
-<div class="d-rit"><b>{{ $baris->whereIn('status',['dipanggil','dilayani'])->first()?->kode_tampil ?? '—' }}</b><div><strong>{{ $l->nama }} · {{ $l->layanan }}</strong><small>{{ $baris->where('status','menunggu')->count() }} menunggu · {{ $baris->where('status','terlewat')->count() }} terlewat</small></div>
-@can('kelola loket')<a class="btn" href="/panel/loket?id={{ $l->id }}">Buka loket</a>@endcan
+    @if($loket->isNotEmpty() && !$ringkas)
+    <section class="card stack d-list">
+        <div class="d-between"><h2>Antrian loket</h2><small id="status-loket">Diperbarui {{ $hari->format('H.i') }} WITA</small></div>
+        <div id="panel-loket">@include('kunjungan.panel-loket')</div>
+    </section>
+    @endif
+    @canany(['lihat keamanan','lihat peminjaman','lihat pinjam'])
+    <section class="card stack d-list">
+        @can('lihat keamanan')
+        <div class="d-between"><h2>Laporan security terbaru</h2><a href="{{ route('lapor.panel') }}">Lihat semua</a></div>
+        @forelse($kejadian as $k)
+            <a href="{{ route('lapor.panel',['laporan'=>$k->id]) }}" class="d-rit">
+                <span @class(['badge','d-alert'=>$k->tingkat==='berat'])>{{ ucfirst($k->tingkat) }}</span>
+                <div>{{ ucfirst(str_replace('_',' ',$k->kategori)) }} · {{ $k->lokasi }}
+                    <small>{{ $k->pos }} · {{ \App\Domain\Kunjungan\Layanan::waktu($k->waktu_kejadian, 'j M H.i') }} · {{ $k->nomor ? 'Draf berita acara siap' : $k->foto.' foto' }}</small>
+                </div>
+                <x-heroicon-o-chevron-right width="16"/>
+            </a>
+        @empty<p class="muted">Tidak ada laporan baru.</p>@endforelse
+        @endcan
+        @canany(['lihat peminjaman','lihat pinjam'])
+        <h2>Peminjaman hari ini</h2>
+        @forelse($pinjam as $p)
+            @php($lewat = $p->status === 'dipakai' && $p->selesai < $hari->utc()->toDateTimeString())
+            <a class="d-item" href="{{ auth()->user()->can('lihat peminjaman') ? url('/panel/peminjaman').'?q='.urlencode($p->kode) : url('/permohonan/'.rawurlencode($p->kode)) }}">
+                <span>{{ $p->nama }} · {{ $p->instansi }}<small>{{ \App\Domain\Kunjungan\Layanan::waktu($p->mulai,'j M H.i') }} – {{ \App\Domain\Kunjungan\Layanan::waktu($p->selesai) }} WITA</small></span>
+                <span @class(['badge','d-alert'=>$lewat])>{{ $lewat ? 'Belum kembali' : ucfirst(str_replace('_',' ',$p->status)) }}</span>
+            </a>
+        @empty<p class="muted">Belum ada aset yang dijadwalkan hari ini.</p>@endforelse
+        @endcanany
+    </section>
+    @endcanany
+    @if($pekerjaan->isNotEmpty())
+    <section class="card stack d-list">
+        <h2>Perlu ditindaklanjuti</h2>
+        @foreach($pekerjaan as [$url,$judul,$ikon])
+        <a class="d-item" href="{{ $url }}"><span class="row"><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/>{{ $judul }}</span><span class="badge">{{ $lencana[$url] }}</span></a>
+        @endforeach
+    </section>
+    @endif
+    <section class="card stack d-list">
+        <div class="d-between"><h2>Agenda kampus</h2><a href="{{ route('kalender',['tab'=>'akademik']) }}">Buka kalender</a></div>
+        @forelse($agenda as $item)
+            <a class="d-item" href="{{ route('kalender',['tab'=>'akademik','tanggal'=>$item->mulai]) }}#agenda-hari">
+                <span>{{ $item->judul }}<small>{{ $item->prodi_kode ?: 'Semua prodi' }}{{ $item->memblokir_layanan ? ' · Layanan tutup' : '' }}</small></span>
+                <span class="badge">{{ $item->mulai <= $hari->toDateString() ? 'Hari ini' : \Carbon\CarbonImmutable::parse($item->mulai)->translatedFormat('j M') }}</span>
+            </a>
+        @empty<p class="muted">Belum ada agenda mendatang.</p>@endforelse
+    </section>
 </div>
-@endforeach
-</section>
-@endif
-@if(auth()->user()->can('lihat keamanan') || auth()->user()->can('lihat peminjaman') || auth()->user()->can('lihat pinjam'))
-<section class="card stack d-list">
-@can('lihat keamanan')<h2>Laporan security terbaru</h2>
-@forelse($kejadian as $k)
-<a href="/panel/laporan-kejadian" class="d-rit"><span class="badge">{{ ucfirst($k->tingkat) }}</span>{{ ucfirst($k->kategori) }} · {{ $k->lokasi }}</a>
-@empty<p class="muted">Tidak ada laporan baru.</p>@endforelse
-@endcan
-@if(auth()->user()->can('lihat peminjaman') || auth()->user()->can('lihat pinjam'))
-<h2>Peminjaman hari ini</h2>
-@forelse($pinjam as $p)
-<div class="row"><span>{{ $p->nama }} · {{ $p->instansi }}</span><span class="badge">{{ ucfirst(str_replace('_',' ',$p->status)) }}</span></div>
-@empty<p class="muted">Belum ada aset yang dijadwalkan hari ini.</p>@endforelse
-@endif
-</section>
-@endif
-</div>
-@if(count($lain))<section class="card stack"><h2>Urusan yang masih berjalan</h2><div class="row">
-@foreach($lain as [$judul,$n,$url])<a href="{{ $url }}" class="btn secondary">{{ $judul }} <span class="badge">{{ $n }}</span></a>@endforeach
-</div></section>@endif
 @can('kelola pengaturan')
 <div id="cek-suara" hidden class="flash error">Suara bahasa Indonesia belum tersedia di browser ini. Periksa pengaturan suara pada perangkat display.</div>
 <script>function cekSuara(){let s=window.speechSynthesis?.getVoices();document.getElementById('cek-suara').hidden=!!s && (!s.length||s.some(v=>v.lang.startsWith('id')))}cekSuara();window.speechSynthesis?.addEventListener('voiceschanged',cekSuara)</script>
 @endcan
+@if($loket->isNotEmpty() && !$ringkas)
+<script>
+(() => {
+    const panel = document.getElementById('panel-loket');
+    const info = document.getElementById('status-loket');
+    const kartu = document.getElementById('stat-antrian');
+    let memuat = false;
+    async function perbarui() {
+        if (memuat || document.hidden || panel.contains(document.activeElement)) return;
+        memuat = true;
+        try {
+            const hasil = await fetch(@js(route('panel.loket')), {headers:{Accept:'text/html'}, cache:'no-store'});
+            if (!hasil.ok || hasil.redirected) throw new Error();
+            const baru = new DOMParser().parseFromString(await hasil.text(), 'text/html').querySelector('.d-loket');
+            if (!baru) throw new Error();
+            if (panel.contains(document.activeElement)) return;
+            if (panel.firstElementChild.outerHTML !== baru.outerHTML) panel.replaceChildren(baru);
+            const {jumlah, terlewat, waktu} = baru.dataset;
+            kartu.querySelector('strong').textContent = jumlah;
+            kartu.lastElementChild.textContent = terlewat+' terlewat'+(waktu ? ' · Rata-rata tunggu '+waktu+' mnt' : '');
+            info.textContent = 'Diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Makassar'})+' WITA';
+        } catch {info.textContent = 'Pembaruan tertunda';}
+        finally {memuat = false;}
+    }
+    setInterval(perbarui, 15000);
+    document.addEventListener('visibilitychange', perbarui);
+})();
+</script>
+@endif
 @endsection

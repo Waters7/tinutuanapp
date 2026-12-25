@@ -36,6 +36,8 @@ it('membuat kunjungan, memanggil ulang, lalu mengganti nomor terlewat satu kali'
     $this->assertDatabaseCount('kunjungan', 1);
     $this->assertDatabaseCount('antrian', 2);
     $this->assertDatabaseHas('antrian', ['kode_tampil' => 'L-002', 'pengganti_dari_id' => 1, 'kunjungan_id' => 1]);
+    $this->get(route('panel.loket'))->assertOk()->assertSee('1 menunggu · 0 terlewat')->assertSee('data-terlewat="0"', false);
+    $this->post('/panel/loket', $suara + ['aksi' => 'berikut', 'nomor' => 1])->assertSessionHasErrors('aksi');
     $this->post('/panel/loket', $suara + ['aksi' => 'berikut'])->assertSessionHasNoErrors();
     $this->post('/panel/loket', $suara + ['aksi' => 'mulai', 'nomor' => 2])->assertSessionHasNoErrors();
     $this->travel(4)->minutes();
@@ -133,6 +135,48 @@ it('membatasi pencarian NIM per IP dan hanya mengembalikan nama dan kode prodi',
     $this->flushSession();
     $this->getJson('/kiosk/nim?nim=2020001')->assertTooManyRequests();
     $this->get('/kiosk')->assertOk();
+});
+
+it('memindahkan slot saat jadwal berubah dan menolak keputusan dari tampilan lama', function () {
+    $hari = Layanan::hari();
+    $data = ['nama' => 'Tamu Privat', 'kategori' => 'tamu', 'keperluan' => 'Diskusi internal',
+        'no_wa' => '081234567890', 'pegawai_tujuan_id' => 1];
+    $this->get('/booking')->assertOk()->assertSee('Bagian Umum');
+    $this->post('/booking', $data + ['jadwal_usulan' => $hari.'T10:00'])->assertSessionHasNoErrors();
+    $this->post('/booking', $data + ['jadwal_usulan' => $hari.'T10:30'])->assertSessionHasNoErrors();
+    $kode = DB::table('booking')->where('id', 1)->value('kode');
+    $this->actingAs(User::role('pegawai')->firstOrFail())->get('/panel/booking?pilih=1')->assertOk()->assertDontSee($kode);
+    $this->actingAs(User::role('admin_layanan')->firstOrFail());
+    $this->get('/panel/booking?pilih=1')->assertOk()->assertSee($kode)->assertSee('Tanggal baru');
+    $url = '/panel/booking/1';
+    $ubah = ['status_awal' => 'menunggu', 'status' => 'dijadwalkan_ulang', 'alasan' => 'Rapat pimpinan'];
+    $this->post($url, $ubah + ['jadwal_final' => $hari.'T10:00'])
+        ->assertSessionHasErrors(['jadwal_final' => 'Pilih jadwal baru yang berbeda dari jadwal saat ini.']);
+    $this->post($url, $ubah + ['jadwal_final' => $hari.'T10:30'])
+        ->assertSessionHasErrors(['jadwal_final' => 'Jadwal tidak tersedia. Pilih hari kerja dan jam lain.']);
+    $this->assertDatabaseHas('booking', ['kode' => $kode, 'status' => 'menunggu', 'jadwal_final' => null]);
+
+    $this->post($url, $ubah + ['jadwal_final' => $hari.'T11:00'])->assertSessionHasNoErrors()
+        ->assertSessionHas('booking_url', route('booking.panel', ['pilih' => 1]).'#janji-1');
+
+    $this->getJson('/booking/jadwal/1?tanggal='.$hari)->assertOk()->assertJsonCount(1)
+        ->assertJsonPath('0.jam.10:00', true)->assertJsonPath('0.jam.10:30', false)->assertJsonPath('0.jam.11:00', false);
+    $this->post($url, ['status_awal' => 'menunggu', 'status' => 'disetujui'])->assertSessionHasErrors('status');
+    $this->post($url, ['jadwal_awal' => $hari.'T10:00', 'status' => 'ditolak', 'alasan' => 'Tampilan lama'])
+        ->assertSessionHasErrors('status');
+    $this->assertDatabaseHas('booking', ['kode' => $kode, 'status' => 'dijadwalkan_ulang', 'jadwal_final' => $hari.' 03:00:00']);
+    auth()->logout();
+    $this->get('/booking/status?kode='.$kode)->assertOk()->assertSee('Wakil Direktur I')->assertSee('Jadwal baru')
+        ->assertSee('11.00')->assertSee('10.00')->assertSee('Rapat pimpinan')->assertSee('Kode QR')
+        ->assertDontSee('Tamu Privat')->assertDontSee('Diskusi internal')->assertDontSee('081234567890');
+});
+
+it('menutup jadwal akhir pekan dan menolak pencarian pegawai nonaktif', function () {
+    $sabtu = now('Asia/Makassar')->next('Saturday')->toDateString();
+    $this->getJson('/booking/jadwal/1')->assertOk()->assertJsonCount(10);
+    $this->getJson('/booking/jadwal/1?tanggal='.$sabtu)->assertOk()->assertJsonPath('0.jam.10:00', false);
+    DB::table('pegawai')->where('id', 1)->update(['aktif' => false]);
+    $this->getJson('/booking/jadwal/1')->assertNotFound();
 });
 
 it('menutup tanggal booking sesuai kalender', function () {

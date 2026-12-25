@@ -3,6 +3,7 @@
 namespace App\Domain\Tiket;
 
 use App\Domain\Layanan\FormLayanan;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ use Illuminate\View\View;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as PenulisXlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -20,7 +22,7 @@ class KelolaTiket
 {
     private function daftar(bool $staf): Builder
     {
-        return Tiket::with(['pemohon.pegawai', 'petugas'])
+        return Tiket::with(['pemohon.pegawai.unitKerja', 'petugas'])
             ->withCount(['kontak',
                 'kontak as terhubung' => fn (Builder $q) => $q->where('status', StatusKontak::Terhubung->value),
                 'kontak as tidak_aktif' => fn (Builder $q) => $q->where('status', StatusKontak::TidakAktif->value),
@@ -31,23 +33,55 @@ class KelolaTiket
     {
         $staf = $request->is('panel/*');
         $jenis = Tiket::JENIS;
-        $request->validate(['status' => 'nullable|in:belum,proses,selesai', 'jenis' => 'nullable|in:'.implode(',', array_keys($jenis)), 'saya' => 'nullable|boolean',
+        $request->validate(['status' => 'nullable|in:belum,proses,selesai', 'jenis' => 'nullable|in:kontak,'.implode(',', array_keys($jenis)), 'saya' => 'nullable|boolean',
             'q' => 'nullable|string|max:100', 'prioritas' => 'nullable|in:mendesak,hari_ini,terlambat']);
-        $hari = now('Asia/Makassar')->toDateString();
+        $tenggat = $this->tenggat();
+        if (! $staf && $request->boolean('baru')) {
+            return view('layanan.tiket', compact('staf', 'jenis', 'tenggat'));
+        }
+        $hari = $tenggat['hari_ini']->toDateString();
         $daftar = $this->daftar($staf)
             ->when($staf && $request->boolean('saya'), fn (Builder $q) => $q->where('petugas_id', auth()->id()))
-            ->when($request->filled('jenis'), fn (Builder $q) => $q->where('jenis', $request->jenis))
+            ->when($request->filled('jenis'), fn (Builder $q) => $request->jenis === 'kontak'
+                ? $q->whereIn('jenis', array_filter(array_keys($jenis), fn (string $nilai): bool => str_starts_with($nilai, 'hubungi_')))
+                : $q->where('jenis', $request->jenis))
             ->when($request->filled('q'), function (Builder $q) use ($request): void {
                 $cari = '%'.$request->q.'%';
                 $q->where(fn (Builder $q) => $q->whereLike('kode', $cari)->orWhereLike('rincian', $cari)
                     ->orWhereHas('pemohon', fn (Builder $q) => $q->whereLike('name', $cari)));
             })
             ->when($request->prioritas === 'mendesak', fn (Builder $q) => $q->where('mendesak', true))
-            ->when($request->prioritas === 'hari_ini', fn (Builder $q) => $q->where('tenggat', $hari))
+            ->when($request->prioritas === 'hari_ini', fn (Builder $q) => $q->whereDate('tenggat', $hari))
             ->when($request->prioritas === 'terlambat', fn (Builder $q) => $q->where('tenggat', '<', $hari)->where('status', '!=', StatusTiket::Selesai->value))
             ->orderByDesc('mendesak')->orderBy('tenggat')->latest('id')->get()->groupBy('status');
 
         return view('layanan.tiket', compact('staf', 'jenis', 'daftar'));
+    }
+
+    /** @return array{hari_ini: CarbonInterface, besok: CarbonInterface, minggu_ini: CarbonInterface} */
+    private function tenggat(): array
+    {
+        $hari = now('Asia/Makassar')->locale('id')->toImmutable();
+
+        return ['hari_ini' => $hari, 'besok' => $hari->addDay(), 'minggu_ini' => $hari->endOfWeek(CarbonInterface::SUNDAY)];
+    }
+
+    public function contohKontak(): StreamedResponse
+    {
+        return response()->streamDownload(function (): void {
+            $buku = new Spreadsheet;
+            $lembar = $buku->getActiveSheet();
+            $lembar->setTitle('Kontak');
+            $lembar->fromArray(['nama', 'nim_atau_kode', 'no_wa']);
+            $lembar->getStyle('B:C')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+            $lembar->getStyle('A1:C1')->getFont()->setBold(true);
+            foreach (['A' => 35, 'B' => 24, 'C' => 24] as $kolom => $lebar) {
+                $lembar->getColumnDimension($kolom)->setWidth($lebar);
+            }
+            $lembar->freezePane('A2');
+            (new PenulisXlsx($buku))->save('php://output');
+            $buku->disconnectWorksheets();
+        }, 'daftar-kontak.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     public function panggilan(Request $request, int $id): View|StreamedResponse|RedirectResponse
@@ -120,7 +154,7 @@ class KelolaTiket
             $lembar->getParent()->disconnectWorksheets();
             $judul = array_map(fn ($v) => str_replace(' ', '_', strtolower(trim((string) $v))), array_shift($baris));
             $hasil = [];
-            foreach ($baris as $row) {
+            foreach ($baris as $urutan => $row) {
                 if (! array_filter($row)) {
                     continue;
                 }
@@ -129,7 +163,8 @@ class KelolaTiket
                 $nama = trim((string) ($r['nama'] ?? ''));
                 $kode = (string) ($r['nim_atau_kode'] ?? $r['nim'] ?? '');
                 if (! $nama || ! $hp || max(strlen($nama), strlen($hp), strlen($kode)) > 255) {
-                    throw new \UnexpectedValueException;
+                    $nomor = $urutan + 2;
+                    throw ValidationException::withMessages(['lampiran' => "Periksa baris $nomor. Nama dan no_wa wajib terisi. Maksimal 255 karakter per kolom."]);
                 }
                 $hasil[] = ['nama' => $nama, 'no_wa' => $hp, 'nim_atau_kode' => $kode];
             }
@@ -138,6 +173,8 @@ class KelolaTiket
             }
 
             return $hasil;
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             throw ValidationException::withMessages(['lampiran' => 'Gunakan XLSX berisi nama, nim_atau_kode, no_wa. Maksimal 5.000 kontak.']);
         }
@@ -146,10 +183,7 @@ class KelolaTiket
     public function baru(FormLayanan $request): RedirectResponse
     {
         $data = $request->safe()->except('lampiran');
-        $wita = now('Asia/Makassar');
-        $data['tenggat'] = (match ($data['tenggat']) {
-            'besok' => $wita->addDay(),'minggu_ini' => $wita->endOfWeek(),default => $wita,
-        })->toDateString();
+        $data['tenggat'] = $this->tenggat()[$data['tenggat']]->toDateString();
         $kontak = [];
         if ($file = $request->file('lampiran')) {
             if (str_starts_with($data['jenis'], 'hubungi_') && strtolower($file->extension()) === 'xlsx') {
@@ -168,7 +202,7 @@ class KelolaTiket
             return $item;
         });
 
-        return redirect('/tiket')->with('success', 'Tiket '.$tiket->kode.' diajukan.');
+        return redirect()->route('tiket.saya')->with('success', 'Tiket '.$tiket->kode.' diajukan.');
     }
 
     public function ambil(FormLayanan $request, int $id): RedirectResponse

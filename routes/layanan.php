@@ -23,6 +23,7 @@ Route::controller(KelolaLaporan::class)->group(function () {
 Route::middleware(['auth', 'role:super_admin|pegawai'])->group(function () {
     Route::get('/paket', [KelolaPaket::class, 'index']);
     Route::get('/tiket', [KelolaTiket::class, 'index'])->name('tiket.saya');
+    Route::get('/tiket/contoh-kontak', [KelolaTiket::class, 'contohKontak'])->name('tiket.contoh-kontak');
     Route::get('/tiket/{id}/kontak', [KelolaTiket::class, 'panggilan'])->whereNumber('id')->name('tiket.kontak');
     Route::post('/tiket', [KelolaTiket::class, 'baru'])->name('tiket.baru');
 });

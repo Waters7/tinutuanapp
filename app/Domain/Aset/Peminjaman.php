@@ -37,6 +37,11 @@ class Peminjaman extends Model
         return $this->belongsTo(Aset::class);
     }
 
+    public function kunciJadwal(): string
+    {
+        return $this->aset_id.'-'.$this->mulai->setTimezone(KelolaPinjaman::ZONA)->toDateString();
+    }
+
     public function tagihan(): HasOne
     {
         return $this->hasOne(Tagihan::class);

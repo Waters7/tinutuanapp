@@ -23,11 +23,14 @@
 <nav class="tn-nav" id="navigasi" aria-label="Menu utama">
 <a href="/" class="tn-logo"><img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado"></a>
 <span class="tn-name">TINUTUAN</span>
+@php($lencana = $lencana ?? app(\App\Domain\Laporan\RingkasanPanel::class)->lencana(auth()->user()))
 <div class="tn-links">
 @foreach(config('menu') as [$url,$label,$ikon,$izin])
 @if(!$izin || auth()->user()->can($izin) || ($url==='/panel/booking' && auth()->user()->can('lihat booking sendiri')))
 @php($aktif = request()->is(ltrim($url,'/')) || ($url !== '/' && $url !== '/panel' && request()->is(ltrim($url,'/').'/*')))
-<a href="{{ $url }}" @class(['tn-link','current'=>$aktif]) @if($aktif) aria-current="page" @endif><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/> {{ $label }}</a>
+<a href="{{ $url }}" @class(['tn-link','current'=>$aktif]) @if($aktif) aria-current="page" @endif><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/> {{ $label }}
+@if(!empty($lencana[$url]))<span class="tn-count">{{ $lencana[$url] }}</span>@endif
+</a>
 @endif
 @endforeach
 </div>

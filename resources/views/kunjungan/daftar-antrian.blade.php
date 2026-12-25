@@ -1,5 +1,5 @@
 <div class="stack">
-    <input type="hidden" name="nomor" value="{{ $aktif?->id }}">
+    <input type="hidden" name="nomor" value="{{ $aktif?->id ?? $menunggu->first()?->id }}">
     <input type="hidden" name="lagi" value="">
     <section class="stack center panggilan grow">
         <span class="kicker">{{ !$aktif?'Loket siap':($aktif->status==='dipanggil'?'Sedang memanggil':'Sedang dilayani') }}</span>
