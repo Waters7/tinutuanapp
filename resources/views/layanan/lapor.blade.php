@@ -21,7 +21,8 @@
 </form>
 @else
 <form method="post" action="/lapor" enctype="multipart/form-data" class="flow">@csrf
-<label>Petugas jaga<select name="petugas_id" required>@foreach($daftar as $id=>$nama)<option value="{{ $id }}" @selected(old('petugas_id')==$id)>{{ $nama }}</option>@endforeach</select></label>
+<label>Petugas jaga<input name="nama_petugas" id="nama-petugas" required maxlength="100" autocomplete="name" value="{{ old('nama_petugas',$daftar->count()===1?$daftar->first():'') }}" placeholder="Tulis nama Anda"></label>
+@if($daftar->count()>1)<div><small>Yang bertugas sekarang menurut jadwal:</small><div class="tabs" style="margin-top:6px">@foreach($daftar as $nama)<button type="button" class="nama-jaga">{{ $nama }}</button>@endforeach</div></div>@endif
 <strong>Jenis kejadian</strong><div class="tiga" style="grid-template-columns:1fr 1fr">
 @foreach(\App\Domain\Keamanan\Laporan::KATEGORI as $id=>$label)
 <label class="pilihan"><input type="radio" name="kategori" value="{{ $id }}" @checked(old('kategori')===$id) required>{{ $label }}</label>
@@ -104,6 +105,7 @@
    tambah.before(baru);urutkan();baru.querySelector('input').focus();
  };
  tamu.addEventListener('click',e=>{const el=e.target.closest('.hapus');if(el){el.closest('.tamu').remove();urutkan()}});
+ document.querySelectorAll('.nama-jaga').forEach(el=>el.onclick=()=>{document.getElementById('nama-petugas').value=el.textContent});
  sesuaikan();urutkan();
  kamera.onchange=()=>{
    const semua=typeof DataTransfer==='function'?[...files,...kamera.files]:[...kamera.files];

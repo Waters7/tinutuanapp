@@ -23,12 +23,12 @@ class User extends Authenticatable implements FilamentUser
         'petugas_loket' => ['Petugas loket', 'Panggil antrian di satu loket dan legalisir'],
         'admin_umum' => ['Admin umum', 'Aset dan peminjaman'],
         'keuangan' => ['Keuangan', 'Pembayaran sewa'],
-        'kepala_keamanan' => ['Kepala keamanan', 'Laporan kejadian'],
+        'kepala_keamanan' => ['Kepala keamanan', 'Laporan kejadian dan jadwal jaga'],
         'pegawai' => ['Pegawai', 'Tiket, pinjam aset, paket dan janji temu sendiri'],
         'pimpinan' => ['Pimpinan', 'Laporan layanan'],
         'pejabat_penyetuju' => ['Pejabat penyetuju', 'Persetujuan peminjaman aset'],
         'unit_bisnis' => ['Unit bisnis', 'Permohonan sewa dari pihak luar'],
-        'security' => ['Security', 'Terima paket, lihat laporan kejadian dan pemberian akses CCTV'],
+        'security' => ['Security', 'Terima paket, lihat jadwal jaga dan laporan kejadian, pemberian akses CCTV'],
         'ketua_tim' => ['Ketua tim umum, humas dan kerja sama', 'Konfirmasi akses CCTV, dashboard eksekutif dan laporan semua layanan'],
     ];
 

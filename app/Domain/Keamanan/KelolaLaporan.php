@@ -37,8 +37,7 @@ class KelolaLaporan
     public function form()
     {
         $pos = $this->pos();
-        $daftar = $pos ? DB::table('pegawai')->where('aktif', true)->where('is_security', true)->orderBy('nama')->pluck('nama', 'id')
-            : DB::table('pos_jaga')->where('aktif', true)->pluck('nama', 'id');
+        $daftar = $pos ? JadwalJaga::bertugas(CarbonImmutable::now())->get($pos->id, collect()) : DB::table('pos_jaga')->where('aktif', true)->pluck('nama', 'id');
 
         return view('layanan.lapor', compact('pos', 'daftar'));
     }
@@ -73,11 +72,10 @@ class KelolaLaporan
         foreach (['jaga-pos-'.$pos->id, 'jaga-alat-'.$ip] as $kunci) {
             abort_if(RateLimiter::hit($kunci, 3600) > 10, 429, 'Batas sepuluh laporan per jam telah tercapai.');
         }
-        $data = $request->safe()->except(['petugas_id', 'foto']);
+        $data = $request->safe()->except('foto');
         if (isset($data['tamu'])) {
             $data['tamu'] = array_map(fn (array $t): array => ['identitas' => (bool) $t['identitas']] + $t, array_values($data['tamu']));
         }
-        $data['nama_petugas'] = DB::table('pegawai')->where('id', $request->petugas_id)->value('nama');
         $data['waktu_kejadian'] = Carbon::parse($data['waktu_kejadian'], 'Asia/Makassar')->utc();
         DB::transaction(function () use ($data, $pos, $ip, $request) {
             $item = Laporan::create($data + ['pos_jaga_id' => $pos->id, 'ip_hash' => $ip]);

@@ -4,6 +4,7 @@ namespace App\Domain\Layanan;
 
 use App\Domain\Integrasi\TautanWhatsapp;
 use App\Domain\Keamanan\AksesCctv;
+use App\Domain\Keamanan\JadwalJaga;
 use App\Domain\Keamanan\Laporan;
 use App\Domain\Paket\Paket;
 use App\Domain\Tiket\Tiket;
@@ -54,7 +55,7 @@ class FormLayanan extends FormRequest
             'surat.tahap' => ['status' => 'required|in:baru,diproses'],
             'lapor.pin' => ['pos_jaga_id' => 'required|integer', 'pin' => 'required|digits_between:4,6'],
             'lapor.baru' => [
-                'petugas_id' => ['required', 'integer', Rule::exists('pegawai', 'id')->where('aktif', true)->where('is_security', true)],
+                'nama_petugas' => 'required|string|max:100',
                 'kategori' => ['required', Rule::in(array_keys(Laporan::KATEGORI))], 'tingkat' => 'required|in:ringan,sedang,berat',
                 'ada_tamu' => ['exclude_unless:kategori,jaga_malam', 'required', 'boolean'],
                 'tamu' => [...$tamu, 'required', 'array', 'min:1', 'max:10'], 'tamu.*' => [...$tamu, 'array:nama,asal,identitas'],
@@ -66,6 +67,16 @@ class FormLayanan extends FormRequest
             ],
             'lapor.tindak' => ['catatan' => $panjang, 'status' => 'required|in:baru,ditindaklanjuti', 'catat' => 'nullable|boolean'],
             'lapor.draf' => ['isi' => 'required|string|max:15000'],
+            'jaga.simpan' => [
+                'pos' => 'required|integer', 'bulan' => 'required|date_format:Y-m', 'versi' => 'required|string|size:64',
+                'baris' => 'nullable|array|max:'.JadwalJaga::BATAS, 'baris.*' => 'array:nama,pola',
+                'baris.*.nama' => 'required|string|max:100|distinct:ignore_case', 'baris.*.pola' => 'required|string|regex:/^[PSML-]{28,31}$/D',
+            ],
+            'jaga.impor' => ['pos' => 'required|integer', 'bulan' => 'required|date_format:Y-m', 'file' => 'required|file|extensions:xlsx|mimes:xlsx|max:2048'],
+            'jaga.shift' => [
+                'shift' => 'required|array:P,S,M', 'shift.P' => 'required|array', 'shift.S' => 'required|array', 'shift.M' => 'required|array',
+                'shift.*.aktif' => 'nullable|boolean', 'shift.*.mulai' => 'required|date_format:H:i', 'shift.*.selesai' => 'required|date_format:H:i|different:shift.*.mulai',
+            ],
             'cctv.kirim' => [
                 'nama' => $teks, 'instansi' => $teks, 'no_wa' => ['required', ...$hp], 'lokasi' => ['required', Rule::in(Paket::LOKASI)], 'titik' => $teks,
                 'bentuk' => ['required', Rule::in(array_keys(AksesCctv::BENTUK))], 'mulai' => 'required|date_format:Y-m-d\TH:i',

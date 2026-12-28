@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Keamanan\KelolaCctv;
+use App\Domain\Keamanan\KelolaJadwal;
 use App\Domain\Keamanan\KelolaLaporan;
 use App\Domain\Legalisir\KelolaLegalisir;
 use App\Domain\Paket\KelolaPaket;
@@ -19,6 +20,17 @@ Route::controller(KelolaLaporan::class)->group(function () {
         Route::post('/{id}/tindak', 'tindak')->name('lapor.tindak');
         Route::post('/{item}/draf', 'draf')->name('lapor.draf');
         Route::post('/{id}/berita', 'berita')->whereNumber('id')->name('lapor.berita');
+    });
+});
+
+Route::middleware(['auth', 'role:kepala_keamanan|super_admin|security|ketua_tim'])->prefix('panel/jadwal-jaga')->controller(KelolaJadwal::class)->group(function () {
+    Route::get('/', 'index')->name('jaga.index');
+    Route::get('/jadwal.pdf', 'pdf')->name('jaga.pdf');
+    Route::get('/jadwal.xlsx', 'excel')->name('jaga.excel');
+    Route::middleware('role:kepala_keamanan|super_admin')->group(function () {
+        Route::post('/', 'simpan')->name('jaga.simpan');
+        Route::post('/impor', 'impor')->name('jaga.impor');
+        Route::post('/shift', 'shift')->name('jaga.shift');
     });
 });
 

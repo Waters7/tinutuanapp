@@ -16,7 +16,7 @@ beforeEach(function () {
     $this->laporkan = function (string $tingkat): Laporan {
         $this->post(route('lapor.pin'), ['pos_jaga_id' => DB::table('pos_jaga')->value('id'), 'pin' => '1234'])->assertRedirect('/lapor');
         $this->post(route('lapor.baru'), [
-            'petugas_id' => DB::table('pegawai')->where('is_security', true)->value('id'),
+            'nama_petugas' => 'Penjaga uji',
             'kategori' => 'keamanan', 'tingkat' => $tingkat,
             'waktu_kejadian' => now('Asia/Makassar')->subHour()->format('Y-m-d\TH:i'),
             'foto' => [UploadedFile::fake()->image('laporan.jpg')], 'lokasi' => 'Posisi '.$tingkat,
@@ -93,7 +93,7 @@ it('mencatat jaga malam beserta tamu eksternal di pos kampus setelah PIN diisi',
     auth()->logout();
     $this->post('/lapor/pin', ['pos_jaga_id' => $pos, 'pin' => '7731'])->assertSessionHasNoErrors();
     $this->get('/lapor')->assertOk()->assertSee('Apakah ada tamu atau orang eksternal yang datang?');
-    $data = ['petugas_id' => DB::table('pegawai')->where('is_security', true)->value('id'), 'kategori' => 'jaga_malam', 'tingkat' => 'ringan',
+    $data = ['nama_petugas' => 'Penjaga uji', 'kategori' => 'jaga_malam', 'tingkat' => 'ringan',
         'waktu_kejadian' => now('Asia/Makassar')->subHour()->format('Y-m-d\TH:i'), 'lokasi' => 'Gerbang', 'kronologi' => 'Aman'];
     $tamu = [['nama' => 'Budi', 'asal' => 'Tomohon', 'identitas' => '1'], ['nama' => 'Sari', 'asal' => 'Bitung', 'identitas' => '0']];
 

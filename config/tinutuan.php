@@ -2,7 +2,7 @@
 
 return [
     /** Tampil di halaman login. Naikkan setiap ada pengembangan yang dirilis. */
-    'versi' => '1.1',
+    'versi' => '1.2',
     'realtime' => env('TINUTUAN_REALTIME', 'polling'),
     'mysqldump_path' => env('MYSQLDUMP_PATH', 'mysqldump'),
     'sandi' => env('TINUTUAN_SANDI_LOKAL'),

@@ -14,6 +14,7 @@ return [
     ['/panel/peminjaman', 'Peminjaman dan sewa', 'clipboard-document-check', 'lihat peminjaman', 'Aset'],
     ['/panel/aset', 'Aset dan tarif', 'building-library', 'kelola aset', 'Aset'],
     ['/panel/laporan-kejadian', 'Laporan kejadian', 'shield-check', 'lihat keamanan', 'Security'],
+    ['/panel/jadwal-jaga', 'Jadwal jaga', 'table-cells', 'lihat keamanan', 'Security'],
     ['/panel/cctv', 'Akses CCTV', 'video-camera', 'lihat cctv', 'Security'],
     ['/lapor', 'Buat laporan', 'megaphone', 'lihat keamanan', 'Security'],
     ['/pinjam', 'Pinjam aset', 'key', 'kelola pinjam', 'Keperluan saya'],

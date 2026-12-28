@@ -130,7 +130,7 @@ it('memeriksa PIN dan membuat draf PDF untuk kejadian berat', function () {
     $this->post('/lapor/pin', ['pos_jaga_id' => $pos, 'pin' => '1234'])->assertRedirect('/lapor');
     $this->get('/lapor')->assertOk()->assertSee('Kronologi');
     $this->post('/lapor', [
-        'petugas_id' => DB::table('pegawai')->where('is_security', true)->value('id'),
+        'nama_petugas' => 'Penjaga uji',
         'kategori' => 'keamanan', 'tingkat' => 'berat', 'waktu_kejadian' => now('Asia/Makassar')->subHour()->format('Y-m-d\TH:i'),
         'foto' => [UploadedFile::fake()->image('laporan.jpg')], 'lokasi' => 'Gedung A', 'kronologi' => 'Simulasi laporan',
     ])->assertSessionHasNoErrors();
@@ -248,7 +248,7 @@ it('mencegah pengambilan tiket ganda dan perubahan oleh petugas lain', function 
 it('tidak menyimpan laporan sebelum PIN diverifikasi atau setelah PIN diubah', function () {
     $pos = DB::table('pos_jaga')->value('id');
     $payload = fn () => [
-        'petugas_id' => DB::table('pegawai')->where('is_security', true)->value('id'),
+        'nama_petugas' => 'Penjaga uji',
         'kategori' => 'fasilitas', 'tingkat' => 'ringan', 'waktu_kejadian' => now('Asia/Makassar')->subHour()->format('Y-m-d\TH:i'),
         'foto' => [UploadedFile::fake()->image('laporan.jpg')], 'lokasi' => 'Gardu', 'kronologi' => 'Simulasi fasilitas',
     ];

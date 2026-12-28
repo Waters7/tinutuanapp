@@ -23,12 +23,12 @@ TINUTUAN melayani satu kampus dengan satu basis kode dan satu basis data. Slogan
 | petugas_loket | Antrian loket penugasan dan proses legalisir |
 | admin_umum | Aset, tarif, verifikasi peminjaman internal, serah terima dan pengembalian |
 | keuangan | Verifikasi pembayaran sewa |
-| kepala_keamanan | Tindak lanjut laporan, cetak berita acara dan pemberian akses CCTV |
+| kepala_keamanan | Jadwal jaga, tindak lanjut laporan, cetak berita acara dan pemberian akses CCTV |
 | pegawai | Tiket bantuan, pengajuan pinjam, booking dan paket miliknya |
 | pimpinan | Dashboard eksekutif dan laporan agregat, hanya baca |
 | pejabat_penyetuju | Keputusan untuk jenis aset yang ditugaskan |
 | unit_bisnis | Verifikasi, tarif awal, tawaran jadwal dan penolakan permohonan sewa dari pihak luar |
-| security | Terima dan serahkan paket, membaca laporan kejadian, mencatat pemberian akses CCTV yang disetujui |
+| security | Terima dan serahkan paket, membaca jadwal jaga dan laporan kejadian, mencatat pemberian akses CCTV yang disetujui |
 | ketua_tim | Ketua tim umum, humas dan kerja sama. Memutuskan pengajuan akses CCTV, dashboard eksekutif, laporan semua layanan dan data kunjungan |
 
 Buku tamu di `/kiosk` hanya terbuka di perangkat resepsionis yang didaftarkan super admin melalui kode sekali pakai yang berlaku 30 menit. Perangkat dapat dinonaktifkan kapan saja di `/panel/pengaturan`. Layar antrian terbuka tanpa login. Halaman hasil kunjungan pribadi hanya bisa dibuka dari sesi yang mendaftarkan kunjungan terakhir. Panel petugas loket tetap memerlukan login dan izin. Form keamanan memakai PIN pos. Halaman publik lain meliputi booking, cek antrian, kalender, sewa dan pemantauan permohonan terkait. Pemeriksaan akses dilakukan pada server, termasuk hak atas catatan dan berkas tertentu.
@@ -55,7 +55,9 @@ Di `/panel/legalisir`, petugas memeriksa kelulusan dan penerbitan ijazah. Catat 
 
 ### D. Laporan keamanan
 
-Di `/lapor`, verifikasi PIN pos 4–6 digit, petugas, jenis dan tingkat kejadian, foto, waktu, lokasi, GPS jika diizinkan, kronologi serta pihak terkait. Pos kampus adalah Malalayang, Parigi 7 dan Perkamil dengan PIN masing-masing yang diisi di Pengaturan. Kategori jaga malam menanyakan tamu atau orang eksternal, asal dan pemeriksaan identitasnya, dan fotonya opsional. Batasi sepuluh laporan per jam per pos dan perangkat. Kejadian berat menghasilkan draf PDF yang bisa disunting, lampiran foto dan notifikasi kepala keamanan. Di `/panel/laporan-kejadian`, simpan catatan dari status baru melalui ditindaklanjuti hingga selesai. Kepala keamanan dapat mencari dan menyaring laporan, mencatat perkembangan tanpa menutup laporan, serta membuat berita acara untuk kejadian ringan atau sedang.
+Di `/lapor`, verifikasi PIN pos 4–6 digit, nama petugas yang ditulis sendiri, jenis dan tingkat kejadian, foto, waktu, lokasi, GPS jika diizinkan, kronologi serta pihak terkait. Pos kampus adalah Malalayang, Parigi 7 dan Perkamil dengan PIN masing-masing yang diisi di Pengaturan. Kategori jaga malam menanyakan tamu atau orang eksternal, asal dan pemeriksaan identitasnya, dan fotonya opsional. Batasi sepuluh laporan per jam per pos dan perangkat. Kejadian berat menghasilkan draf PDF yang bisa disunting, lampiran foto dan notifikasi kepala keamanan. Di `/panel/laporan-kejadian`, simpan catatan dari status baru melalui ditindaklanjuti hingga selesai. Kepala keamanan dapat mencari dan menyaring laporan, mencatat perkembangan tanpa menutup laporan, serta membuat berita acara untuk kejadian ringan atau sedang.
+
+`/panel/jadwal-jaga` memuat jadwal jaga per pos dan per bulan. Barisnya petugas, kolomnya tanggal, dan isinya P (pagi), S (siang), M (malam) atau L (libur). Nama petugas ditulis manual tanpa data pegawai. Kepala keamanan dan super admin mengisi langsung, dengan pola berulang, atau lewat format Excel yang diunduh lalu diunggah kembali. Hasil unggahan diperiksa dulu di tabel sebelum disimpan. Security dan ketua tim hanya melihat. Tolak orang yang sama berjaga di dua pos pada tanggal yang sama. Beri tahu shift tanpa petugas dan jaga malam yang langsung disusul pagi. Jam shift awal 07.00–15.00, 15.00–23.00 dan 23.00–07.00 dapat diubah atau dimatikan. Halaman ini menampilkan petugas yang sedang bertugas di setiap pos, dan `/lapor` menawarkan nama mereka setelah PIN benar. Jadwal dicetak sebagai PDF dengan kolom tanda tangan, dan jadwal kosong menjadi formulir isian tangan.
 
 Akses CCTV diajukan di `/cctv` tanpa login untuk melihat rekaman, meminta salinan atau memantau langsung. Pengajuan memuat pemohon, instansi, WhatsApp, kampus, titik kamera, rentang waktu, keperluan dan surat pengantar opsional. Hanya ketua tim umum, humas dan kerja sama yang dapat menyetujui atau menolak, dan penolakan memerlukan alasan. Super admin melihat semua pengajuan tanpa dapat memutuskan. Security dan kepala keamanan hanya melihat pengajuan yang disetujui, lalu mencatat pemberian aksesnya di `/panel/cctv`. Pemohon mengecek hasil di `/cctv/cek` dengan kode dan nomor WhatsApp.
 
