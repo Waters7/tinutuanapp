@@ -122,7 +122,7 @@
             @foreach(\App\Domain\Kalender\SinkronAgenda::SUMBER as $id => $nama)
                 <form class="ag-bar ag-source" method="post" action="{{ route('kalender.sinkron', $id) }}">
                     @csrf
-                    <div><strong>{{ $nama }}</strong><br><small>{{ $id === 'panada' ? 'Yudisium dan sumpah profesi' : 'Penerimaan mahasiswa baru' }}</small></div>
+                    <div><strong>{{ $nama }}</strong><br><small>{{ $id === 'panada' ? 'Yudisium, sumpah profesi dan wisuda' : 'Penerimaan mahasiswa baru' }}</small></div>
                     @if($sinkron->tersedia($id))<button class="btn secondary">Sinkronkan</button>@else<small>Belum terhubung</small>@endif
                 </form>
             @endforeach

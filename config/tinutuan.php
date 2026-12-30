@@ -12,7 +12,7 @@ return [
     'token' => env('PANADA_TOKEN'),
     'agenda' => [
         'panada' => [
-            'url' => env('PANADA_AGENDA_URL'),
+            'url' => env('PANADA_AGENDA_URL') ?: (env('PANADA_URL') ? rtrim(env('PANADA_URL'), '/').'/api/v1/agenda' : null),
             'token' => env('PANADA_TOKEN'),
         ],
         'info_spmb' => [

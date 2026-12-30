@@ -50,7 +50,7 @@ final class SinkronAgenda
             }
             $ref = $isi['id'] ?? $isi['ref_eksternal'] ?? null;
             $jenis = $isi['jenis'] ?? ($sumber === 'info_spmb' ? 'spmb' : null);
-            $diizinkan = $sumber === 'info_spmb' ? ['spmb'] : ['yudisium', 'sumpah_profesi'];
+            $diizinkan = $sumber === 'info_spmb' ? ['spmb'] : ['yudisium', 'sumpah_profesi', 'wisuda'];
             if ((! is_string($ref) && ! is_int($ref)) || blank($ref) || mb_strlen((string) $ref) > 255
                 || isset($daftar[$ref]) || ! in_array($jenis, $diizinkan, true)) {
                 $this->tidakValid($nama, $i);
@@ -73,6 +73,10 @@ final class SinkronAgenda
         DB::transaction(function () use ($daftar, $sumber): void {
             foreach (array_chunk($daftar, 100) as $bagian) {
                 Agenda::upsert($bagian, ['sumber', 'ref_eksternal'], ['judul', 'jenis', 'mulai', 'selesai', 'prodi_kode', 'warna', 'memblokir_layanan']);
+            }
+            if ($sumber === 'panada') {
+                // PANADA selalu mengirim daftar lengkap: agenda yang hilang berarti batal atau tanggalnya belum pasti.
+                Agenda::withTrashed()->where('sumber', $sumber)->whereNotIn('ref_eksternal', array_map(strval(...), array_keys($daftar)))->forceDelete();
             }
             audit('kalender.sinkron', ['sumber' => $sumber, 'jumlah' => count($daftar)]);
         });

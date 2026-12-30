@@ -4,6 +4,7 @@ use App\Console\CadangkanDatabase;
 use App\Console\RetensiFoto;
 use App\Domain\Aset\KelolaPinjaman;
 use App\Domain\Kalender\SinkronAgenda;
+use App\Domain\Master\SinkronProdi;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +85,18 @@ Artisan::command('tinutuan:sinkron-agenda', function (SinkronAgenda $sinkron): i
 
     return $gagal ? 1 : 0;
 })->purpose('Perbarui agenda dari PANADA dan Info SPMB yang sudah terhubung');
+
+Artisan::command('tinutuan:sinkron-prodi', function (SinkronProdi $sinkron): int {
+    try {
+        $this->info($sinkron->jalankan().' prodi baru ditambahkan dari PANADA.');
+    } catch (ValidationException $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+
+    return 0;
+})->purpose('Tambahkan prodi PANADA yang belum ada di data master');
 
 Schedule::command('tinutuan:sinkron-agenda')->dailyAt('05:00')->timezone('Asia/Makassar')->withoutOverlapping(30);
 Schedule::command('tinutuan:tagihan')->hourly()->withoutOverlapping(60);

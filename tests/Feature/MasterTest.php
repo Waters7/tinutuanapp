@@ -32,9 +32,10 @@ it('memperbarui nomor dan PIN tanpa mencatat PIN mentah', function () {
 
 it('membatasi data sinkron dan melindungi nomor ijazah manual', function () {
     config(['tinutuan.panada' => 'https://panada.test', 'tinutuan.token' => 'uji']);
-    Http::fake(['panada.test/*' => Http::response(['data' => ['nim' => '2020001', 'nama' => 'Sinta', 'nomor_ijazah' => 'API', 'nik' => '9999']])]);
+    Http::fake(['panada.test/*' => Http::response(['data' => ['nim' => '2020001', 'nama' => 'Sinta', 'nomor_ijazah' => 'API', 'nik' => '9999', 'tahap' => ['kode' => 0]]])]);
     expect(lulusan('2020001')->nama)->toBe('Sinta');
-    expect(lulusan('2020001')->nomor_ijazah)->toBe('DEMO/2023/001');
+    expect(lulusan('2020001')->nomor_ijazah)->toBe('DEMO/2023/001')
+        ->and(lulusan('2020001')->tahap_ijazah)->toBe('terbit');
     Http::assertSentCount(1);
 });
 

@@ -73,6 +73,21 @@ docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:admin emai
 
 Simpan salinan `/srv/tinutuan/.env` di tempat rahasia kampus. Tanpa `APP_KEY` dan kata sandi di dalamnya, data tidak dapat dipulihkan. Cadangan harian berada di volume `berkas`, jadi salin juga ke penyimpanan lain. Jangan menjalankan `docker compose down -v` karena perintah itu menghapus basis data dan berkas.
 
+### Menghubungkan PANADA
+
+1. Di PANADA, buka **Pengaturan → Integrasi Aplikasi** dan buat klien TINUTUAN dengan izin `lulusan.baca`, `agenda.baca` dan `prodi.baca`. Batasi alamat IP ke `172.27.0.0/16` (jaringan kontainer TINUTUAN di server yang sama). Token hanya tampil sekali.
+2. Tambahkan ke `/srv/tinutuan/.env`: `PANADA_URL=https://panada.poltekkes-manado.ac.id` dan `PANADA_TOKEN=` berisi token tersebut. `PANADA_AGENDA_URL` boleh dikosongkan karena alamatnya mengikuti `PANADA_URL`.
+3. Buat ulang kontainer supaya konfigurasi terbaca, lalu isi prodi dan kalender.
+
+```sh
+cd /srv/tinutuan/kode && export TINUTUAN_ENV=/srv/tinutuan/.env
+docker compose --env-file $TINUTUAN_ENV up -d --wait --force-recreate web antrean penjadwal
+docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:sinkron-prodi
+docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:sinkron-agenda
+```
+
+Kosongkan `PANADA_TOKEN` dan buat ulang kontainer untuk memutus sambungan. Data yang sudah tersimpan tetap dipakai.
+
 ## VPS tanpa Docker
 
 Gunakan koneksi internal untuk penerbit peristiwa dan koneksi WSS melalui HTTPS bagi peramban. Isi `REVERB_APP_ID`, `REVERB_APP_KEY` dan `REVERB_APP_SECRET` dengan nilai unik lingkungan. Hanya variabel berawalan `VITE_` yang ditujukan untuk kode klien.
