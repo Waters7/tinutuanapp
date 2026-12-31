@@ -38,7 +38,7 @@
 @if(\App\Http\Controllers\AksesController::bolehMasukLokal(request()))
 <button class="btn secondary" formaction="{{ route('login.lokal') }}" formnovalidate title="Hanya muncul di komputer ini">Masuk sebagai super admin</button>
 @endif
-<div class="tautan"><a href="{{ route('sandi.lupa') }}">Lupa kata sandi</a><a href="/">Kembali ke layanan</a></div>
+<div class="tautan"><a href="{{ route('security') }}">Petugas security</a><a href="{{ route('sandi.lupa') }}">Lupa kata sandi</a><a href="/">Kembali ke layanan</a></div>
 <small class="versi">Versi {{ config('tinutuan.versi') }}</small>
 </form></div></main>
 @endsection

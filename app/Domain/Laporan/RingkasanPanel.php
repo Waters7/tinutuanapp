@@ -80,6 +80,16 @@ class RingkasanPanel
         return compact('loket', 'antrian', 'tunggu');
     }
 
+    /** Booking yang belum diputuskan: semuanya bagi pengelola, miliknya sendiri bagi pegawai. */
+    public function bookingMenunggu(User $user): Builder
+    {
+        return DB::table('booking as b')->join('pengunjung as p', 'b.pengunjung_id', '=', 'p.id')
+            ->leftJoin('pegawai as g', 'b.pegawai_tujuan_id', '=', 'g.id')
+            ->leftJoin('jenis_layanan as j', 'b.jenis_layanan_id', '=', 'j.id')
+            ->whereNull('b.deleted_at')->where('b.status', 'menunggu')
+            ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('g.id', $user->saringanPegawai()));
+    }
+
     public function peminjaman(User $user, CarbonImmutable $hari): Collection
     {
         $query = DB::table('peminjaman as p')->join('aset as a', 'p.aset_id', '=', 'a.id')->whereNull('p.deleted_at')

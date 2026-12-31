@@ -4,6 +4,7 @@ namespace App\Domain\Laporan;
 
 use App\Domain\Kunjungan\Ekspor;
 use App\Domain\Kunjungan\Layanan;
+use App\Domain\Kunjungan\Survei;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -56,6 +57,10 @@ class DashboardEksekutif
             ['Kunjungan per layanan', 'Antrian online', 'Datang langsung', 'Jumlah', 'Tunggu (mnt)', 'Layanan (mnt)'],
             ...array_map(fn (array $b): array => [$b['nama'], $angka($b['online']), $angka($b['onsite']), $angka($b['total']), $b['tunggu'], $b['lama']], $data['loket']),
             ['Semua kunjungan', $angka($data['jumlah']['online']), $angka($data['jumlah']['onsite']), $angka($data['jumlah']['total']), $data['tunggu'], ''],
+            [],
+            ['Survei layanan', 'Rata-rata (1 sampai 5)'],
+            ...array_map(fn (string $kolom, string $nama): array => [$nama, $data['aspek'][$kolom] ?? 'belum ada'], array_keys(Survei::ASPEK), Survei::ASPEK),
+            ['Banyaknya penilaian', $data['penilaian'] ?? ($data['ringkas'] ? 'disembunyikan' : 0)],
             [],
             ['Kunjungan per waktu', 'Antrian online', 'Datang langsung', 'Jumlah'],
             ...array_map(fn (array $b): array => [$b['lengkap'], $angka($b['online']), $angka($b['onsite']), $angka($b['total'])], $data['grafik']),

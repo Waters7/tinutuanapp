@@ -2,23 +2,22 @@
 
 namespace App\Domain\Kunjungan;
 
-use App\Domain\Aset\KelolaPinjaman;
-use App\Domain\Aset\Peminjaman;
-use App\Domain\Aset\Status;
+use App\Domain\Laporan\KartuPanel;
+use App\Domain\Laporan\RingkasanPanel;
 use App\Domain\Laporan\UnduhData;
+use App\Domain\Master\Perangkat;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Expression;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PanelKunjungan
 {
-    public function display()
+    public function display(Request $r): View
     {
-        $terakhir = DB::table('panggilan')->max('id') ?? 0;
-
-        return view('kunjungan.display', $this->ringkasan() + compact('terakhir'));
+        return view('kunjungan.display', ['data' => $this->ringkasan($r), 'terakhir' => (int) DB::table('panggilan')->max('id')]);
     }
 
     public function status(Request $r)
@@ -27,31 +26,21 @@ class PanelKunjungan
             ->where('a.tanggal', Layanan::hari())->where('p.id', '>', $r->integer('setelah'))
             ->orderBy('p.id')->limit(50)->get(['p.id', 'p.pesan'])->map(fn ($p) => json_decode($p->pesan, true) + ['id' => $p->id]);
 
-        return response()->json($this->ringkasan() + compact('panggilan'))->header('Cache-Control', 'no-store');
+        return response()->json($this->ringkasan($r) + compact('panggilan'))->header('Cache-Control', 'no-store');
     }
 
-    private function ringkasan(): array
+    private function ringkasan(Request $r): array
     {
         $agenda = DB::table('kalender_akademik')->whereNull('deleted_at')->where('selesai', '>=', Layanan::hari())
             ->orderBy('mulai')->limit(3)->get(['mulai', 'judul']);
         $aktif = Layanan::hariIni()->join('loket', 'loket.id', '=', 'antrian.loket_id')->whereIn('status', ['dipanggil', 'dilayani'])
             ->latest('dipanggil_pada')->latest('antrian.updated_at')->first(['kode_tampil', 'loket.nama']);
 
-        $hari = now(KelolaPinjaman::ZONA)->toImmutable();
-        $kegiatan = Peminjaman::query()->join('aset', 'aset.id', '=', 'peminjaman.aset_id')
-            ->where('aset.aktif', true)->where('aset.jenis', 'ruangan')
-            ->whereIn('peminjaman.status', [Status::Disetujui, Status::Dipakai])
-            ->whereBetween('peminjaman.mulai', [$hari->startOfDay()->utc(), $hari->endOfDay()->utc()])
-            ->where('peminjaman.selesai', '>', $hari->utc())
-            ->orderBy('peminjaman.mulai')->orderBy('aset.nama')
-            ->get(['peminjaman.mulai', 'peminjaman.selesai', 'peminjaman.keperluan', 'aset.nama as ruangan'])
-            ->map(fn (Peminjaman $jadwal): array => [
-                'jam' => $jadwal->mulai->setTimezone(KelolaPinjaman::ZONA)->format('H.i').'–'.$jadwal->selesai->setTimezone(KelolaPinjaman::ZONA)->format('H.i'),
-                'ruangan' => $jadwal->ruangan,
-                'judul' => $jadwal->keperluan,
-            ]);
+        $kegiatan = PusatInformasi::ruangan(now('Asia/Makassar')->toImmutable());
 
-        return Layanan::status() + compact('agenda', 'aktif', 'kegiatan');
+        $janji = Janji::menemuiOrang($r->user() !== null || Perangkat::kiosk($r) !== null);
+
+        return Layanan::status() + compact('agenda', 'aktif', 'kegiatan', 'janji');
     }
 
     private function pilihan(Request $r)
@@ -61,7 +50,8 @@ class PanelKunjungan
             ->orderBy('id')->get();
     }
 
-    public function loket(Request $r)
+    /** Bagian ringkas diperbarui tiap dua detik, jadi angka dasbor hanya dihitung untuk halaman penuh. */
+    public function loket(Request $r, RingkasanPanel $panel, KartuPanel $kartu): View
     {
         $pilihan = $this->pilihan($r);
         $loket = $pilihan->firstWhere('id', $r->integer('id', $pilihan->first()?->id ?? 0));
@@ -72,12 +62,19 @@ class PanelKunjungan
         $aktif = $daftar->whereIn('status', ['dipanggil', 'dilayani'])->first();
         $menunggu = $daftar->where('status', 'menunggu');
         $terlewat = $daftar->where('status', 'terlewat')->whereNotIn('id', $daftar->pluck('pengganti_dari_id')->filter());
-        $suara = DB::table('suara_loket')->where('loket_id', $loket->id)->first();
-        $jenis = DB::table('jenis_layanan')->where('loket_id', $loket->id)->value('nama');
         $layananLain = DB::table('jenis_layanan as j')->join('loket as l', 'l.id', '=', 'j.loket_id')->where('l.aktif', 1)
             ->where('l.id', '!=', $loket->id)->orderBy('l.id')->get(['j.id', 'j.nama', 'l.nama as loket']);
 
-        return view($r->boolean('ringkas') ? 'kunjungan.daftar-antrian' : 'kunjungan.loket', compact('loket', 'pilihan', 'aktif', 'menunggu', 'terlewat', 'suara', 'jenis', 'layananLain'));
+        $data = compact('aktif', 'menunggu', 'terlewat', 'layananLain');
+        if ($r->boolean('ringkas')) {
+            return view('kunjungan.daftar-antrian', $data);
+        }
+        $suara = DB::table('suara_loket')->where('loket_id', $loket->id)->first();
+        $jenis = DB::table('jenis_layanan')->where('loket_id', $loket->id)->value('nama');
+        $lencana = $panel->lencana($r->user());
+        $kartu = $kartu->untuk($r->user(), CarbonImmutable::now('Asia/Makassar'), $lencana, $panel->antrean($r->user()));
+
+        return view('kunjungan.loket', $data + compact('loket', 'pilihan', 'suara', 'jenis', 'lencana', 'kartu'));
     }
 
     public function panggil(Request $r)

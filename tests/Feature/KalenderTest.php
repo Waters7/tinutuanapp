@@ -38,7 +38,7 @@ it('memperbarui jadwal PANADA menggunakan referensi tanpa menimpa agenda manual'
 });
 
 it('mempertahankan jadwal saat salah satu agenda Info SPMB tidak valid', function (): void {
-    config(['tinutuan.agenda.info_spmb.url' => 'https://spmb.test/agenda']);
+    config(['tinutuan.agenda.info_spmb' => ['url' => 'https://spmb.test/agenda', 'token' => 'uji']]);
     Http::fake(['spmb.test/agenda' => Http::response(['data' => [
         ['id' => 'A', 'judul' => 'Pendaftaran', 'mulai' => '2026-12-28'],
         ['id' => 'B', 'judul' => 'Ujian', 'mulai' => '2026-12-30', 'selesai' => '2026-12-10'],
@@ -50,7 +50,7 @@ it('mempertahankan jadwal saat salah satu agenda Info SPMB tidak valid', functio
 });
 
 it('menjalankan sinkronisasi terjadwal hanya untuk sumber terkonfigurasi', function (): void {
-    config(['tinutuan.agenda.panada.url' => null, 'tinutuan.agenda.info_spmb.url' => 'https://spmb.test/agenda']);
+    config(['tinutuan.agenda' => ['panada' => ['url' => 'https://panada.test/agenda', 'token' => null], 'info_spmb' => ['url' => 'https://spmb.test/agenda', 'token' => 'uji']]]);
     Http::fake(['spmb.test/agenda' => Http::response([['id' => 10, 'judul' => 'Pendaftaran', 'mulai' => '2026-12-25']])]);
 
     $this->artisan('tinutuan:sinkron-agenda')->assertSuccessful();
@@ -133,7 +133,7 @@ it('mempertahankan kalender kiosk tanpa akses unduhan atau form peminjaman', fun
     $response = $this->withSession(['mode_kiosk' => true])
         ->get(route('kalender', ['tab' => 'akademik', 'kiosk' => 1]));
 
-    $response->assertOk()->assertSee('Kembali ke kiosk')->assertDontSee('PDF semester')
+    $response->assertOk()->assertSee('Kembali ke buku tamu')->assertDontSee('PDF semester')
         ->assertDontSee('Ikuti kalender')->assertSee('name="kiosk"', false);
 });
 

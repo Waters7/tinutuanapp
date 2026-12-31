@@ -3,6 +3,7 @@
 /** Urutan: alamat, nama, ikon, izin, kelompok. */
 return [
     ['/panel', 'Dasbor', 'squares-2x2', null, ''],
+    ['/panel/informasi', 'Pusat informasi', 'information-circle', 'kelola kunjungan', 'Tamu dan antrian'],
     ['/panel/kunjungan', 'Kunjungan', 'users', 'lihat kunjungan', 'Tamu dan antrian'],
     ['/panel/booking', 'Booking kedatangan', 'calendar-days', 'kelola booking', 'Tamu dan antrian'],
     ['/panel/loket', 'Panggil antrian', 'queue-list', 'kelola loket', 'Tamu dan antrian'],
@@ -13,7 +14,8 @@ return [
     ['/panel/tiket', 'Tiket pegawai', 'ticket', 'kelola tiket', 'Dokumen dan bantuan'],
     ['/panel/peminjaman', 'Peminjaman dan sewa', 'clipboard-document-check', 'lihat peminjaman', 'Aset'],
     ['/panel/aset', 'Aset dan tarif', 'building-library', 'kelola aset', 'Aset'],
-    ['/panel/laporan-kejadian', 'Laporan kejadian', 'shield-check', 'lihat keamanan', 'Security'],
+    ['/panel/security', 'Dasbor security', 'shield-check', 'kelola keamanan', 'Security'],
+    ['/panel/laporan-kejadian', 'Laporan kejadian', 'exclamation-triangle', 'lihat keamanan', 'Security'],
     ['/panel/jadwal-jaga', 'Jadwal jaga', 'table-cells', 'lihat keamanan', 'Security'],
     ['/panel/cctv', 'Akses CCTV', 'video-camera', 'lihat cctv', 'Security'],
     ['/lapor', 'Buat laporan', 'megaphone', 'lihat keamanan', 'Security'],

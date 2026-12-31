@@ -2,6 +2,7 @@
 
 namespace App\Domain\Tiket;
 
+use App\Domain\Integrasi\TautanWhatsapp;
 use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
 use App\Models\User;
@@ -11,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -58,7 +60,7 @@ class KelolaTiket
                 : $q->where('jenis', $request->jenis))
             ->when($request->filled('q'), function (Builder $q) use ($request): void {
                 $cari = '%'.$request->q.'%';
-                $q->where(fn (Builder $q) => $q->whereLike('kode', $cari)->orWhereLike('rincian', $cari)
+                $q->where(fn (Builder $q) => $q->whereLike('kode', $cari)->orWhereLike('rincian', $cari)->orWhereLike('nama_pemohon', $cari)->orWhereLike('unit_pemohon', $cari)
                     ->orWhereHas('pemohon', fn (Builder $q) => $q->whereLike('name', $cari)));
             })
             ->when($request->prioritas === 'mendesak', fn (Builder $q) => $q->where('mendesak', true))
@@ -67,7 +69,7 @@ class KelolaTiket
         if ($request->query('format') === 'xlsx') {
             return UnduhData::xlsx('tiket', ['Kode', 'Jenis', 'Pemohon', 'Unit', 'Rincian', 'Tenggat', 'Mendesak', 'Status', 'Petugas', 'Selesai', 'Total', 'Catatan hasil', 'Dibuat (WITA)'],
                 $query->latest('id')->limit(UnduhData::BATAS + 1)->get(), fn (Tiket $t): array => [
-                    $t->kode, $jenis[$t->jenis] ?? $t->jenis, $t->pemohon->name, $t->pemohon->pegawai?->unitKerja?->nama, $t->rincian, $t->tenggat->toDateString(),
+                    $t->kode, $jenis[$t->jenis] ?? $t->jenis, $t->namaPemohon(), $t->unitPemohon(), $t->rincian, $t->tenggat->toDateString(),
                     $t->mendesak ? 'Ya' : 'Tidak', UnduhData::label($t->status), $t->petugas?->name, $t->progres_selesai, $t->progres_total, $t->catatan_hasil, UnduhData::waktu($t->created_at),
                 ]);
         }
@@ -80,6 +82,58 @@ class KelolaTiket
         $rekan = $staf ? $this->petugas()->orderBy('name')->pluck('name', 'id') : collect();
 
         return view('layanan.tiket', compact('staf', 'jenis', 'daftar', 'jumlahSelesai', 'rekan'));
+    }
+
+    /** Formulir tanpa masuk. Pegawai yang sudah masuk memakai daftar tiketnya sendiri. */
+    public function publik(Request $request): View|RedirectResponse
+    {
+        if ($request->user()?->can('kelola tiket sendiri')) {
+            return redirect()->route('tiket.saya', ['baru' => 1]);
+        }
+
+        return view('layanan.bantuan', ['jenis' => Tiket::JENIS, 'tenggat' => $this->tenggat()]);
+    }
+
+    public function formCek(): View
+    {
+        return view('layanan.cek-bantuan', ['hasil' => session('hasil'), 'tiket' => null]);
+    }
+
+    /** Kode tiket berurutan dan mudah ditebak, sehingga halaman ini hanya memberi tahu kemajuannya. */
+    public function cek(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['kode' => 'required|string|max:60', 'no_wa' => 'required|string|max:20']);
+        $tiket = Tiket::whereNull('pemohon_id')->where('no_wa', app(TautanWhatsapp::class)->normalisasi($data['no_wa']))->latest('id')->get()
+            ->first(fn (Tiket $milik): bool => $this->kodeSama($milik->kode, $data['kode']));
+        if (! $tiket) {
+            throw ValidationException::withMessages(['kode' => 'Kode atau nomor WhatsApp tidak cocok dengan permintaan mana pun.']);
+        }
+
+        return to_route('bantuan.cek')->with('hasil', $tiket->ringkas());
+    }
+
+    /** Huruf kecil, tanda pisah dan nol di depan boleh berbeda, misalnya "tk 1" untuk TK-0001. */
+    private function kodeSama(string $kode, string $ketikan): bool
+    {
+        $rapikan = fn (string $teks): string => preg_replace('/[^A-Z0-9]|(?<!\d)0+(?=\d)/', '', strtoupper($teks));
+
+        return $rapikan($kode) === $rapikan($ketikan);
+    }
+
+    /** Hasil hanya terbuka lewat tautan yang dikirim petugas ke WhatsApp pemohon. */
+    public function hasil(Request $request, Tiket $tiket): View|StreamedResponse
+    {
+        abort_unless($tiket->pemohon_id === null && $tiket->status === StatusTiket::Selesai->value, 404);
+        if ($request->query('unduh') === 'xlsx') {
+            return $this->unduhHasil($tiket);
+        }
+        if ($request->query('unduh') === 'pdf') {
+            abort_unless($tiket->hasil_path && Storage::disk('local')->exists($tiket->hasil_path), 404);
+
+            return Storage::disk('local')->response($tiket->hasil_path, 'hasil-'.$tiket->kode.'.pdf', ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        }
+
+        return view('layanan.cek-bantuan', ['hasil' => $tiket->ringkas(), 'tiket' => $tiket->loadCount('kontak')]);
     }
 
     /** @return array{hari_ini: CarbonInterface, besok: CarbonInterface, minggu_ini: CarbonInterface} */
@@ -206,8 +260,12 @@ class KelolaTiket
 
     public function baru(FormLayanan $request): RedirectResponse
     {
+        $publik = $request->routeIs('bantuan.baru');
         $data = $request->safe()->except('lampiran');
         $data['tenggat'] = $this->tenggat()[$data['tenggat']]->toDateString();
+        if ($publik) {
+            $data['no_wa'] = app(TautanWhatsapp::class)->normalisasi($data['no_wa']);
+        }
         $kontak = [];
         if ($file = $request->file('lampiran')) {
             if (str_starts_with($data['jenis'], 'hubungi_') && strtolower($file->extension()) === 'xlsx') {
@@ -216,8 +274,8 @@ class KelolaTiket
             $data['lampiran_path'] = unggah($file, 'tiket');
         }
         $data['progres_total'] = count($kontak) ?: ($data['progres_total'] ?? 1);
-        $tiket = DB::transaction(function () use ($data, $kontak) {
-            $item = Tiket::create($data + ['kode' => nomor('tiket'), 'pemohon_id' => auth()->id()]);
+        $tiket = DB::transaction(function () use ($data, $kontak, $publik) {
+            $item = Tiket::create($data + ['kode' => nomor('tiket'), 'pemohon_id' => $publik ? null : auth()->id()]);
             $atribut = ['tiket_id' => $item->id, 'dibuat_oleh' => auth()->id(), 'created_at' => now(), 'updated_at' => now()];
             foreach (array_chunk($kontak, 100) as $bagian) {
                 Kontak::insert(array_map(fn (array $baris): array => $baris + $atribut, $bagian));
@@ -226,7 +284,8 @@ class KelolaTiket
             return $item;
         });
 
-        return redirect()->route('tiket.saya')->with('success', 'Tiket '.$tiket->kode.' diajukan.');
+        return $publik ? to_route('bantuan')->with('terkirim', ['kode' => $tiket->kode, 'jenis' => $tiket->jenis])
+            : redirect()->route('tiket.saya')->with('success', 'Tiket '.$tiket->kode.' diajukan.');
     }
 
     public function ambil(FormLayanan $request, int $id): RedirectResponse
@@ -272,6 +331,20 @@ class KelolaTiket
         });
 
         return redirect()->route('tiket.saya')->with('success', 'Permintaan bantuan dibatalkan.');
+    }
+
+    /** Permintaan tanpa akun dapat ganda atau bukan dari pegawai, sehingga petugas boleh menghapusnya sebelum dikerjakan. */
+    public function hapus(FormLayanan $request, int $id): RedirectResponse
+    {
+        DB::transaction(function () use ($id): void {
+            $item = Tiket::whereNull('pemohon_id')->lockForUpdate()->findOrFail($id);
+            if (! $item->dapatDibatalkan()) {
+                throw ValidationException::withMessages(['tiket' => 'Tiket sudah dikerjakan. Selesaikan dengan catatan hasil.']);
+            }
+            $item->delete();
+        });
+
+        return redirect()->route('tiket.panel')->with('success', 'Permintaan bantuan dihapus dari daftar.');
     }
 
     public function progres(FormLayanan $request, int $id): RedirectResponse

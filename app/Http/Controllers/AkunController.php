@@ -16,8 +16,9 @@ class AkunController extends Controller
     public function index(Request $request): View
     {
         $pengguna = $request->user()->load('pegawai.unitKerja');
+        $lewatQr = $request->session()->has('security');
 
-        return view('akses.akun', ['pengguna' => $pengguna, 'belum' => $pengguna->belumLengkap()]);
+        return view('akses.akun', ['pengguna' => $pengguna, 'lewatQr' => $lewatQr, 'belum' => $pengguna->belumLengkap($lewatQr)]);
     }
 
     public function sandi(GantiSandiRequest $request): RedirectResponse
@@ -60,7 +61,7 @@ class AkunController extends Controller
     /** Akun yang baru saja lengkap diteruskan ke halaman yang semula dibuka. */
     private function lanjut(Request $request, string $pesan): RedirectResponse
     {
-        $tujuan = $request->boolean('melengkapi') && ! $request->user()->belumLengkap() ? redirect()->intended('/panel') : to_route('akun');
+        $tujuan = $request->boolean('melengkapi') && ! $request->user()->belumLengkap($request->session()->has('security')) ? redirect()->intended('/panel') : to_route('akun');
 
         return $tujuan->with('success', $pesan);
     }

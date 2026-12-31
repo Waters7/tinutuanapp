@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Keamanan\MasukSecurity;
 use App\Http\Middleware\LengkapiAkun;
 use App\Http\Middleware\PenggunaAktif;
 use App\Http\Middleware\PerangkatTerdaftar;
@@ -21,10 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'perangkat' => PerangkatTerdaftar::class,
         ]);
         $middleware->web(append: [PenggunaAktif::class, LengkapiAkun::class]);
-        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectGuestsTo(fn (Request $request): string => $request->cookie(MasukSecurity::KUKI) === 'security' ? '/security' : '/login');
         $middleware->redirectUsersTo('/panel');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['pin', 'sandi_lama', 'sandi_baru', 'sandi_baru_confirmation', 'jawaban', 'sandi_jawaban']);
+        $exceptions->dontFlash(['pin', 'sandi_lama', 'sandi_baru', 'sandi_baru_confirmation', 'jawaban', 'sandi_jawaban', 'token']);
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
     })->create();

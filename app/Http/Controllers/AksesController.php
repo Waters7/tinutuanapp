@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Keamanan\MasukSecurity;
 use App\Domain\Master\Perangkat;
 use App\Http\Requests\MasukRequest;
 use App\Models\User;
@@ -39,7 +40,7 @@ class AksesController extends Controller
         }
         $r->session()->regenerate();
 
-        return redirect()->intended('/panel');
+        return redirect()->intended('/panel')->withoutCookie(MasukSecurity::KUKI);
     }
 
     /** Masuk cepat hanya untuk pengembangan, dari komputer yang menjalankan aplikasi ini sendiri. */
@@ -59,13 +60,14 @@ class AksesController extends Controller
         return redirect()->intended('/panel');
     }
 
-    public function keluar(Request $r)
+    public function keluar(Request $r): RedirectResponse
     {
+        $security = $r->user()->petugasKeamanan();
         Auth::logout();
         $r->session()->invalidate();
         $r->session()->regenerateToken();
 
-        return redirect('/');
+        return $security ? to_route('security')->with('pesan', 'Anda sudah keluar.') : redirect('/');
     }
 
     public function perangkat(Request $r): RedirectResponse

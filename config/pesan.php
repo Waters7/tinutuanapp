@@ -8,4 +8,5 @@ return [
     'peminjaman' => 'Yth. {nama}, pengajuan {kode} berstatus {status}. Selengkapnya di {tautan}',
     'cctv' => 'Yth. {nama}, pengajuan akses CCTV {kode} berstatus {status}. Cek dengan kode dan nomor WhatsApp Anda di {tautan}',
     'tiket' => 'Halo {nama}, tiket bantuan {kode} sudah selesai. Periksa hasilnya melalui TINUTUAN.',
+    'bantuan' => 'Halo {nama}, permintaan bantuan {kode} sudah selesai. Buka hasilnya di {tautan} (berlaku 7 hari).',
 ];

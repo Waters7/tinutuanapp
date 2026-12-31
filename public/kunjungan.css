@@ -10,6 +10,7 @@ button,input,select,textarea{font:inherit;color:inherit;background:white;padding
 input:not([type=radio],[type=checkbox]),select,textarea{width:100%;min-height:48px}
 label{font-size:15px;font-weight:700;display:block}
 label :is(input,select,textarea){margin-top:6px;font-weight:500}
+::placeholder{color:#66756D;font-weight:500;opacity:1}
 :focus-visible{outline:3px solid #F2B33D;outline-offset:3px}
 [hidden]{display:none!important}
 button:disabled{opacity:.55;cursor:default}
@@ -44,3 +45,8 @@ button:disabled{opacity:.55;cursor:default}
 .mobile .card{border-radius:16px;padding:16px}
 @media(max-width:900px){.wrap{padding:20px}.logo{height:32px}.desktop{display:none!important}.columns{flex-direction:column}.columns>*{width:100%!important}}
 @media(max-width:600px){.wrap{padding:16px;gap:16px}.logo{height:27px}.brand{font-size:15px}.card{padding:16px;border-radius:18px}.row{gap:10px}.grid{gap:10px}.grid.collapse{grid-template-columns:1fr}.stack{gap:14px}.phone-hide{display:none!important}.btn{padding:13px 15px;font-size:15px}}
+.nilai{border:0;margin:0;padding:0;min-width:0}.nilai legend{padding:0;margin-bottom:8px;font-size:15px;font-weight:700}
+.nilai>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.nilai label{position:relative}.nilai input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.nilai span{display:grid;place-items:center;min-height:52px;border:1.5px solid #B9C6BE;border-radius:12px;background:#fff;font-size:20px;font-weight:800}
+.nilai input:checked+span{background:#1F6B4A;border-color:#1F6B4A;color:#fff}.nilai input:focus-visible+span{outline:3px solid #F2B33D;outline-offset:3px}

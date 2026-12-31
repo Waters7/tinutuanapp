@@ -27,19 +27,31 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KelolaLaporan
 {
+    /** Petugas yang sudah masuk tidak memerlukan PIN. Posnya diambil dari QR yang dipindai atau dari daftar petugas. */
     private function pos()
     {
+        $akun = $this->petugas();
+        if ($akun && $pos = PetugasJaga::posSekarang($akun)) {
+            return $pos;
+        }
         $pos = DB::table('pos_jaga')->where('aktif', true)->find(session('jaga.id'));
 
         return $pos && session('jaga.sampai') > time() && session('jaga.tanda') === hash('sha256', (string) $pos->pin_hash) ? $pos : null;
     }
 
+    private function petugas(): ?User
+    {
+        return auth()->user()?->petugasKeamanan() ? auth()->user() : null;
+    }
+
     public function form()
     {
         $pos = $this->pos();
+        $akun = $pos ? $this->petugas() : null;
         $daftar = $pos ? JadwalJaga::bertugas(CarbonImmutable::now())->get($pos->id, collect()) : DB::table('pos_jaga')->where('aktif', true)->pluck('nama', 'id');
+        $petugas = $pos && $daftar->isEmpty() ? PetugasJaga::namaDi($pos->id) : collect();
 
-        return view('layanan.lapor', compact('pos', 'daftar'));
+        return view('layanan.lapor', compact('pos', 'daftar', 'petugas', 'akun'));
     }
 
     public function pin(FormLayanan $request)
@@ -73,6 +85,10 @@ class KelolaLaporan
             abort_if(RateLimiter::hit($kunci, 3600) > 10, 429, 'Batas sepuluh laporan per jam telah tercapai.');
         }
         $data = $request->safe()->except('foto');
+        $akun = $this->petugas();
+        if ($akun) {
+            $data['nama_petugas'] = $akun->name;
+        }
         if (isset($data['tamu'])) {
             $data['tamu'] = array_map(fn (array $t): array => ['identitas' => (bool) $t['identitas']] + $t, array_values($data['tamu']));
         }
@@ -96,7 +112,7 @@ class KelolaLaporan
         });
         session()->forget('jaga');
 
-        return redirect('/lapor')->with('terkirim', true);
+        return $akun ? to_route('panel')->with('success', 'Laporan terkirim ke kepala keamanan.') : redirect('/lapor')->with('terkirim', true);
     }
 
     public function index(Request $request): View|BinaryFileResponse

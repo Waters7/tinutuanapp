@@ -12,6 +12,8 @@
 .ek-angka dt{color:var(--muted);font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px}.ek-angka dd{margin:4px 0 0;font-size:30px;font-weight:800;line-height:1.2;letter-spacing:-.02em}
 .ek-angka .besar dd{font-size:52px}.ek-angka small{display:block;font-size:13px;font-weight:500;letter-spacing:0;margin-top:4px}
 .ek-angka .dua{display:grid;gap:18px;align-content:center;margin:0}.ek-angka dl{margin:0}
+.ek-aspek{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 26px;margin:18px 0 0}.ek-aspek dt{color:var(--muted);font-weight:600;font-size:13px}.ek-aspek dd{margin:2px 0 8px;font-size:28px;font-weight:800;line-height:1.2}
+.ek-aspek i{display:block;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--onsite) var(--isi),#e4ebe6 0)}
 .ek i.warna{width:11px;height:11px;border-radius:3px;background:var(--onsite);flex:none;display:inline-block}.ek i.online{background:var(--online)}
 .ek-legenda{display:flex;gap:18px;font-size:13px;font-weight:600;color:var(--muted)}.ek-legenda span{display:flex;align-items:center;gap:7px}
 .ek-plot{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;margin-top:20px}
@@ -32,6 +34,7 @@
 .ek-kosong{padding:42px 20px;text-align:center;color:var(--muted)}
 @media(max-width:900px){.ek-angka{grid-template-columns:1fr 1fr}.ek-angka .besar{grid-column:1/-1;border-bottom:1px solid var(--line)}.ek-angka .besar+div{border-left:0}}
 @media(max-width:700px){
+.ek-aspek{grid-template-columns:1fr 1fr}
 .ek-saring .pilih{width:100%}.ek-saring .pilih a{flex:1;text-align:center}.ek-saring b{min-width:0;flex:1}.ek-angka>div{padding:18px}.ek-angka dd{font-size:25px}.ek-angka .besar dd{font-size:44px}
 .ek-kolom u{width:78%}.ek-label.rapat span:not(:nth-child(5n+1)){visibility:hidden}
 .ek-tabel table,.ek-tabel tbody,.ek-tabel tr{display:block}.ek-tabel thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
@@ -56,7 +59,8 @@ $beda = $jumlah['total'] !== null && $lalu ? round(100 * ($jumlah['total'] - $la
 @endphp
 <div class="ek">
 <header class="ek-atas">
-    <div><h1>Dashboard eksekutif</h1><p class="muted">Kunjungan dan kinerja semua layanan, waktu Manado (WITA)</p></div>
+    <div><h1>Dashboard eksekutif</h1><p class="muted">Kunjungan dan kinerja semua layanan, waktu Manado (WITA)</p>
+        @if($berjalan)<small id="diperbarui" role="status">Diperbarui {{ now('Asia/Makassar')->format('H.i') }} WITA</small>@endif</div>
     <a class="btn" href="{{ route('eksekutif', compact('periode', 'tanggal') + ['format' => 'xlsx']) }}"><x-heroicon-o-arrow-down-tray width="18"/>Unduh Excel</a>
 </header>
 <nav class="ek-saring" aria-label="Periode dashboard">
@@ -65,7 +69,7 @@ $beda = $jumlah['total'] !== null && $lalu ? round(100 * ($jumlah['total'] - $la
     <b>{{ $judul }}</b>
     <a class="btn secondary" @if($sesudah) href="{{ route('eksekutif', ['periode' => $periode, 'tanggal' => $sesudah]) }}" @else aria-disabled="true" @endif aria-label="Periode berikutnya"><x-heroicon-o-chevron-right width="18"/></a>
 </nav>
-<section class="card ek-angka" aria-label="Ringkasan kunjungan">
+<section class="card ek-angka" aria-label="Ringkasan kunjungan" data-segar="angka">
     <div class="besar"><dl><dt>Semua kunjungan</dt><dd>{{ $angka($jumlah['total']) }}
         <small>@if($beda !== null){{ $beda > 0 ? 'Naik '.$beda.'%' : ($beda < 0 ? 'Turun '.abs($beda).'%' : 'Sama') }} dibanding {{ $pembanding }} ({{ $angka($lalu) }})@else Belum ada pembanding dari {{ $pembanding }}@endif</small></dd></dl></div>
     <div><dl class="dua">
@@ -77,7 +81,13 @@ $beda = $jumlah['total'] !== null && $lalu ? round(100 * ($jumlah['total'] - $la
         <div><dt>Nilai kepuasan</dt><dd>{{ $nilai === null ? '—' : str_replace('.', ',', (string) $nilai).' / 5' }}<small>Survei pengunjung</small></dd></div>
     </dl></div>
 </section>
-<section class="card">
+<section class="card" data-segar="survei">
+    <div class="ek-judul"><h2>Survei layanan</h2><p class="muted">{{ $penilaian ? $penilaian.' penilaian, skala 1 sampai 5' : ($ringkas ? 'Belum ada atau kurang dari lima penilai' : 'Belum ada penilaian') }}</p></div>
+    @if($aspek)<dl class="ek-aspek">@foreach(\App\Domain\Kunjungan\Survei::ASPEK as $kolom => $nama)
+        <div><dt>{{ $nama }}</dt><dd>{{ $aspek[$kolom] === null ? '–' : number_format($aspek[$kolom], 1, ',') }}</dd><i style="--isi:{{ 20 * (float) $aspek[$kolom] }}%"></i></div>
+    @endforeach</dl>@endif
+</section>
+<section class="card" data-segar="grafik">
     <div class="ek-judul"><h2>Kunjungan {{ ['harian' => 'per jam', 'bulanan' => 'per hari', 'tahunan' => 'per bulan'][$periode] }}</h2>
         @if($rinci)<div class="ek-legenda"><span><i class="warna online"></i>Antrian online</span><span><i class="warna"></i>Datang langsung</span></div>@endif</div>
     @if($jumlah['total'] === 0)
@@ -105,7 +115,7 @@ $beda = $jumlah['total'] !== null && $lalu ? round(100 * ($jumlah['total'] - $la
     </table></div></details>
     @endif
 </section>
-<section class="card ek-tabel">
+<section class="card ek-tabel" data-segar="loket">
     <div class="ek-judul"><div><h2>Kunjungan per layanan loket</h2><p class="muted">Pengunjung yang dialihkan ke loket lain dihitung di setiap layanan yang didatangi.</p></div></div>
     @php($terbanyak = max(1, ...array_map(fn (array $l): int => (int) $l['total'], $loket)))
     <table>
@@ -117,7 +127,7 @@ $beda = $jumlah['total'] !== null && $lalu ? round(100 * ($jumlah['total'] - $la
         </tr>@endforeach</tbody>
     </table>
 </section>
-<section class="card ek-tabel">
+<section class="card ek-tabel" data-segar="modul">
     <div class="ek-judul"><div><h2>Semua layanan</h2><p class="muted">Permohonan dan catatan pada {{ $judul }}, dibanding {{ $pembanding }}.</p></div><a href="{{ route('laporan', ['modul' => 'ringkasan', 'periode' => $periode, 'tanggal' => $tanggal]) }}">Rincian per status</a></div>
     <table>
         <thead><tr><th>Layanan</th><th>Masuk</th><th>Selesai</th><th>Berjalan</th><th>Ditolak atau batal</th><th>Sebelumnya</th></tr></thead>
@@ -130,4 +140,5 @@ $beda = $jumlah['total'] !== null && $lalu ? round(100 * ($jumlah['total'] - $la
 </section>
 @if($ringkas)<p class="muted">Hitungan yang mewakili kurang dari lima orang ditulis &lt; 5. Tanda • berarti rinciannya disembunyikan agar orangnya tidak dapat dikenali.</p>@endif
 </div>
+@if($berjalan)<script src="/segar.js?v={{ config('tinutuan.versi') }}" data-jeda="60"></script>@endif
 @endsection

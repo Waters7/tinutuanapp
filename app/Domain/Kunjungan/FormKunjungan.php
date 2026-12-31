@@ -7,6 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
+/** Tamu yang menemui orang atau unit hanya dicatat. Nomor antrian khusus untuk layanan di loket. */
 class FormKunjungan extends FormRequest
 {
     public const KATEGORI = [
@@ -26,8 +27,8 @@ class FormKunjungan extends FormRequest
             'kode_pendaftar' => 'nullable|string|max:50',
             'instansi' => 'nullable|string|max:200',
             'no_wa' => [$booking ? 'required' : 'nullable', 'string', 'regex:/^(\+?62|0)8[0-9]{8,11}$/'],
-            'pegawai_tujuan_id' => ['nullable', ...($booking ? ['required_without_all:jenis_layanan_id,tujuan_lain', 'prohibits:jenis_layanan_id,tujuan_lain'] : []), 'integer', Rule::exists('pegawai', 'id')->where('aktif', 1)],
-            'tujuan_lain' => ['nullable', 'string', 'max:150', ...($booking ? ['prohibits:jenis_layanan_id'] : [])],
+            'pegawai_tujuan_id' => ['nullable', ...($booking ? ['required_without_all:jenis_layanan_id,tujuan_lain'] : []), 'prohibits:jenis_layanan_id,tujuan_lain', 'integer', Rule::exists('pegawai', 'id')->where('aktif', 1)],
+            'tujuan_lain' => ['nullable', 'string', 'max:150', 'prohibits:jenis_layanan_id'],
             'keperluan' => 'required|string|max:255',
             'jadwal_usulan' => $booking ? 'required|date_format:Y-m-d\TH:i' : 'prohibited',
             'jenis_layanan_id' => $vip ? 'prohibited' : 'nullable|integer|exists:jenis_layanan,id',
@@ -48,8 +49,8 @@ class FormKunjungan extends FormRequest
     {
         return [
             'pegawai_tujuan_id.required_without_all' => 'Pilih urusan Anda terlebih dahulu.',
-            'pegawai_tujuan_id.prohibits' => 'Pilih satu urusan saja, layanan terpadu atau bertemu pegawai.',
-            'tujuan_lain.prohibits' => 'Pilih satu urusan saja, layanan terpadu atau bertemu pegawai.',
+            'pegawai_tujuan_id.prohibits' => 'Pilih satu urusan saja, layanan di loket atau menemui orang.',
+            'tujuan_lain.prohibits' => 'Pilih satu urusan saja, layanan di loket atau menemui orang.',
             'no_wa.regex' => 'Masukkan nomor WhatsApp Indonesia yang valid, misalnya 081234567890.',
         ];
     }

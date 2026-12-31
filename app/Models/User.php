@@ -19,7 +19,7 @@ class User extends Authenticatable implements FilamentUser
     public const PERAN = [
         'super_admin' => ['Super admin', 'Semua menu, data master dan pengguna'],
         'admin_layanan' => ['Admin layanan terpadu', 'Booking, semua loket, legalisir, tiket, paket, surat dan kalender'],
-        'resepsionis' => ['Resepsionis', 'Kunjungan tamu, terima paket dan surat'],
+        'resepsionis' => ['Resepsionis', 'Pusat informasi, kunjungan tamu, terima paket dan surat'],
         'petugas_loket' => ['Petugas loket', 'Panggil antrian di satu loket dan legalisir'],
         'admin_umum' => ['Admin umum', 'Aset dan peminjaman'],
         'keuangan' => ['Keuangan', 'Pembayaran sewa'],
@@ -100,15 +100,15 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
-     * Yang harus dilengkapi pemilik akun sebelum memakai menu lain.
+     * Yang harus dilengkapi pemilik akun sebelum memakai menu lain. Petugas yang masuk lewat QR pos tidak memakai kata sandi.
      *
      * @return list<'sandi'|'pertanyaan'|'foto'>
      */
-    public function belumLengkap(): array
+    public function belumLengkap(bool $lewatQr = false): array
     {
         return array_keys(array_filter([
-            'sandi' => $this->sandi_diganti_pada === null && ! $this->hasRole('super_admin'),
-            'pertanyaan' => $this->pertanyaan_keamanan === null,
+            'sandi' => ! $lewatQr && $this->sandi_diganti_pada === null && ! $this->hasRole('super_admin'),
+            'pertanyaan' => ! $lewatQr && $this->pertanyaan_keamanan === null,
             'foto' => $this->foto_path === null && $this->hasAnyRole(self::WAJIB_FOTO),
         ]));
     }
@@ -130,6 +130,24 @@ class User extends Authenticatable implements FilamentUser
     public function hanyaAgregat(): bool
     {
         return $this->hasRole('pimpinan') && ! $this->hasAnyRole(['admin_layanan', 'super_admin', 'ketua_tim']);
+    }
+
+    /** Akun yang hanya mengurus penjagaan memakai halaman masuk dan dasbor security. */
+    public function petugasKeamanan(): bool
+    {
+        $peran = $this->getRoleNames();
+
+        return $peran->isNotEmpty() && $peran->diff(['security', 'kepala_keamanan'])->isEmpty();
+    }
+
+    /** Halaman yang menggantikan dasbor umum bagi peran yang mempunyai halaman kerjanya sendiri. */
+    public function halamanSendiri(): ?string
+    {
+        return match (true) {
+            $this->petugasKeamanan() => '/panel/security',
+            $this->getRoleNames()->all() === ['resepsionis'] => '/panel/informasi',
+            default => null,
+        };
     }
 
     public function mengelolaSemuaLoket(): bool

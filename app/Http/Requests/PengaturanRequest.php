@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Domain\Integrasi\Sambungan;
 use App\Domain\Master\JamOperasional;
 use App\Http\Controllers\MasterController;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,6 +14,14 @@ class PengaturanRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user()->can('kelola pengaturan');
+    }
+
+    /** BRUDEL dan Info SPMB menyalin token bersama baris alamatnya untuk berkas .env, jadi yang diambil hanya tokennya. */
+    protected function prepareForValidation(): void
+    {
+        if ($this->route('jenis') === 'token' && is_string($this->input('token'))) {
+            $this->merge(['token' => trim((string) preg_replace('/^.*_TOKEN\s*=/s', '', $this->input('token')), " \t\r\n\"'")]);
+        }
     }
 
     public function rules(): array
@@ -32,6 +41,8 @@ class PengaturanRequest extends FormRequest
             ],
             'pos' => ['id' => 'nullable|integer|exists:pos_jaga,id', 'nama' => 'required|string|max:180', 'pin' => ['nullable', 'required_without:id', 'regex:/^[0-9]{4,6}$/D'], 'aktif' => 'nullable|boolean'],
             'perangkat' => ['id' => 'nullable|integer|exists:perangkat,id', 'nama' => 'required|string|max:180', 'aktif' => 'nullable|boolean', 'kode_baru' => 'nullable|boolean'],
+            'integrasi', 'putus' => ['aplikasi' => ['required', Rule::in(array_keys(Sambungan::APLIKASI))]],
+            'token' => ['aplikasi' => ['required', Rule::in(array_keys(Sambungan::APLIKASI))], 'token' => ['required', 'string', 'max:500', 'regex:~^[A-Za-z0-9._|/+=-]{20,}$~D']],
             default => abort(404),
         };
     }
@@ -80,6 +91,8 @@ class PengaturanRequest extends FormRequest
             'hari.*.*.required' => 'Lengkapi jam buka dan jam tutup setiap hari.',
             'hari.*.*.date_format' => 'Tulis jam dengan format 08:00.',
             'pin.regex' => 'PIN harus terdiri dari 4 hingga 6 angka.',
+            'token.required' => 'Tempel tokennya dulu.',
+            'token.regex' => 'Token ini tidak lengkap. Salin lagi dari aplikasi asalnya, lalu tempel seluruhnya.',
         ];
     }
 }

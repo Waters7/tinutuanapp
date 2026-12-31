@@ -98,7 +98,7 @@ Artisan::command('tinutuan:sinkron-prodi', function (SinkronProdi $sinkron): int
     return 0;
 })->purpose('Tambahkan prodi PANADA yang belum ada di data master');
 
-Schedule::command('tinutuan:sinkron-agenda')->dailyAt('05:00')->timezone('Asia/Makassar')->withoutOverlapping(30);
+Schedule::command('tinutuan:sinkron')->hourly()->withoutOverlapping(30);
 Schedule::command('tinutuan:tagihan')->hourly()->withoutOverlapping(60);
 Schedule::command('tinutuan:retensi-foto')->dailyAt('00:15')->timezone('Asia/Makassar')->withoutOverlapping();
 Schedule::command('tinutuan:cadangkan')->dailyAt('01:00')->timezone('Asia/Makassar')->withoutOverlapping();

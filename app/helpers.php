@@ -3,6 +3,7 @@
 use App\Domain\Integrasi\PengirimWhatsapp;
 use App\Domain\Integrasi\SumberDataLulusan;
 use App\Domain\Master\Penomoran;
+use chillerlan\QRCode\Output\QRGdImagePNG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Http\UploadedFile;
@@ -60,4 +61,15 @@ function kode_qr(string $tautan, int $ukuran = 220): string
     $svg = (new QRCode($opsi))->render($tautan);
 
     return str_replace('<svg ', '<svg role="img" aria-label="Kode QR" width="'.$ukuran.'" height="'.$ukuran.'" ', $svg);
+}
+
+/** Kode QR sebagai gambar PNG untuk berkas PDF, karena DomPDF mengecilkan gambar SVG. */
+function kode_qr_png(string $tautan, int $skala = 6): string
+{
+    return (new QRCode(new QROptions([
+        'outputInterface' => QRGdImagePNG::class,
+        'scale' => $skala,
+        'quietzoneSize' => 1,
+        'imageTransparent' => false,
+    ])))->render($tautan);
 }

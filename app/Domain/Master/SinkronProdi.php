@@ -3,9 +3,9 @@
 namespace App\Domain\Master;
 
 use App\Domain\Integrasi\PanadaClient;
+use App\Domain\Integrasi\Sambungan;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -23,17 +23,19 @@ final class SinkronProdi
     public function jalankan(): int
     {
         if (! $this->panada->tersedia()) {
-            $this->gagal('PANADA_URL dan PANADA_TOKEN belum diisi.');
+            $this->gagal('PANADA belum terhubung. Tempel tokennya di Pengaturan bagian Integrasi.');
         }
         try {
-            $respons = Http::acceptJson()->withToken(config('tinutuan.token'))->withoutRedirecting()->connectTimeout(3)->timeout(10)
-                ->get(rtrim(config('tinutuan.panada'), '/').'/api/v1/prodi');
+            $respons = $this->panada->permintaan(3, 10)->get('/api/v1/prodi');
         } catch (ConnectionException) {
             $this->gagal('PANADA tidak dapat dihubungi.');
         }
+        if (! $respons->successful()) {
+            $this->gagal(Sambungan::alasan('PANADA', $respons));
+        }
         $daftar = $respons->json('data');
-        if (! $respons->successful() || ! is_array($daftar) || ! array_is_list($daftar)) {
-            $this->gagal("Respons PANADA tidak valid (kode {$respons->status()}).");
+        if (! is_array($daftar) || ! array_is_list($daftar)) {
+            $this->gagal('Respons PANADA tidak valid.');
         }
 
         return DB::transaction(function () use ($daftar): int {
@@ -50,7 +52,9 @@ final class SinkronProdi
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
-            audit('master.sinkron-prodi', ['jumlah' => $jumlah]);
+            if ($jumlah) {
+                audit('master.sinkron-prodi', ['jumlah' => $jumlah]);
+            }
 
             return $jumlah;
         });

@@ -14,12 +14,20 @@
 </span><small>{{ $item->kode }} · @if($aktif)Tenggat {{ $item->tenggat->locale('id')->translatedFormat('d M Y') }}@else Selesai {{ $item->updated_at?->tz('Asia/Makassar')->locale('id')->translatedFormat('d M Y H.i') }} WITA @endif</small>
 </div>
 <div><h3>{{ $jenis[$item->jenis] }}</h3><p>{{ $item->rincian }}</p>
-@if($staf)<small>{{ $item->pemohon->name }} · {{ $item->pemohon->pegawai?->unitKerja?->nama ?? $item->pemohon->pegawai?->jabatan }}</small>@endif
+@if($staf)<small>{{ $item->namaPemohon() }} · {{ $item->unitPemohon() }}</small>
+@unless($item->pemohon_id)<small>Diajukan tanpa login. Nomornya <a href="tel:+{{ $item->no_wa }}">0{{ substr($item->no_wa, 2) }}</a></small>@endunless
+@endif
 @if($item->lampiran_path)<a href="{{ berkas($item->lampiran_path) }}">Buka lampiran</a>@endif
 </div>
 @if($status==='belum')
 @if($staf)
 <form method="post" action="{{ route('tiket.ambil',$item->id) }}">@csrf<button class="btn" style="width:100%">Ambil tiket</button></form>
+@if(!$item->pemohon_id && $item->dapatDibatalkan())
+<details><summary>Hapus permintaan</summary>
+<form method="post" action="{{ route('tiket.hapus',$item->id) }}" class="flow">@csrf
+<small>Untuk permintaan ganda atau yang bukan dari pegawai. Pemohon tidak dapat mengecek kodenya lagi.</small>
+<button class="btn danger">Ya, hapus {{ $item->kode }}</button></form></details>
+@endif
 @else
 <small>{{ $item->jenis==='scan'?'Antarkan dokumen fisik ke meja layanan terpadu dan sebutkan kode tiket ini.':'Menunggu diambil petugas layanan terpadu' }}</small>
 @if($item->dapatDibatalkan())
@@ -31,7 +39,7 @@
 @endif
 @else
 <div>
-<small>{{ $item->progres_selesai }} dari {{ $item->progres_total }} {{ $item->jenis==='scan'?'lembar':($item->kontak_count?'kontak':'pekerjaan') }} · dikerjakan {{ $item->petugas?->name }}</small>
+<small>{{ $item->progres_selesai }} dari {{ $item->progres_total }} {{ $item->satuan() }} · dikerjakan {{ $item->petugas?->name }}</small>
 <progress aria-label="Progres" value="{{ $item->progres_selesai }}" max="{{ max(1,$item->progres_total) }}"></progress>
 @if($item->kontak_count)
 <small>{{ $item->terhubung }} terhubung · {{ $item->tidak_aktif }} tidak aktif · {{ $item->kontak_count - $item->terhubung - $item->tidak_aktif }} belum</small>
@@ -51,7 +59,7 @@
 @if($item->catatan_hasil)<div><b>Catatan hasil</b><p style="white-space:pre-wrap">{{ $item->catatan_hasil }}</p></div>@endif
 @if($item->hasil_path)<a href="{{ berkas($item->hasil_path) }}">Unduh hasil PDF</a>@endif
 @if($staf)
-@include('layanan.wa',['url'=>whatsapp('tiket',$item->id,$item->pemohon->pegawai?->no_wa,['nama'=>$item->pemohon->name,'kode'=>$item->kode])])
+@include('layanan.wa',['teks'=>'Kirim hasil lewat WhatsApp','url'=>whatsapp($item->pemohon_id?'tiket':'bantuan',$item->id,$item->nomorPemohon(),['nama'=>$item->namaPemohon(),'kode'=>$item->kode]+($item->pemohon_id?[]:['tautan'=>$item->tautanHasil()]))])
 @endif
 @endif
 @if($item->kontak_count && !isset($kontak) && ($edit || !$aktif))

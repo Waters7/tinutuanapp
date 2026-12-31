@@ -12,7 +12,7 @@ class LengkapiAkun
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->isMethod('GET') && ! $request->expectsJson() && ! $request->routeIs('akun', 'wa')
-            && in_array('auth', $request->route()?->gatherMiddleware() ?? [], true) && $request->user()?->belumLengkap()) {
+            && in_array('auth', $request->route()?->gatherMiddleware() ?? [], true) && $request->user()?->belumLengkap($request->session()->has('security'))) {
             return redirect()->guest(route('akun'));
         }
 

@@ -14,10 +14,14 @@ Jalankan MySQL dari Laragon. Di Windows dengan Laragon di C:, jalankan `mulai-lo
 | Booking antrian dan janji dengan pegawai | [/booking](http://127.0.0.1:8000/booking) | Publik |
 | Kalender ruangan dan akademik | [/kalender](http://127.0.0.1:8000/kalender) | Publik |
 | Sewa aset | [/sewa](http://127.0.0.1:8000/sewa) | Publik |
-| Laporan kejadian | [/lapor](http://127.0.0.1:8000/lapor) | PIN pos jaga |
+| Laporan kejadian | [/lapor](http://127.0.0.1:8000/lapor) | PIN pos jaga, atau petugas security yang sudah masuk |
+| Masuk security | [/security](http://127.0.0.1:8000/security) | QR pos jaga dan nomor HP petugas |
+| Minta bantuan layanan terpadu | [/bantuan](http://127.0.0.1:8000/bantuan) | Pegawai, tanpa login |
 | Dasbor staf | [/panel](http://127.0.0.1:8000/panel) | Login dan peran |
+| Pusat informasi | [/panel/informasi](http://127.0.0.1:8000/panel/informasi) | Resepsionis atau super admin |
+| Dasbor security | [/panel/security](http://127.0.0.1:8000/panel/security) | Security, kepala keamanan atau super admin |
 | Akun dan kata sandi | [/panel/akun](http://127.0.0.1:8000/panel/akun) | Semua staf |
-| Panggilan antrian | [/panel/loket](http://127.0.0.1:8000/panel/loket) | Petugas loket atau super admin |
+| Panggilan antrian | [/panel/loket](http://127.0.0.1:8000/panel/loket) | Petugas loket, admin layanan atau super admin |
 | Data master | [/panel/master](http://127.0.0.1:8000/panel/master) | Super admin |
 | Impor Excel, penomoran, PIN | [/panel/pengaturan](http://127.0.0.1:8000/panel/pengaturan) | Super admin |
 | Peminjaman dan bantuan | [/pinjam](http://127.0.0.1:8000/pinjam), [/tiket](http://127.0.0.1:8000/tiket) | Pegawai atau super admin |
@@ -46,5 +50,5 @@ Server lokal hanya menerima sambungan pada komputer ini. Kode QR berisi alamat o
 - Jalankan `php artisan test` dengan konfigurasi SQLite dalam memori pada phpunit.xml. Tes paralel nomor memakai file SQLite sementara. Jalankan `node --test tests/terbilang.test.cjs` untuk pengucapan nomor.
 - Mode lokal memakai polling. Jadwal dan pekerja latar bisa dijalankan dari terminal terpisah dengan `php artisan schedule:work` dan `php artisan queue:work`. Pastikan `MYSQLDUMP_PATH` sesuai sebelum menjadwalkan pencadangan.
 - WhatsApp hanya membuka pesan yang sudah disiapkan. Petugas menentukan pengiriman. Email kejadian berat dicatat sebagai notifikasi tertunda. Tidak ada pengiriman ke sistem kampus dalam konfigurasi contoh.
-- PANADA dinonaktifkan selama URL dan token belum diisi. Setelah diisi, legalisir dan buku tamu membaca lulusan menurut NIM, kalender mengambil agenda yudisium, sumpah profesi dan wisuda, dan `php artisan tinutuan:sinkron-prodi` menambahkan prodi. Langkahnya ada di [panduan pemasangan](docs/DEPLOY.md). Sinkronisasi agenda Info SPMB menunggu API. Kalender dapat diisi manual atau melalui impor.
+- PANADA, BRUDEL dan Info SPMB baru dibaca setelah super admin menempel tokennya di Pengaturan bagian Integrasi. Setelah PANADA terhubung, legalisir dan buku tamu membaca lulusan menurut NIM, kalender mengambil agenda yudisium, sumpah profesi dan wisuda, dan `php artisan tinutuan:sinkron-prodi` menambahkan prodi. Langkahnya ada di halaman itu dan di [panduan pemasangan](docs/DEPLOY.md). Kalender dapat diisi manual atau melalui impor.
 - Halaman layanan memakai Blade khusus dan Filament untuk data master. Lihat [spesifikasi](docs/SPEC.md) dan [panduan produksi](docs/DEPLOY.md). Data simulasi dan rahasia lokal harus tetap terpisah dari server produksi.

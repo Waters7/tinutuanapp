@@ -15,7 +15,7 @@
     <div><h2>Lengkapi akun Anda dulu</h2><p>Menu lain terbuka setelah semuanya terisi.</p></div>
     <ul>
     @foreach(['sandi' => 'Ganti kata sandi yang diberikan super admin', 'pertanyaan' => 'Isi pertanyaan keamanan untuk memulihkan kata sandi', 'foto' => 'Unggah foto diri'] as $id => $teks)
-    @if($id !== 'foto' || $pengguna->foto_path || in_array('foto', $belum, true))
+    @if($id === 'foto' ? $pengguna->foto_path || in_array('foto', $belum, true) : ! $lewatQr)
     @php($kurang = in_array($id, $belum, true))
     <li @class(['sudah' => ! $kurang])><x-dynamic-component :component="$kurang ? 'heroicon-o-exclamation-circle' : 'heroicon-o-check-circle'" width="21"/>@if($kurang)<a href="#{{ $id }}">{{ $teks }}</a>@else{{ $teks }}, selesai @endif</li>
     @endif
@@ -45,6 +45,10 @@
 </form>
 </div>
 <div class="stack">
+@if($lewatQr)
+<section class="card stack"><h2>Cara Anda masuk</h2><p>Pindai QR di pos jaga, lalu tulis nomor HP Anda. Kata sandi tidak diperlukan.</p>
+<p class="muted">Nomor HP berganti? Minta kepala keamanan memperbaruinya di daftar petugas.</p></section>
+@else
 <form @class(['card stack', 'akun-perlu' => in_array('sandi', $belum, true)]) id="sandi" method="post" action="{{ route('akun.sandi') }}">@csrf
     <input type="hidden" name="melengkapi" value="{{ (int) $lengkapi }}">
     <div><h2>Ganti kata sandi</h2><p class="muted">Minimal 10 karakter. Perangkat lain yang memakai akun ini akan diminta masuk kembali.</p></div>
@@ -62,6 +66,7 @@
     <label>Kata sandi saat ini<input type="password" name="sandi_jawaban" required maxlength="128" autocomplete="current-password"></label>
     <div><button class="btn">Simpan pertanyaan</button></div>
 </form>
+@endif
 </div>
 </div>
 @endsection

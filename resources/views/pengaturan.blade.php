@@ -16,6 +16,14 @@
 .jam-loket .hari{padding:12px 0;font-weight:700}
 .jam-loket .istirahat{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .jam-loket fieldset:has([type=checkbox]:not(:checked)) label:not(.hari){opacity:.45}
+.sambungan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:14px 24px;align-items:start;padding:20px 0;border-top:1px solid #e2e8e2}.sambungan h3{font-size:18px}.sambungan p{margin:6px 0 0}
+.sambungan .badge.belum{background:#eceff0;color:#46525a}.sambungan .badge.gagal{background:#fdece8;color:#8a2814}
+.sambungan details{grid-column:1/-1}.sambungan summary{width:max-content;list-style:none}.sambungan summary::-webkit-details-marker{display:none}
+.isi-token{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px 40px;margin-top:14px;padding:20px;border-radius:14px;background:#f4f7f3}
+.isi-token ol{margin:0;padding-left:20px;display:grid;gap:10px;align-content:start}.isi-token ul{margin:4px 0;padding-left:18px}.isi-token code{font-weight:700;user-select:all}
+.isi-token form{display:grid;gap:10px;justify-items:start}.isi-token label{width:100%}.isi-token form p{margin:0}.isi-token .salah{color:#8a2814;font-weight:650}
+.isi-token .tersimpan{padding-top:16px;border-top:1px solid #dbe3dd}
+@media(max-width:760px){.sambungan,.isi-token{grid-template-columns:minmax(0,1fr)}.isi-token{padding:16px}}
 @media(max-width:760px){.jam-loket fieldset{grid-template-columns:1fr 1fr;gap:8px 12px}.jam-loket .hari,.jam-loket .istirahat{grid-column:1/-1}.jam-loket .hari{padding:4px 0}}
 </style>
 @endpush
@@ -77,7 +85,7 @@
 </section>
 @endif
 @if($bagian==='pos')
-<section class="card stack"><h2>Pos jaga</h2><p class="muted">PIN berisi 4–6 digit. Beri PIN yang berbeda untuk tiap pos. Biarkan kosong untuk mempertahankan PIN yang sudah terdaftar.</p>
+<section class="card stack"><h2>Pos jaga</h2><p class="muted">PIN berisi 4–6 digit. Beri PIN yang berbeda untuk tiap pos. Biarkan kosong untuk mempertahankan PIN yang sudah terdaftar. PIN dipakai untuk melapor tanpa akun. QR masuk petugas dicetak di <a href="{{ route('jaga.petugas') }}">daftar petugas security</a>.</p>
 @foreach([...$pos,null] as $p)
 <form method="post" action="/panel/pengaturan/pos" class="row" style="align-items:end">@csrf
 <input type="hidden" name="id" value="{{ $p?->id }}">
@@ -85,6 +93,43 @@
 <label style="flex:1 1 150px">{{ $p && !$p->pin_hash?'PIN belum diisi':'PIN baru' }}<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4,6}" autocomplete="new-password" @required(!$p)></label>
 <label style="padding:12px 0"><input type="checkbox" name="aktif" value="1" @checked($p?->aktif??true)> Aktif</label>
 <button class="btn {{ $p?'secondary':'' }}">{{ $p?'Simpan':'Tambah pos' }}</button></form>
+@endforeach
+</section>
+@endif
+@if($bagian==='integrasi')
+<section class="card stack" id="integrasi"><h2>Integrasi aplikasi</h2><p class="muted" style="max-width:75ch">TINUTUAN hanya membaca data dari aplikasi lain, tidak mengubahnya. Data yang sudah terhubung diambil otomatis setiap jam. Bila pengambilan gagal, data yang sudah ada tetap dipakai.</p>
+@foreach($sambungan as $s)
+@php($salah = old('aplikasi') === $s['kode'] ? $errors->first('token') : null)
+<article class="sambungan" aria-labelledby="app-{{ $s['kode'] }}">
+<div><h3 id="app-{{ $s['kode'] }}">{{ $s['nama'] }}</h3><p class="muted">{{ $s['isi'] }}</p></div>
+<div><span class="badge {{ $s['keadaan'] }}">{{ ['belum' => 'Belum terhubung', 'gagal' => 'Gagal diambil', 'terhubung' => 'Terhubung'][$s['keadaan']] }}</span>
+<p>@if($s['keadaan'] === 'belum')Tempel token dari {{ $s['nama'] }} untuk menghubungkannya.
+@elseif($s['waktu']){{ $s['catatan'] }}<br><span class="muted">{{ $s['waktu'] }}</span>
+@else Belum pernah diambil.@endif</p></div>
+@if($s['keadaan'] !== 'belum')
+<form method="post" action="/panel/pengaturan/integrasi">@csrf<input type="hidden" name="aplikasi" value="{{ $s['kode'] }}"><button class="btn secondary">Ambil sekarang</button></form>
+@endif
+<details @if($salah) open @endif>
+<summary @class(['btn', 'secondary' => $s['keadaan'] !== 'belum'])>{{ $s['keadaan'] === 'belum' ? 'Isi token' : 'Ganti token' }}</summary>
+<div class="isi-token">
+<ol>
+<li>Masuk ke <a href="{{ $s['alamat'] }}" target="_blank" rel="noopener">{{ $s['nama'] }}</a> sebagai admin, lalu buka menu {{ $s['petunjuk']['menu'] }}.</li>
+<li>Buat token dengan nama aplikasi TINUTUAN dan centang:<ul>@foreach($s['petunjuk']['izin'] as $izin)<li>{{ $izin }}</li>@endforeach</ul>
+@if($s['petunjuk']['batas_ip'])Isi kolom alamat IP dengan <code>{{ config('tinutuan.jaringan') }}</code> supaya token hanya berlaku dari server TINUTUAN.@endif</li>
+<li>Salin token yang muncul, lalu tempel di sini. {{ $s['nama'] }} hanya menampilkannya sekali.</li>
+</ol>
+<div class="stack">
+<form method="post" action="/panel/pengaturan/token">@csrf<input type="hidden" name="aplikasi" value="{{ $s['kode'] }}">
+<label>Token {{ $s['nama'] }}<input type="password" name="token" autocomplete="off" spellcheck="false" required aria-describedby="ket-{{ $s['kode'] }}" @if($salah) aria-invalid="true" autofocus @endif></label>
+<p id="ket-{{ $s['kode'] }}" @class(['muted' => ! $salah, 'salah' => $salah])>{{ $salah ?? 'Disimpan terenkripsi dan tidak ditampilkan lagi.' }}</p>
+<button class="btn">Simpan dan hubungkan</button></form>
+@if($s['tersimpan'])
+<form method="post" action="/panel/pengaturan/putus" class="tersimpan">@csrf<input type="hidden" name="aplikasi" value="{{ $s['kode'] }}">
+<small>Token sekarang disimpan {{ $s['tersimpan'] }}.</small>
+<button class="btn danger" onclick="return confirm('Hapus token {{ $s['nama'] }}? Data yang sudah diambil tetap ada, tetapi tidak diperbarui lagi.')">Hapus token</button></form>
+@endif
+</div></div></details>
+</article>
 @endforeach
 </section>
 @endif

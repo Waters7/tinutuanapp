@@ -49,6 +49,40 @@ class ShiftJaga
     }
 
     /**
+     * Waktu mulai dan selesai satu shift pada tanggal jadwalnya.
+     *
+     * @param  Shift  $shift
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function rentang(array $shift, CarbonImmutable $tanggal): array
+    {
+        $mulai = $tanggal->setTimeFromTimeString($shift['mulai']);
+        $selesai = $tanggal->setTimeFromTimeString($shift['selesai']);
+
+        return [$mulai, $selesai->lte($mulai) ? $selesai->addDay() : $selesai];
+    }
+
+    /**
+     * Shift yang mulai paling dekat setelah suatu waktu.
+     *
+     * @return array{kode: string, nama: string, mulai: CarbonImmutable}|null
+     */
+    public static function berikutnya(CarbonImmutable $waktu): ?array
+    {
+        $waktu = $waktu->setTimezone('Asia/Makassar');
+        $hasil = null;
+        foreach (self::aktif() as $kode => $shift) {
+            [$mulai] = self::rentang($shift, $waktu);
+            $mulai = $mulai->lte($waktu) ? $mulai->addDay() : $mulai;
+            if (! $hasil || $mulai->lt($hasil['mulai'])) {
+                $hasil = ['kode' => $kode, 'nama' => $shift['nama'], 'mulai' => $mulai];
+            }
+        }
+
+        return $hasil;
+    }
+
+    /**
      * Shift yang berlangsung pada suatu waktu beserta tanggal jadwalnya. Dini hari masih memakai jadwal malam kemarin.
      *
      * @return array<string, CarbonImmutable>

@@ -28,7 +28,7 @@ it('membuka hanya halaman yang menjadi tugas tiap peran', function (string $pera
     'admin layanan terpadu' => ['admin_layanan', ['/panel/loket', '/panel/booking', '/panel/tiket', '/panel/surat'], ['/panel/eksekutif', '/panel/cctv', '/panel/laporan-kejadian', '/panel/pengaturan']],
     'resepsionis' => ['resepsionis', ['/panel/kunjungan', '/panel/terima-paket', '/panel/surat'], ['/panel/eksekutif', '/panel/cctv', '/panel/loket', '/panel/laporan-kejadian']],
     'security' => ['security', ['/panel/terima-paket', '/panel/paket', '/panel/laporan-kejadian', '/panel/cctv', '/panel/jadwal-jaga'], ['/panel/surat', '/panel/kunjungan', '/panel/eksekutif', '/panel/laporan']],
-    'ketua tim' => ['ketua_tim', ['/panel/eksekutif', '/panel/cctv', '/panel/laporan?modul=keamanan', '/panel/laporan-kejadian', '/panel/kunjungan', '/panel/ringkasan-loket'], ['/panel/loket', '/panel/surat', '/panel/pengaturan', '/panel/paket']],
+    'ketua tim' => ['ketua_tim', ['/panel/eksekutif', '/panel/cctv', '/panel/laporan?modul=keamanan', '/panel/laporan-kejadian', '/panel/kunjungan'], ['/panel/loket', '/panel/surat', '/panel/pengaturan', '/panel/paket']],
     'super admin' => ['super_admin', ['/panel/eksekutif', '/panel/cctv', '/panel/loket', '/panel/surat', '/panel/pengaturan'], []],
 ]);
 

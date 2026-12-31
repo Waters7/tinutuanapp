@@ -1,13 +1,27 @@
 <?php
 
+use App\Domain\Keamanan\DasborSecurity;
 use App\Domain\Keamanan\KelolaCctv;
 use App\Domain\Keamanan\KelolaJadwal;
 use App\Domain\Keamanan\KelolaLaporan;
+use App\Domain\Keamanan\KelolaPetugas;
+use App\Domain\Keamanan\MasukSecurity;
 use App\Domain\Legalisir\KelolaLegalisir;
 use App\Domain\Paket\KelolaPaket;
 use App\Domain\Surat\KelolaSurat;
 use App\Domain\Tiket\KelolaTiket;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('security')->controller(MasukSecurity::class)->group(function () {
+    Route::get('/', 'form')->name('security');
+    Route::get('/pos/{pos}/{kunci}', 'pindai')->whereNumber('pos')->middleware('throttle:30,1,qr-pos')->name('security.pos');
+    Route::middleware('throttle:masuk-security')->group(function () {
+        Route::post('/', 'masuk')->name('security.masuk');
+        Route::post('/sandi', 'sandi')->name('security.sandi');
+    });
+});
+
+Route::get('/panel/security', DasborSecurity::class)->middleware(['auth', 'role:kepala_keamanan|super_admin|security'])->name('security.dasbor');
 
 Route::controller(KelolaLaporan::class)->group(function () {
     Route::get('/lapor', 'form');
@@ -34,6 +48,14 @@ Route::middleware(['auth', 'role:kepala_keamanan|super_admin|security|ketua_tim'
     });
 });
 
+Route::middleware(['auth', 'role:kepala_keamanan|super_admin'])->prefix('panel/jadwal-jaga/petugas')->controller(KelolaPetugas::class)->group(function () {
+    Route::get('/', 'index')->name('jaga.petugas');
+    Route::post('/', 'simpan')->name('jaga.petugas.simpan');
+    Route::get('/qr.pdf', 'qr')->name('jaga.qr');
+    Route::post('/qr', 'gantiQr')->name('jaga.qr.ganti');
+    Route::post('/akun', 'akun')->middleware(['role:super_admin', 'throttle:10,1,akun-petugas'])->name('jaga.petugas.akun');
+});
+
 Route::controller(KelolaCctv::class)->group(function () {
     Route::get('/cctv', 'form')->name('cctv.form');
     Route::post('/cctv', 'kirim')->middleware('throttle:cctv-publik')->name('cctv.kirim');
@@ -51,6 +73,15 @@ Route::post('/terima-paket', [KelolaPaket::class, 'baru'])->middleware('throttle
 
 Route::get('/legalisir/cek', [KelolaLegalisir::class, 'formCek'])->name('legalisir.cek');
 Route::post('/legalisir/cek', [KelolaLegalisir::class, 'cek'])->middleware('throttle:10,1,cek-legalisir');
+
+Route::controller(KelolaTiket::class)->group(function () {
+    Route::get('/bantuan', 'publik')->name('bantuan');
+    Route::post('/bantuan', 'baru')->middleware('throttle:bantuan-publik')->name('bantuan.baru');
+    Route::get('/bantuan/contoh-kontak', 'contohKontak')->middleware('throttle:20,1,contoh-kontak')->name('bantuan.contoh-kontak');
+    Route::get('/bantuan/cek', 'formCek')->name('bantuan.cek');
+    Route::post('/bantuan/cek', 'cek')->middleware('throttle:10,1,cek-bantuan');
+    Route::get('/bantuan/{tiket}/hasil', 'hasil')->whereNumber('tiket')->middleware('signed')->name('bantuan.hasil');
+});
 
 Route::middleware(['auth', 'role:super_admin|pegawai'])->group(function () {
     Route::get('/paket', [KelolaPaket::class, 'index']);
@@ -94,5 +125,6 @@ Route::middleware('auth')->prefix('panel')->group(function () {
         Route::post('tiket/{id}/ambil', 'ambil')->name('tiket.ambil');
         Route::post('tiket/{id}/alih', 'alih')->whereNumber('id')->name('tiket.alih');
         Route::post('tiket/{id}/progres', 'progres')->name('tiket.progres');
+        Route::post('tiket/{id}/hapus', 'hapus')->whereNumber('id')->name('tiket.hapus');
     });
 });

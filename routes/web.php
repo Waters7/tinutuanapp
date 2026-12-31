@@ -33,10 +33,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/panel/akun/sandi', [AkunController::class, 'sandi'])->middleware('throttle:5,1,sandi')->name('akun.sandi');
     Route::post('/panel/akun/pertanyaan', [AkunController::class, 'pertanyaan'])->middleware('throttle:5,1,pertanyaan')->name('akun.pertanyaan');
     Route::post('/panel/akun/foto', [AkunController::class, 'foto'])->middleware('throttle:10,1,foto-akun')->name('akun.foto');
-    Route::get('/panel/ringkasan-loket', [DasborController::class, 'loket'])
-        ->middleware('role:admin_layanan|super_admin|petugas_loket|resepsionis|ketua_tim')->name('panel.loket');
     Route::post('/panel/panggil', [DasborController::class, 'panggil'])
-        ->middleware('role:super_admin|petugas_loket')->name('panel.panggil');
+        ->middleware('role:super_admin|admin_layanan|petugas_loket')->name('panel.panggil');
     Route::middleware('role:super_admin')->group(function () {
         Route::get('/panel/pengaturan', [MasterController::class, 'index']);
         Route::get('/panel/riwayat', RiwayatController::class)->name('riwayat');

@@ -6,6 +6,7 @@ use App\Domain\Integrasi\TautanWhatsapp;
 use App\Domain\Keamanan\AksesCctv;
 use App\Domain\Keamanan\JadwalJaga;
 use App\Domain\Keamanan\Laporan;
+use App\Domain\Keamanan\PetugasJaga;
 use App\Domain\Paket\Paket;
 use App\Domain\Tiket\Tiket;
 use Closure;
@@ -55,7 +56,7 @@ class FormLayanan extends FormRequest
             'surat.tahap' => ['status' => 'required|in:baru,diproses'],
             'lapor.pin' => ['pos_jaga_id' => 'required|integer', 'pin' => 'required|digits_between:4,6'],
             'lapor.baru' => [
-                'nama_petugas' => 'required|string|max:100',
+                'nama_petugas' => [Rule::requiredIf(! $this->user()?->petugasKeamanan()), 'nullable', 'string', 'max:100'],
                 'kategori' => ['required', Rule::in(array_keys(Laporan::KATEGORI))], 'tingkat' => 'required|in:ringan,sedang,berat',
                 'ada_tamu' => ['exclude_unless:kategori,jaga_malam', 'required', 'boolean'],
                 'tamu' => [...$tamu, 'required', 'array', 'min:1', 'max:10'], 'tamu.*' => [...$tamu, 'array:nama,asal,identitas'],
@@ -77,6 +78,16 @@ class FormLayanan extends FormRequest
                 'shift' => 'required|array:P,S,M', 'shift.P' => 'required|array', 'shift.S' => 'required|array', 'shift.M' => 'required|array',
                 'shift.*.aktif' => 'nullable|boolean', 'shift.*.mulai' => 'required|date_format:H:i', 'shift.*.selesai' => 'required|date_format:H:i|different:shift.*.mulai',
             ],
+            'jaga.petugas.simpan' => [
+                'id' => 'nullable|integer|exists:petugas_jaga,id',
+                'no_wa' => [...$hp, function (string $kolom, mixed $nilai, Closure $gagal): void {
+                    if ($lain = PetugasJaga::pemilik((string) $nilai)->firstWhere('id', '!=', $this->integer('id'))) {
+                        $gagal('Nomor HP ini sudah dipakai '.$lain->nama.'. Nomor dipakai untuk masuk, jadi tiap petugas memerlukan nomor sendiri.');
+                    }
+                }], 'pos_jaga_id' => 'required|integer|exists:pos_jaga,id', 'aktif' => 'nullable|boolean',
+                'nama' => ['required', 'string', 'max:100', Rule::unique('petugas_jaga')->where('pos_jaga_id', $this->integer('pos_jaga_id'))->ignore($this->integer('id'))],
+            ],
+            'jaga.qr.ganti' => ['pos' => 'required|integer|exists:pos_jaga,id'],
             'cctv.kirim' => [
                 'nama' => $teks, 'instansi' => $teks, 'no_wa' => ['required', ...$hp], 'lokasi' => ['required', Rule::in(Paket::LOKASI)], 'titik' => $teks,
                 'bentuk' => ['required', Rule::in(array_keys(AksesCctv::BENTUK))], 'mulai' => 'required|date_format:Y-m-d\TH:i',
@@ -85,12 +96,13 @@ class FormLayanan extends FormRequest
             ],
             'cctv.putuskan' => ['status' => 'required|in:disetujui,ditolak', 'catatan' => 'required_if:status,ditolak|nullable|string|max:1000'],
             'cctv.serah' => ['catatan' => 'nullable|string|max:1000'],
-            'tiket.baru' => [
+            'tiket.baru', 'bantuan.baru' => [
+                ...$this->routeIs('bantuan.baru') ? ['nama_pemohon' => 'required|string|max:150', 'unit_pemohon' => 'required|string|max:200', 'no_wa' => ['required', ...$hp]] : [],
                 'jenis' => ['required', Rule::in(array_keys(Tiket::JENIS))], 'rincian' => $panjang, 'tenggat' => 'required|in:hari_ini,besok,minggu_ini',
                 'mendesak' => 'nullable|boolean', 'lampiran' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf,xlsx|max:10240',
                 'progres_total' => 'nullable|integer|min:1|max:1000000',
             ],
-            'tiket.ambil', 'tiket.batal' => [],
+            'tiket.ambil', 'tiket.batal', 'tiket.hapus' => [],
             'tiket.alih' => ['petugas_id' => 'nullable|integer'],
             'tiket.progres' => [
                 'versi' => 'sometimes|required|string|size:64',

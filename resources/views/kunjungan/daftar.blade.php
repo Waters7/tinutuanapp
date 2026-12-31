@@ -19,6 +19,13 @@
     .tahapan .selesai span,.tahapan [aria-current] span{background:#1f6b4a;color:white}
     .pendaftaran .bidang{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
     .pendaftaran .lebar{grid-column:1/-1}
+    .maksud{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .maksud legend{padding:0;margin-bottom:8px;font-size:15px;font-weight:700}
+    .maksud label{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1.5px solid #b9c6be;border-radius:14px;font-weight:500;color:#4a5b52}
+    .maksud label:has(:checked){border-color:#1f6b4a;background:#eef6f1;box-shadow:inset 0 0 0 1px #1f6b4a}
+    .maksud label:focus-within{outline:3px solid #f2b33d;outline-offset:3px}
+    .maksud input{min-height:0;width:22px;height:22px;margin:0;flex:none;accent-color:#1f6b4a}
+    .maksud strong{display:block;font-size:18px;color:#14211b}
     .pendaftaran .isian{gap:16px;align-content:start;min-width:0}
     .pendaftaran .aksi{display:flex;gap:14px;justify-content:flex-end}
     .pendaftaran .aksi button{min-width:190px}
@@ -35,7 +42,7 @@
     .peringatan-foto{font-size:14px;color:#8a2814}
     @media(max-height:780px) and (min-width:701px){.pendaftaran{gap:14px;padding:18px 28px}.pendaftaran .card{padding:20px}.pendaftaran form{gap:14px}.bingkai{height:185px}}
     @media(max-width:700px){
-        .pendaftaran .bidang,.pemeriksaan{grid-template-columns:1fr}
+        .pendaftaran .bidang,.pemeriksaan,.maksud{grid-template-columns:1fr}
         .pendaftaran .brand{display:none}
         .pendaftaran .aksi{position:sticky;bottom:0;background:#f2f4f1;padding:10px 0;gap:8px}
         .pendaftaran .aksi button{min-width:0;flex:1;padding:10px;font-size:15px}
@@ -92,14 +99,19 @@
             <h2 id="judul-tujuan">Tujuan kunjungan</h2>
             <div class="bidang">
                 @unless($vip)
-                    <label>Jenis layanan<select name="jenis_layanan_id" id="jenis">
-                        <option value="">Bertemu pegawai atau keperluan lain</option>
+                    @php($bertemu = old('tujuan_lain') || (! old('jenis_layanan_id') && in_array($kategori, ['mitra', 'wali', 'tamu'], true)))
+                    <fieldset class="lebar maksud"><legend>Anda ingin ke mana?</legend>
+                        <label><input type="radio" name="maksud" value="layanan" @checked(! $bertemu)><span><strong>Layanan di loket</strong>Anda mendapat nomor antrian</span></label>
+                        <label><input type="radio" name="maksud" value="bertemu" @checked($bertemu)><span><strong>Menemui orang atau unit</strong>Cukup dicatat, tanpa nomor antrian</span></label>
+                    </fieldset>
+                    <label class="lebar">Jenis layanan<select name="jenis_layanan_id" id="jenis">
+                        <option value="">Pilih layanan</option>
                         @foreach($jenis as $j)
                             <option @selected(old('jenis_layanan_id') == $j->id) value="{{ $j->id }}">{{ $j->nama }}</option>
                         @endforeach
                     </select></label>
                 @endunless
-                <label @class(['lebar'=>$vip])>Bertemu siapa (opsional)<input name="tujuan_lain" id="pegawai" value="{{ old('tujuan_lain') }}" maxlength="150" autocomplete="off" placeholder="Tulis nama, jabatan, atau unit"></label>
+                <label class="lebar">Bertemu siapa{{ $vip ? ' (opsional)' : '' }}<input name="tujuan_lain" id="pegawai" value="{{ old('tujuan_lain') }}" maxlength="150" autocomplete="off" placeholder="Tulis nama, jabatan, atau unit"></label>
                 <label class="lebar">Keperluan<input id="keperluan" name="keperluan" value="{{ old('keperluan') }}" maxlength="255" pattern=".*\S.*" required placeholder="Tuliskan tujuan kunjungan"></label>
             </div>
         </section>

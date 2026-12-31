@@ -24,6 +24,8 @@
 .rekap-catatan{padding:16px 22px;border-top:1px solid var(--line);font-size:13px}
 .rekap-isi td.rekap-kosong{padding:40px 18px;text-align:center;font-weight:500}
 .survei{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:28px}
+.survei-aspek{grid-column:1/-1;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px}
+.survei-aspek dt{color:var(--muted);font-weight:600}.survei-aspek dd{margin:2px 0 8px;font-size:28px;font-weight:800}.survei-aspek .rekap-grafik{width:100%}
 .survei-baris{margin-top:12px}.survei-baris .rekap-grafik{flex:1;width:auto}.survei-baris>span{min-width:18px}
 .survei-ulasan{padding:12px 0;border-bottom:1px solid var(--line)}.survei-ulasan:last-child{border:0}
 @media(max-width:760px){.survei{grid-template-columns:minmax(0,1fr)}}
@@ -77,12 +79,21 @@
     </div>
     @include('kunjungan.tabel')
 </section>
-@if($survei && $survei['nilai']->isNotEmpty())
+@if($survei && $survei['nilai']->isEmpty())
+<section class="card row" style="justify-content:space-between"><div><h2>Survei layanan</h2><p class="muted">Belum ada penilaian pada periode ini. Tempel QR survei di loket agar pengunjung dapat mengisinya dari HP.</p></div>
+    <a class="btn secondary" href="{{ route('survei.poster') }}"><x-heroicon-o-qr-code width="18"/>QR survei</a></section>
+@elseif($survei)
 @php($totalSurvei = $survei['nilai']->sum())
 <section class="card survei">
+    <div class="row" style="grid-column:1/-1;justify-content:space-between"><div><h2>Survei layanan</h2>
+        <p class="muted">{{ $totalSurvei }} penilaian, rata-rata dari 5</p></div>
+        <a class="btn secondary" href="{{ route('survei.poster') }}"><x-heroicon-o-qr-code width="18"/>QR survei</a></div>
+    <dl class="survei-aspek">@foreach(\App\Domain\Kunjungan\Survei::ASPEK as $kolom => $nama)
+        <div><dt>{{ $nama }}</dt><dd>{{ $survei['aspek'][$kolom] === null ? '–' : number_format($survei['aspek'][$kolom], 1, ',', '.') }}</dd>
+            <div class="rekap-grafik" aria-hidden="true"><span style="width:{{ round(20 * (float) $survei['aspek'][$kolom], 1) }}%"></span></div></div>
+    @endforeach</dl>
     <div>
-        <h2>Survei kepuasan</h2>
-        <p class="muted">{{ $totalSurvei }} penilaian · 1 sangat tidak puas, 5 sangat puas</p>
+        <h3>Sebaran nilai kepuasan</h3>
         @foreach(range(5, 1) as $nilai)
             @php($suara = (int) ($survei['nilai'][$nilai] ?? 0))
             <div class="rekap-angka survei-baris"><span>{{ $nilai }}</span>
@@ -91,7 +102,7 @@
         @endforeach
     </div>
     <div>
-        <h2>Komentar terbaru</h2>
+        <h3>Komentar terbaru</h3>
         @forelse($survei['komentar'] as $ulasan)
             <div class="survei-ulasan"><p>{{ $ulasan->komentar }}</p>
                 <small>Nilai {{ $ulasan->nilai }} · {{ $ulasan->keperluan }} · {{ $ulasan->kode }} · {{ \App\Domain\Kunjungan\Layanan::waktu($ulasan->created_at, 'j M Y H.i') }}</small></div>

@@ -1,7 +1,7 @@
 @extends('kunjungan.base')
 @section('title','Pilih kategori')
 @push('styles')
-<link rel="stylesheet" href="/loket-3d.css">
+<link rel="stylesheet" href="/loket-3d.css?v={{ config('tinutuan.versi') }}">
 <style>
 body{background:#e9f2ef}
 .wrap{padding:0;gap:0}
@@ -23,7 +23,7 @@ body{background:#e9f2ef}
 .kategori .tuts{flex-direction:column;justify-content:space-between;gap:12px;padding:20px 22px}
 .kategori .ikon{align-self:flex-start;margin-left:-3px}
 .ikon{flex:none;display:grid;place-items:center;color:#1F6B4A;transition:color .16s}.ikon svg{width:38px;height:38px;stroke:currentColor;stroke-width:1.4}.tuts:active .ikon,.utama .ikon{color:#F2B33D}
-.pintas{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+.pintas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .pintas .tuts{align-items:center;gap:16px;min-height:88px;padding:14px 20px}
 .layan{display:flex;flex-direction:column;gap:16px;padding:24px;border-radius:14px;color:#fff;background:#17523C;box-shadow:0 14px 28px -20px #0b3a3680}
 .layan h2{font-size:22px;font-weight:700}.layan p{color:#d3e6dc;font-size:14px}
@@ -79,6 +79,8 @@ $kartu = [
             <div class="pintas">
                 <a href="/kiosk/booking" class="tuts utama"><span class="ikon">@include('kunjungan.ikon',['ikon'=>7])</span>
                     <span><strong>Sudah booking?</strong><p>Pindai QR dan langsung dapat nomor</p></span></a>
+                <a href="{{ route('kiosk.disetujui') }}" class="tuts"><span class="ikon">@include('kunjungan.ikon',['ikon'=>2])</span>
+                    <span><strong>Kunjungan disetujui</strong><p>Daftar tamu yang sudah dikonfirmasi</p></span></a>
                 <a href="/antrian/cek" class="tuts"><span class="ikon">@include('kunjungan.ikon',['ikon'=>6])</span>
                     <span><strong>Cek antrian</strong><p>Pakai kode atau QR kunjungan</p></span></a>
             </div>
@@ -114,5 +116,5 @@ setInterval(async()=>{
     }catch{}
 },5000);
 </script>
-<script src="/gedung-3d.js" defer></script>
+<script src="/gedung-3d.js?v={{ config('tinutuan.versi') }}" defer></script>
 @endsection

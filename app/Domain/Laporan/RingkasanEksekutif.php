@@ -3,6 +3,7 @@
 namespace App\Domain\Laporan;
 
 use App\Domain\Kunjungan\Layanan;
+use App\Domain\Kunjungan\Survei;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -34,13 +35,16 @@ class RingkasanEksekutif
             ->whereNull('a.deleted_at')->whereNull('k.deleted_at')->whereBetween('k.waktu_masuk', [$awal->utc(), $akhir->utc()])
             ->get(['a.kunjungan_id', 'a.jenis_layanan_id', 'a.created_at', 'a.mulai_layan', 'a.selesai_pada']);
         $nilai = DB::table('survei_kepuasan as s')->whereNull('s.deleted_at')->whereIn('s.kunjungan_id', $this->rentangKunjungan($awal, $akhir)->select('k.id'))
-            ->get(['s.kunjungan_id', 's.nilai']);
+            ->get(['s.kunjungan_id', ...array_map(fn (string $kolom): string => 's.'.$kolom, array_keys(Survei::ASPEK))]);
+        $terbaca = $nilai->isNotEmpty() && $this->cukup($kunjungan->whereIn('id', $nilai->pluck('kunjungan_id')));
 
         return [
             'jumlah' => $jumlah,
             'lalu' => $this->bagi($this->kunjungan($awalLalu, $akhirLalu))['total'],
             'tunggu' => $this->durasi($antrian, $kunjungan, 'created_at', 'mulai_layan'),
-            'nilai' => $this->cukup($kunjungan->whereIn('id', $nilai->pluck('kunjungan_id'))) && $nilai->isNotEmpty() ? round($nilai->avg('nilai'), 1) : null,
+            'nilai' => $terbaca ? round($nilai->avg('nilai'), 1) : null,
+            'aspek' => $terbaca ? array_map(fn (string $kolom): ?float => ($rata = $nilai->avg($kolom)) === null ? null : round($rata, 1), array_combine(array_keys(Survei::ASPEK), array_keys(Survei::ASPEK))) : null,
+            'penilaian' => $terbaca ? $nilai->count() : null,
             'grafik' => $this->grafik($kunjungan, $awal, $akhir, $periode, $jumlah),
             'loket' => $this->loket($kunjungan, $antrian, $jumlah),
             'modul' => $this->modul($awal, $akhir, $awalLalu, $akhirLalu),

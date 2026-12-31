@@ -2,6 +2,8 @@
 
 namespace App\Domain\Kalender;
 
+use App\Domain\Integrasi\Sambungan;
+use App\Domain\Integrasi\TokenSambungan;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -12,34 +14,32 @@ final class SinkronAgenda
 {
     public const SUMBER = ['panada' => 'PANADA', 'info_spmb' => 'Info SPMB'];
 
+    public function __construct(private TokenSambungan $token) {}
+
     public function tersedia(string $sumber): bool
     {
-        return isset(self::SUMBER[$sumber]) && filled(config("tinutuan.agenda.$sumber.url"))
-            && ($sumber !== 'panada' || filled(config('tinutuan.agenda.panada.token')));
+        return isset(self::SUMBER[$sumber]) && filled(config("tinutuan.agenda.$sumber.url")) && filled($this->token($sumber));
     }
 
     public function jalankan(string $sumber): int
     {
         if (! $this->tersedia($sumber)) {
-            throw ValidationException::withMessages(['agenda' => 'Sumber kalender belum dikonfigurasi.']);
+            throw ValidationException::withMessages(['agenda' => 'Sumber kalender ini belum terhubung. Tempel tokennya di Pengaturan bagian Integrasi.']);
         }
 
         $nama = self::SUMBER[$sumber];
-        $url = config("tinutuan.agenda.$sumber.url");
-        $token = config("tinutuan.agenda.$sumber.token");
-        $permintaan = Http::acceptJson()->withoutRedirecting()->connectTimeout(3)->timeout(10);
-        if (filled($token)) {
-            $permintaan->withToken($token);
-        }
-
         try {
-            $hasil = $permintaan->get($url);
+            $hasil = Http::acceptJson()->withToken((string) $this->token($sumber))->withoutRedirecting()->connectTimeout(3)->timeout(10)
+                ->get(config("tinutuan.agenda.$sumber.url"));
         } catch (ConnectionException) {
             throw ValidationException::withMessages(['agenda' => "$nama tidak dapat dihubungi. Jadwal sebelumnya tetap tersedia."]);
         }
 
+        if (! $hasil->successful()) {
+            throw ValidationException::withMessages(['agenda' => Sambungan::alasan($nama, $hasil)]);
+        }
         $baris = $hasil->json('data') ?? $hasil->json();
-        if (! $hasil->successful() || ! is_array($baris) || ! array_is_list($baris)) {
+        if (! is_array($baris) || ! array_is_list($baris)) {
             throw ValidationException::withMessages(['agenda' => "Respons $nama tidak valid. Kalender belum diperbarui."]);
         }
 
@@ -62,26 +62,38 @@ final class SinkronAgenda
                 'selesai' => $isi['selesai'] ?? $isi['mulai'] ?? null,
                 'prodi_kode' => $isi['prodi_kode'] ?? null,
                 'warna' => Agenda::WARNA[$jenis],
-                'memblokir_layanan' => $isi['memblokir_layanan'] ?? false,
+                'memblokir_layanan' => $isi['memblokir_layanan'] ?? 0,
             ], Agenda::aturan());
             if ($validasi->fails()) {
                 $this->tidakValid($nama, $i);
             }
-            $daftar[$ref] = $validasi->validated() + ['sumber' => $sumber, 'ref_eksternal' => (string) $ref];
+            $daftar[$ref] = ['memblokir_layanan' => (int) $validasi->validated()['memblokir_layanan'], 'sumber' => $sumber, 'ref_eksternal' => (string) $ref] + $validasi->validated();
         }
 
         DB::transaction(function () use ($daftar, $sumber): void {
-            foreach (array_chunk($daftar, 100) as $bagian) {
-                Agenda::upsert($bagian, ['sumber', 'ref_eksternal'], ['judul', 'jenis', 'mulai', 'selesai', 'prodi_kode', 'warna', 'memblokir_layanan']);
+            $kolom = ['judul', 'jenis', 'mulai', 'selesai', 'prodi_kode', 'warna', 'memblokir_layanan'];
+            $tercatat = Agenda::withTrashed()->where('sumber', $sumber)->get()->keyBy('ref_eksternal');
+            $berubah = array_filter($daftar, function (array $isi) use ($kolom, $tercatat): bool {
+                $lama = $tercatat->get($isi['ref_eksternal']);
+
+                return ! $lama || array_map(fn (string $nama): string => (string) $lama->$nama, $kolom) !== array_map(fn (string $nama): string => (string) $isi[$nama], $kolom);
+            });
+            foreach (array_chunk($berubah, 100) as $bagian) {
+                Agenda::upsert($bagian, ['sumber', 'ref_eksternal'], $kolom);
             }
-            if ($sumber === 'panada') {
-                // PANADA selalu mengirim daftar lengkap: agenda yang hilang berarti batal atau tanggalnya belum pasti.
-                Agenda::withTrashed()->where('sumber', $sumber)->whereNotIn('ref_eksternal', array_map(strval(...), array_keys($daftar)))->forceDelete();
+            // Kedua sumber selalu mengirim daftar lengkap: agenda yang hilang berarti batal atau tanggalnya belum pasti.
+            $dihapus = Agenda::withTrashed()->where('sumber', $sumber)->whereNotIn('ref_eksternal', array_map(strval(...), array_keys($daftar)))->forceDelete();
+            if ($berubah || $dihapus) {
+                audit('kalender.sinkron', ['sumber' => $sumber, 'jumlah' => count($berubah) + $dihapus]);
             }
-            audit('kalender.sinkron', ['sumber' => $sumber, 'jumlah' => count($daftar)]);
         });
 
         return count($daftar);
+    }
+
+    private function token(string $sumber): ?string
+    {
+        return $this->token->ambil($sumber) ?? config("tinutuan.agenda.$sumber.token");
     }
 
     private function tidakValid(string $nama, int $index): never

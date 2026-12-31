@@ -66,14 +66,17 @@ class Rekap
     /**
      * Komentar bebas dapat memuat identitas, sehingga hanya disiapkan untuk pengelola layanan.
      *
-     * @return array{nilai: Collection<int, int>, komentar: Collection<int, object>}
+     * @return array{aspek: array<string, ?float>, nilai: Collection<int, int>, komentar: Collection<int, object>}
      */
     private function survei(CarbonImmutable $awal, CarbonImmutable $akhir): array
     {
         $query = DB::table('survei_kepuasan as s')->join('kunjungan as k', 'k.id', '=', 's.kunjungan_id')
             ->whereNull('s.deleted_at')->whereNull('k.deleted_at')->whereBetween('k.waktu_masuk', [$awal->utc(), $akhir->utc()]);
 
+        $rata = (clone $query)->selectRaw(collect(Survei::ASPEK)->keys()->map(fn (string $kolom): string => "avg(s.$kolom) as $kolom")->implode(', '))->first();
+
         return [
+            'aspek' => array_map(fn (mixed $nilai): ?float => $nilai === null ? null : round((float) $nilai, 1), (array) $rata),
             'nilai' => (clone $query)->groupBy('s.nilai')->selectRaw('s.nilai, count(*) as jumlah')->pluck('jumlah', 'nilai'),
             'komentar' => $query->whereNotNull('s.komentar')->where('s.komentar', '!=', '')
                 ->latest('s.id')->limit(20)->get(['s.nilai', 's.komentar', 's.created_at', 'k.kode', 'k.keperluan']),

@@ -1,4 +1,4 @@
-<div class="stack d-loket" data-jumlah="{{ $antrian->where('status','menunggu')->count() }}" data-terlewat="{{ $antrian->where('status','terlewat')->count() }}" data-waktu="{{ $tunggu !== null ? str_replace('.', ',', (string) $tunggu) : '' }}">
+<div class="stack d-loket">
     @foreach($loket as $item)
         @php
             $baris = $antrian->where('loket_id', $item->id);

@@ -13,7 +13,8 @@
 .d-rit small,.d-book small,.d-item small{display:block;margin-top:3px;font-size:12px}
 .d-loket{gap:10px}.d-list{gap:14px}.d-list .muted{font-size:13px}.d-item{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--ink);overflow-wrap:anywhere}
 .d-item+.d-item{border-top:1px solid var(--line);padding-top:13px}.d-item small{font-weight:450}.d-item .badge{flex-shrink:0}
-.d-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr));gap:20px;align-items:start}
+.d-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr));gap:20px}
+.d-angka{grid-template-columns:repeat(var(--rapat),minmax(0,1fr))}@media(min-width:1500px){.d-angka{grid-template-columns:repeat(var(--n),minmax(0,1fr))}}
 .d-empty{padding:20px;color:var(--muted);font-size:14px}.d-quick{font-size:15px;display:flex;gap:14px;align-items:center}.d-quick svg:last-child{margin-left:auto}
 .d-alert{background:#fdece8;color:#8a2814}.d-result{background:#f2fbf4;border-color:#bfdfc7}
 .d-dialog{padding:24px;border:0;border-radius:20px;background:#fff;color:var(--ink);width:min(440px,94vw)}.d-dialog::backdrop{background:#14211b70}
@@ -29,7 +30,8 @@
 @endpush
 @section('content')
 <header class="d-head">
-    <div><h1>Dasbor hari ini</h1><p class="muted">{{ $hari->translatedFormat('l, j F Y') }} · {{ $peran }}</p></div>
+    <div><h1>Dasbor hari ini</h1><p class="muted">{{ $hari->translatedFormat('l, j F Y') }} · {{ $peran }}</p>
+        <small id="diperbarui" role="status">Diperbarui {{ $hari->format('H.i') }} WITA</small></div>
     @can('lihat laporan')
     <div class="row">
         @php($laporan = ['modul' => 'ringkasan', 'periode' => 'bulanan'])
@@ -46,15 +48,15 @@
     </div>
 @endif
 @if(count($kartu))
-<div class="d-cards">
+<div class="d-cards d-angka" style="--n:{{ count($kartu) }};--rapat:{{ count($kartu) > 4 ? 3 : count($kartu) }}" data-segar="kartu">
     @foreach($kartu as [$judul, $nilai, $catatan, $warna, $url])
-    <a class="card d-stat {{ $warna }}" href="{{ $url }}" @if($judul === 'Antrian menunggu') id="stat-antrian" @endif>
+    <a class="card d-stat {{ $warna }}" href="{{ $url }}">
         <span>{{ $judul }}</span><strong>{{ $nilai }}</strong><span>{{ $catatan }}</span>
     </a>
     @endforeach
 </div>
 @endif
-@if(count($kartu)<2)
+@if(count($kartu)<3)
 <div class="d-cards">
     @foreach(config('menu') as [$url,$label,$ikon,$izin])
         @if($izin && auth()->user()->can($izin))
@@ -64,7 +66,7 @@
 </div>
 @endif
 @if(isset($lencana['/panel/booking']))
-<section class="card d-book">
+<section class="card d-book" data-segar="booking">
     <div class="d-title"><h2>Booking menunggu konfirmasi</h2><a href="{{ route('booking.panel',['status'=>'menunggu']) }}">Lihat semua</a></div>
     <div class="overflow"><table>
         <thead><tr><th>Pengunjung</th><th>Bertemu</th><th>Keperluan</th><th>Jadwal usulan</th><th>Aksi</th></tr></thead>
@@ -118,13 +120,31 @@
 @endif
 <div class="d-grid">
     @if($loket->isNotEmpty() && !$ringkas)
-    <section class="card stack d-list">
-        <div class="d-between"><h2>Antrian loket</h2><small id="status-loket">Diperbarui {{ $hari->format('H.i') }} WITA</small></div>
-        <div id="panel-loket">@include('kunjungan.panel-loket')</div>
+    <section class="card stack d-list" data-segar="loket">
+        <div class="d-between"><h2>Antrian loket</h2><a href="/display">Layar antrian</a></div>
+        @include('kunjungan.panel-loket')
+    </section>
+    @endif
+    @if($jadwal !== null)
+    <section class="card stack d-list" data-segar="jadwal">
+        <div class="d-between"><h2>Jadwal kunjungan hari ini</h2>@can('kelola booking')<a href="{{ route('booking.panel') }}">Semua booking</a>@endcan</div>
+        @if($jadwal->isNotEmpty())<p class="muted">{{ $jadwal->where('status', 'hadir')->count() }} dari {{ $jadwal->count() }} tamu yang disetujui sudah datang.</p>@endif
+        @forelse($jadwal->sortBy(fn ($k) => $k->status === 'hadir')->take(8) as $k)
+            <div class="d-item"><span>{{ $k->nama }}{{ $k->instansi ? ', '.$k->instansi : '' }}<small>{{ \App\Domain\Kunjungan\Layanan::waktu($k->jadwal) }} WITA, ke {{ $k->tujuan }}</small></span>
+                <span class="badge">{{ ['disetujui' => 'Disetujui', 'dijadwalkan_ulang' => 'Jadwal baru', 'hadir' => 'Sudah datang'][$k->status] }}</span></div>
+        @empty<p class="muted">Belum ada kunjungan yang disetujui untuk hari ini.</p>@endforelse
+    </section>
+    @endif
+    @if($jaga !== null)
+    <section class="card stack d-list" data-segar="jaga">
+        <div class="d-between"><h2>Petugas jaga sekarang</h2><a href="{{ route('jaga.index') }}">Jadwal jaga</a></div>
+        @foreach($jaga as [$pos, $petugas])
+            <div class="d-item"><span>{{ $pos }}<small>{{ $petugas ?: 'Belum ada di jadwal' }}</small></span></div>
+        @endforeach
     </section>
     @endif
     @canany(['lihat keamanan','lihat peminjaman','lihat pinjam'])
-    <section class="card stack d-list">
+    <section class="card stack d-list" data-segar="laporan">
         @can('lihat keamanan')
         <div class="d-between"><h2>Laporan security terbaru</h2><a href="{{ route('lapor.panel') }}">Lihat semua</a></div>
         @forelse($kejadian as $k)
@@ -150,14 +170,23 @@
     </section>
     @endcanany
     @if($pekerjaan->isNotEmpty())
-    <section class="card stack d-list">
+    <section class="card stack d-list" data-segar="pekerjaan">
         <h2>Perlu ditindaklanjuti</h2>
         @foreach($pekerjaan as [$url,$judul,$ikon])
         <a class="d-item" href="{{ $url }}"><span class="row"><x-dynamic-component :component="'heroicon-o-'.$ikon" width="18"/>{{ $judul }}</span><span class="badge">{{ $lencana[$url] }}</span></a>
         @endforeach
     </section>
     @endif
-    <section class="card stack d-list">
+    @if($sambungan)
+    <section class="card stack d-list" data-segar="sambungan">
+        <div class="d-between"><h2>Data dari aplikasi lain</h2><a href="/panel/pengaturan?bagian=integrasi">Integrasi</a></div>
+        @foreach($sambungan as $s)
+            <div class="d-item"><span>{{ $s['nama'] }}<small>{{ $s['waktu'] && $s['keadaan'] !== 'belum' ? $s['catatan'].', '.$s['waktu'] : $s['isi'] }}</small></span>
+                <span @class(['badge', 'd-alert' => $s['keadaan'] === 'gagal'])>{{ ['belum' => 'Belum terhubung', 'gagal' => 'Gagal diambil', 'terhubung' => 'Terhubung'][$s['keadaan']] }}</span></div>
+        @endforeach
+    </section>
+    @endif
+    <section class="card stack d-list" data-segar="agenda">
         <div class="d-between"><h2>Agenda kampus</h2><a href="{{ route('kalender',['tab'=>'akademik']) }}">Buka kalender</a></div>
         @forelse($agenda as $item)
             <a class="d-item" href="{{ route('kalender',['tab'=>'akademik','tanggal'=>$item->mulai]) }}#agenda-hari">
@@ -171,33 +200,5 @@
 <div id="cek-suara" hidden class="flash error">Suara bahasa Indonesia belum tersedia di browser ini. Periksa pengaturan suara pada perangkat display.</div>
 <script>function cekSuara(){let s=window.speechSynthesis?.getVoices();document.getElementById('cek-suara').hidden=!!s && (!s.length||s.some(v=>v.lang.startsWith('id')))}cekSuara();window.speechSynthesis?.addEventListener('voiceschanged',cekSuara)</script>
 @endcan
-@if($loket->isNotEmpty() && !$ringkas)
-<script>
-(() => {
-    const panel = document.getElementById('panel-loket');
-    const info = document.getElementById('status-loket');
-    const kartu = document.getElementById('stat-antrian');
-    let memuat = false;
-    async function perbarui() {
-        if (memuat || document.hidden || panel.contains(document.activeElement)) return;
-        memuat = true;
-        try {
-            const hasil = await fetch(@js(route('panel.loket')), {headers:{Accept:'text/html'}, cache:'no-store'});
-            if (!hasil.ok || hasil.redirected) throw new Error();
-            const baru = new DOMParser().parseFromString(await hasil.text(), 'text/html').querySelector('.d-loket');
-            if (!baru) throw new Error();
-            if (panel.contains(document.activeElement)) return;
-            if (panel.firstElementChild.outerHTML !== baru.outerHTML) panel.replaceChildren(baru);
-            const {jumlah, terlewat, waktu} = baru.dataset;
-            kartu.querySelector('strong').textContent = jumlah;
-            kartu.lastElementChild.textContent = terlewat+' terlewat'+(waktu ? ' · Rata-rata tunggu '+waktu+' mnt' : '');
-            info.textContent = 'Diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Makassar'})+' WITA';
-        } catch {info.textContent = 'Pembaruan tertunda';}
-        finally {memuat = false;}
-    }
-    setInterval(perbarui, 15000);
-    document.addEventListener('visibilitychange', perbarui);
-})();
-</script>
-@endif
+<script src="/segar.js?v={{ config('tinutuan.versi') }}" data-jeda="20"></script>
 @endsection

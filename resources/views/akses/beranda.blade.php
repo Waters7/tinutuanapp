@@ -2,8 +2,8 @@
 @section('publik','1')
 @section('title', __('Layanan Terpadu'))
 @push('styles')
-<link href="/loket-3d.css" rel="stylesheet">
-<link href="/beranda.css" rel="stylesheet">
+<link href="/loket-3d.css?v={{ config('tinutuan.versi') }}" rel="stylesheet">
+<link href="/beranda.css?v={{ config('tinutuan.versi') }}" rel="stylesheet">
 @endpush
 @section('content')
 @php
@@ -21,10 +21,12 @@ $datang = [
 $status = [
     ['/antrian/cek', 'queue-list', __('Nomor antrian'), __('Posisi dan perkiraan waktu tunggu')],
     ['/booking/status', 'qr-code', __('Booking antrian'), __('QR kedatangan, nomor antrian dan pembatalan')],
+    ['/survei', 'star', __('Survei layanan'), __('Nilai layanan yang baru Anda terima')],
     ['/cctv', 'video-camera', __('Akses CCTV'), __('Ajukan melihat rekaman atau cek pengajuan Anda')],
     ['/legalisir/cek', 'academic-cap', __('Legalisir'), __('Apakah dokumen sudah siap diambil')],
 ];
 $catatan = [
+    [$petugas?->can('kelola tiket sendiri') ? '/tiket?baru=1' : '/bantuan', 'lifebuoy', __('Minta bantuan'), __('Khusus pegawai: scan dokumen atau menelepon dibantu petugas, tanpa login')],
     [$petugas?->can('kelola paket') ? '/panel/terima-paket' : '/terima-paket', 'camera', __('Terima paket'), __('Foto, lokasi kampus dan penerima, tanpa login')],
     ...($boleh((bool) $petugas?->can('kelola surat')) ? [['/panel/surat#catat', 'envelope', __('Catat surat'), __('Surat masuk dan surat keluar')]] : []),
     ...($boleh((bool) $petugas?->hasAnyRole(['resepsionis', 'super_admin'])) ? [['/panel/kunjungan/vip', 'star', __('Tamu VIP'), __('Data tamu, tujuan dan foto')]] : []),
@@ -76,7 +78,7 @@ $catatan = [
             </div>
         </section>
         <section class="petugas">
-            <h2>{{ __('Catatan petugas') }}</h2>
+            <h2>{{ __('Pegawai dan petugas') }}</h2>
             <div class="jajar">
                 @foreach($catatan as [$url, $ikon, $nama, $teks])
                 <a href="{{ $url }}"><x-dynamic-component :component="'heroicon-o-'.$ikon" width="26" aria-hidden="true"/><span><strong>{{ $nama }}</strong>{{ $teks }}</span></a>
@@ -100,5 +102,5 @@ setInterval(()=>document.getElementById('waktu').textContent=formatter.format(ne
     panggung.addEventListener('pointerleave',()=>miring(0,0));
 }
 </script>
-<script src="/gedung-3d.js" defer></script>
+<script src="/gedung-3d.js?v={{ config('tinutuan.versi') }}" defer></script>
 @endsection

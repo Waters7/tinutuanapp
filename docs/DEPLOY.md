@@ -30,7 +30,7 @@ QUEUE_CONNECTION=database
 FILESYSTEM_DISK=local
 ```
 
-Pilih konfigurasi realtime di bawah sebelum membangun aset. Isi `PANADA_URL` dan `PANADA_TOKEN` hanya setelah endpoint dan akses disahkan. Gunakan impor lokal selama layanan belum tersedia. Konfigurasi email awal memakai log. Uji alur pengiriman terpisah bila kampus memerlukan email keluar.
+Pilih konfigurasi realtime di bawah sebelum membangun aset. PANADA, BRUDEL dan Info SPMB dihubungkan dari halaman Integrasi setelah aplikasi berjalan. Gunakan impor lokal selama layanan belum tersedia. Konfigurasi email awal memakai log. Uji alur pengiriman terpisah bila kampus memerlukan email keluar.
 
 ## Instalasi rilis
 
@@ -73,20 +73,37 @@ docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:admin emai
 
 Simpan salinan `/srv/tinutuan/.env` di tempat rahasia kampus. Tanpa `APP_KEY` dan kata sandi di dalamnya, data tidak dapat dipulihkan. Cadangan harian berada di volume `berkas`, jadi salin juga ke penyimpanan lain. Jangan menjalankan `docker compose down -v` karena perintah itu menghapus basis data dan berkas.
 
-### Menghubungkan PANADA
+### Petugas security dan QR pos
 
-1. Di PANADA, buka **Pengaturan → Integrasi Aplikasi** dan buat klien TINUTUAN dengan izin `lulusan.baca`, `agenda.baca` dan `prodi.baca`. Batasi alamat IP ke `172.27.0.0/16` (jaringan kontainer TINUTUAN di server yang sama). Token hanya tampil sekali.
-2. Tambahkan ke `/srv/tinutuan/.env`: `PANADA_URL=https://panada.poltekkes-manado.ac.id` dan `PANADA_TOKEN=` berisi token tersebut. `PANADA_AGENDA_URL` boleh dikosongkan karena alamatnya mengikuti `PANADA_URL`.
-3. Buat ulang kontainer supaya konfigurasi terbaca, lalu isi prodi dan kalender.
+1. Siapkan daftar petugas, satu baris untuk tiap orang dengan susunan `kampus;nama;nomor HP`. Berkas ini berisi data pribadi, jadi simpan di luar folder kode.
+2. Kirim isinya langsung ke perintah di server supaya salinannya tidak tertinggal di sana. Perintah ini aman diulang.
+3. Masuk sebagai kepala keamanan atau super admin, buka **Jadwal jaga**, menu **Petugas**, lalu cetak QR dan tempel lembar tiap kampus di dalam posnya. QR dibuat dari `APP_KEY`, jadi cetak ulang bila kunci itu berubah.
+
+```sh
+cat petugas.csv | ssh -i ~/.ssh/tinutuan_deploy root@ALAMAT_SERVER 'cd /srv/tinutuan/kode && export TINUTUAN_ENV=/srv/tinutuan/.env && docker compose --env-file $TINUTUAN_ENV exec -T web php artisan tinutuan:petugas-security'
+```
+
+### Menghubungkan PANADA, BRUDEL dan Info SPMB
+
+1. Masuk ke TINUTUAN sebagai super admin, buka **Pengaturan**, bagian **Integrasi**, lalu tekan **Isi token** pada aplikasi yang akan dihubungkan.
+2. Buat token bernama TINUTUAN di aplikasi asalnya sesuai tabel. Di PANADA dan Info SPMB, isi kolom alamat IP dengan `172.27.0.0/16` (jaringan kontainer TINUTUAN di server yang sama). Bila jaringannya berubah, isi `TINUTUAN_JARINGAN` supaya petunjuk di halaman Integrasi ikut benar.
+3. Tempel token itu, lalu tekan **Simpan dan hubungkan**. TINUTUAN mencoba token tersebut, menyimpannya, dan langsung mengambil datanya. Setelah itu data diambil setiap jam.
+
+| Aplikasi | Menu di aplikasi asal | Izin |
+| --- | --- | --- |
+| PANADA | Pengaturan, Integrasi Aplikasi | `prodi.baca`, `agenda.baca`, `lulusan.baca` |
+| BRUDEL | Pengelolaan Sistem, Integrasi Aplikasi | `pegawai.baca`, `mahasiswa.baca` |
+| Info SPMB | Integrasi aplikasi | `agenda.read` |
+
+Token disimpan terenkripsi dengan `APP_KEY`. Bila kunci itu diganti, tempel ulang token ketiga aplikasi. Tombol **Hapus token** memutus sambungan tanpa menghapus data yang sudah diambil.
+
+Alamat ketiga aplikasi sudah terisi. Bila alamatnya berubah, isi `PANADA_URL`, `BRUDEL_URL` atau `INFO_SPMB_URL` di `/srv/tinutuan/.env`, lalu buat ulang kontainer. Token juga boleh ditulis di berkas itu sebagai `PANADA_TOKEN`, `BRUDEL_TOKEN` dan `INFO_SPMB_TOKEN`, tetapi token dari halaman Integrasi selalu didahulukan.
 
 ```sh
 cd /srv/tinutuan/kode && export TINUTUAN_ENV=/srv/tinutuan/.env
 docker compose --env-file $TINUTUAN_ENV up -d --wait --force-recreate web antrean penjadwal
-docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:sinkron-prodi
-docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:sinkron-agenda
+docker compose --env-file $TINUTUAN_ENV exec web php artisan tinutuan:sinkron
 ```
-
-Kosongkan `PANADA_TOKEN` dan buat ulang kontainer untuk memutus sambungan. Data yang sudah tersimpan tetap dipakai.
 
 ## VPS tanpa Docker
 
@@ -190,7 +207,7 @@ Periksa jadwal di `routes/console.php` dan keluaran `php artisan schedule:list` 
 | Perintah Artisan | Frekuensi | Pemeriksaan |
 | --- | --- | --- |
 | `tinutuan:tagihan` | Setiap jam | Permohonan sewa yang melewati batas pembayaran dibatalkan. |
-| `tinutuan:sinkron-agenda` | Setiap hari 05.00 WITA | Agenda PANADA dan Info SPMB diperbarui bila alamat API sudah diisi. |
+| `tinutuan:sinkron` | Setiap jam | Data PANADA, BRUDEL dan Info SPMB diperbarui bila tokennya sudah diisi. Hasilnya tampil di Pengaturan bagian Integrasi. |
 | `tinutuan:retensi-foto` | Setiap hari 00.15 WITA | Foto yang melewati satu tahun dibersihkan dengan pengecualian berita acara. |
 | `tinutuan:cadangkan` | Setiap hari 01.00 WITA | Cadangan MySQL masuk ke folder `cadangan/` pada disk privat lokal. Retensi 14 hari. |
 

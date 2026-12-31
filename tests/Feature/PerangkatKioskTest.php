@@ -29,7 +29,20 @@ it('menolak buku tamu di perangkat yang tidak terdaftar, termasuk untuk staf', f
 
     $this->actingAs(User::role('super_admin')->firstOrFail());
     $this->get('/kiosk')->assertForbidden();
-    $this->get('/panel/kunjungan')->assertOk()->assertDontSee('Buka kiosk');
+    $this->get('/panel/kunjungan')->assertOk()->assertDontSee('Buka buku tamu');
+});
+
+it('menyediakan jalan kembali ke buku tamu dari setiap halaman yang dibuka di perangkatnya', function (): void {
+    daftarkanKiosk();
+    $this->get('/booking')->assertOk()->assertDontSee('Kembali ke buku tamu');
+
+    $this->get('/kiosk')->assertOk()->assertDontSee('Kembali ke dasbor');
+    foreach (['/booking', '/booking/status', '/bantuan', '/survei', '/kalender?tab=akademik&kiosk=1'] as $url) {
+        expect(substr_count($this->get($url)->assertOk()->getContent(), 'Kembali ke buku tamu'))->toBe(1, $url);
+    }
+
+    $this->actingAs(User::role('resepsionis')->firstOrFail())->get('/kiosk')->assertOk()->assertSee('Kembali ke Pusat informasi');
+    $this->get('/panel/kunjungan')->assertOk()->assertSee('Buka buku tamu')->assertDontSee('Kembali ke buku tamu');
 });
 
 it('mendaftarkan satu perangkat dengan kode sekali pakai', function (): void {

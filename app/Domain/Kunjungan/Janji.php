@@ -7,7 +7,9 @@ use App\Domain\Kalender\Agenda;
 use App\Domain\Master\JamOperasional;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class Janji
@@ -182,6 +184,72 @@ class Janji
 
             return $b->kode;
         }, 3);
+    }
+
+    /**
+     * Kunjungan yang sudah dikonfirmasi untuk layar buku tamu. Kode booking, nomor telepon dan keperluan tidak ikut
+     * diambil karena layar itu terlihat oleh pengunjung lain.
+     *
+     * @return array{janji: Collection<int, object>, mendatang: bool}
+     */
+    public static function disetujui(bool $mendatang): array
+    {
+        $awal = now('Asia/Makassar')->toImmutable()->startOfDay()->addDays($mendatang ? 1 : 0);
+        $akhir = $mendatang ? $awal->addDays(6)->endOfDay() : $awal->endOfDay();
+        $janji = self::terjadwal($awal, $akhir)->leftJoin('jenis_layanan as j', 'j.id', '=', 'b.jenis_layanan_id')
+            ->addSelect(['t.instansi', DB::raw("coalesce(p.nama, b.tujuan_lain, j.nama, 'Layanan Terpadu') as tujuan")])->get();
+
+        return compact('janji', 'mendatang');
+    }
+
+    /**
+     * Tamu yang akan menemui orang atau unit, untuk layar lobi. Jadwal yang lewat satu jam tidak lagi tampil. Bila hari
+     * ini sudah tidak ada, yang tampil jadwal tujuh hari ke depan. Layar ini dapat dibuka dari luar gedung, sehingga
+     * nama tamu disingkat kecuali pada perangkat terdaftar atau untuk staf.
+     *
+     * @return list<array{tanggal: ?string, jam: string, nama: string, tujuan: string, keadaan: 'disetujui'|'ditunggu'|'datang'}>
+     */
+    public static function menemuiOrang(bool $namaLengkap): array
+    {
+        $kini = now('Asia/Makassar')->toImmutable();
+        $ambil = fn (CarbonImmutable $awal, CarbonImmutable $akhir): Collection => self::terjadwal($awal, $akhir)->whereNull('b.jenis_layanan_id')
+            ->addSelect(DB::raw('coalesce(p.nama, b.tujuan_lain) as tujuan'))->limit(30)->get();
+        $janji = $ambil($kini->subHour()->max($kini->startOfDay()), $kini->endOfDay());
+        $hariIni = $janji->isNotEmpty();
+        if (! $hariIni) {
+            $janji = $ambil($kini->addDay()->startOfDay(), $kini->addDays(7)->endOfDay());
+        }
+
+        return $janji->map(fn (object $b): array => [
+            'tanggal' => $hariIni ? null : Layanan::waktu($b->jadwal, 'D, j M'), 'jam' => Layanan::waktu($b->jadwal),
+            'nama' => $namaLengkap ? $b->nama : self::singkat($b->nama), 'tujuan' => $b->tujuan,
+            'keadaan' => match (true) {
+                $b->status === 'hadir' => 'datang',
+                $b->jadwal <= $kini->utc()->toDateTimeString() => 'ditunggu',
+                default => 'disetujui',
+            },
+        ])->all();
+    }
+
+    /** Kolom awalnya hanya yang aman terlihat pengunjung lain. */
+    private static function terjadwal(CarbonImmutable $awal, CarbonImmutable $akhir): Builder
+    {
+        return DB::table('booking as b')->join('pengunjung as t', 't.id', '=', 'b.pengunjung_id')
+            ->leftJoin('pegawai as p', 'p.id', '=', 'b.pegawai_tujuan_id')
+            ->whereNull('b.deleted_at')->whereIn('b.status', ['disetujui', 'dijadwalkan_ulang', 'hadir'])
+            ->whereRaw('coalesce(b.jadwal_final, b.jadwal_usulan) between ? and ?', [$awal->utc()->toDateTimeString(), $akhir->utc()->toDateTimeString()])
+            ->orderByRaw('coalesce(b.jadwal_final, b.jadwal_usulan)')->orderBy('b.id')
+            ->select([DB::raw('coalesce(b.jadwal_final, b.jadwal_usulan) as jadwal'), 'b.status', 't.nama']);
+    }
+
+    /** Gelar dan nama depan tetap utuh, dua nama berikutnya tinggal hurufnya. Contoh, dr. Rina Sumual menjadi dr. Rina S. */
+    private static function singkat(string $nama): string
+    {
+        $kata = collect(preg_split('/\s+/u', trim(Str::before($nama, ','))));
+        $depan = $kata->search(fn (string $satu): bool => ! str_ends_with($satu, '.'));
+        $depan = $depan === false ? 0 : $depan;
+
+        return $kata->take($depan + 1)->concat($kata->slice($depan + 1, 2)->map(fn (string $satu): string => mb_strtoupper(mb_substr($satu, 0, 1)).'.'))->implode(' ');
     }
 
     public static function hadir(string $kode): Kunjungan

@@ -13,6 +13,7 @@
 <div class="between">
 <h1>Jadwal jaga</h1>
 <div class="row">
+@if($bisaUbah)<a class="btn secondary" href="{{ route('jaga.petugas') }}"><x-heroicon-o-user-group width="17"/>Petugas</a>@endif
 <a class="btn secondary" href="{{ route('jaga.pdf',$tujuan) }}" target="_blank" rel="noopener"><x-heroicon-o-printer width="17"/>Cetak PDF</a>
 <a class="btn secondary" href="{{ route('jaga.excel',$tujuan) }}"><x-heroicon-o-arrow-down-tray width="17"/>Unduh format Excel</a>
 </div>
@@ -41,7 +42,8 @@
 </nav>
 </div>
 
-@if($namaDari)<div class="kosong">Bulan ini belum ada jadwal. Nama petugas diambil dari {{ $namaDari->locale('id')->translatedFormat('F Y') }}, tinggal isi shiftnya.</div>@endif
+@if($bisaUbah && $versi === hash('sha256', '') && ! $belumDisimpan && $daftar->isNotEmpty())<div class="kosong">Bulan ini belum ada jadwal. Nama petugas diambil dari {{ $namaDari ? $namaDari->locale('id')->translatedFormat('F Y') : 'daftar petugas '.$pos->nama }}, tinggal isi shiftnya.</div>@endif
+@if($bisaUbah)<datalist id="nama-petugas">@foreach($petugas as $nama)<option value="{{ $nama }}"></option>@endforeach</datalist>@endif
 
 <form method="post" action="{{ route('jaga.simpan') }}" class="card flow" id="jaga" data-hari="{{ $hari }}" data-batas="{{ \App\Domain\Keamanan\JadwalJaga::BATAS }}" data-aktif="{{ implode('',array_keys($aktif)) }}" data-ubah="{{ (int) $bisaUbah }}" data-baru="{{ (int) $belumDisimpan }}">@csrf
 <input type="hidden" name="pos" value="{{ $pos->id }}"><input type="hidden" name="bulan" value="{{ $tujuan['bulan'] }}"><input type="hidden" name="versi" value="{{ $versi }}">

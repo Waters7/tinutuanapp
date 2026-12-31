@@ -239,7 +239,7 @@
     }
 
     const diam = matchMedia('(prefers-reduced-motion: reduce)');
-    let rasio = 1, tepi = false, arah = [0, 0], tunjuk = [0, 0], buka = 0, waktu = 0, lalu = 0, bingkai = 0, tampak = true, jeda = false;
+    let rasio = 1, tepi = false, arah = [0, 0], tunjuk = [0, 0], buka = 0, waktu = 0, lalu = 0, bingkai = 0, berat = 0, tampak = true, jeda = false;
 
     function ukur() {
         const s = Math.min(devicePixelRatio || 1, 2), k = kanvas.getBoundingClientRect(), gaya = getComputedStyle(kanvas);
@@ -294,6 +294,9 @@
         /* Saat kursor diam, 30 gambar per detik sudah cukup halus. */
         const bergerak = Math.abs(arah[0] - tunjuk[0]) + Math.abs(arah[1] - tunjuk[1]);
         if (lalu && buka >= 1 && bergerak < .01 && t - lalu < 30) return;
+        /* Perangkat yang terus-menerus tertinggal, misalnya TV lobi, cukup menampilkan gedung diam. */
+        berat = lalu && t - lalu > 90 ? berat + 1 : 0;
+        if (berat > 40) { buka = 1; lukis(); tombol ? tombol.click() : jeda = true; return; }
         const dt = Math.min(.05, lalu ? (t - lalu) / 1000 : .016);
         lalu = t;
         waktu += dt;

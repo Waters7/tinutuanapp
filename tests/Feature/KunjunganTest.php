@@ -37,14 +37,14 @@ it('membuat kunjungan, memanggil ulang, lalu mengganti nomor terlewat satu kali'
     $this->assertDatabaseCount('kunjungan', 1);
     $this->assertDatabaseCount('antrian', 2);
     $this->assertDatabaseHas('antrian', ['kode_tampil' => 'L-002', 'pengganti_dari_id' => 1, 'kunjungan_id' => 1]);
-    $this->get(route('panel.loket'))->assertOk()->assertSee('1 menunggu · 0 terlewat')->assertSee('data-terlewat="0"', false);
+    $this->get(route('panel'))->assertOk()->assertSee('1 menunggu · 0 terlewat');
     $this->post('/panel/loket', $suara + ['aksi' => 'berikut', 'nomor' => 1])->assertSessionHasErrors('aksi');
     $this->post('/panel/loket', $suara + ['aksi' => 'berikut'])->assertSessionHasNoErrors();
     $this->post('/panel/loket', $suara + ['aksi' => 'mulai', 'nomor' => 2])->assertSessionHasNoErrors();
     $this->travel(4)->minutes();
     $this->post('/panel/loket', $suara + ['aksi' => 'selesai', 'nomor' => 2])->assertSessionHasNoErrors();
     $this->assertDatabaseHas('antrian', ['kode_tampil' => 'L-002', 'status' => 'selesai']);
-    $this->post('/antrian/survei', ['kode' => $kode, 'nilai' => 5])->assertSessionHasNoErrors();
+    $this->post('/survei', ['kode' => $kode, 'nilai' => 5, 'keramahan' => 5, 'kebersihan' => 4, 'informasi' => 5])->assertSessionHasNoErrors();
     $this->assertDatabaseHas('survei_kepuasan', ['kunjungan_id' => 1, 'nilai' => 5]);
 });
 
@@ -118,10 +118,12 @@ it('membuka kiosk di perangkat terdaftar dan display untuk tamu serta menjaga ak
         'nama' => 'Tamu Merdeka', 'kategori' => 'tamu', 'keperluan' => 'Pertemuan',
     ])->assertSessionHasNoErrors();
     $kode = DB::table('kunjungan')->value('kode');
-    $this->get('/kiosk/kunjungan/'.$kode)->assertOk()->assertSee('Tamu Merdeka');
+    $this->get('/kiosk/kunjungan/'.$kode)->assertOk()->assertSee('Tamu Merdeka')->assertSee('<a class="btn" href="/kiosk">Kembali ke buku tamu</a>', false);
+    $this->get('/kiosk')->assertOk();
+    $this->get('/kiosk/kunjungan/'.$kode)->assertRedirect('/kiosk');
     $this->get('/antrian/cek')->assertOk()->assertSee('href="/kiosk"', false);
     $this->flushSession();
-    $this->get('/kiosk/kunjungan/'.$kode)->assertNotFound();
+    $this->get('/kiosk/kunjungan/'.$kode)->assertRedirect('/kiosk');
     $this->get('/display')->assertOk()->assertSee('Aktifkan suara');
     $this->getJson('/display/status')->assertOk()->assertDontSee('Tamu Merdeka');
     $this->get('/panel/loket')->assertRedirect('/login');
@@ -267,11 +269,11 @@ it('menolak pembatalan booking yang jadwalnya sudah lewat', function (): void {
 
 it('menampilkan komentar survei kepada pengelola tetapi tidak kepada pimpinan', function (): void {
     $kunjungan = Layanan::kunjungi(['nama' => 'Tamu', 'kategori' => 'tamu', 'keperluan' => 'Konsultasi']);
-    $this->post('/antrian/survei', ['kode' => $kunjungan->kode, 'nilai' => 4, 'komentar' => 'Petugas ramah'])->assertSessionHasNoErrors();
+    $this->post('/survei', ['kode' => $kunjungan->kode, 'nilai' => 4, 'keramahan' => 5, 'kebersihan' => 3, 'informasi' => 4, 'komentar' => 'Petugas ramah'])->assertSessionHasNoErrors();
 
     $this->actingAs(User::role('admin_layanan')->firstOrFail())->get('/panel/laporan')->assertOk()->assertSee('Petugas ramah')->assertSee('1 penilaian');
     $this->get('/panel/laporan?tanggal='.now('Asia/Makassar')->subDay()->toDateString())->assertOk()->assertDontSee('Petugas ramah');
-    $this->actingAs(User::role('pimpinan')->firstOrFail())->get('/panel/laporan')->assertOk()->assertDontSee('Petugas ramah')->assertDontSee('Survei kepuasan');
+    $this->actingAs(User::role('pimpinan')->firstOrFail())->get('/panel/laporan')->assertOk()->assertDontSee('Petugas ramah')->assertDontSee('Survei layanan');
 });
 
 it('menyaring kunjungan menurut tanggal WITA', function (): void {
@@ -314,7 +316,7 @@ it('menyaring booking menurut jadwal akhir', function (): void {
 it('menjadwalkan kedatangan layanan terpadu dan memberi nomor antrian saat tiba', function (): void {
     $data = ['nama' => 'Sinta Mamahit', 'kategori' => 'alumni', 'nim' => '2020001', 'keperluan' => 'Legalisir 5 lembar',
         'no_wa' => '081234567890', 'jenis_layanan_id' => 1, 'jadwal_usulan' => Layanan::hari().'T10:00'];
-    $this->get('/booking')->assertOk()->assertSee('Legalisir')->assertSee('Atau bertemu siapa?');
+    $this->get('/booking')->assertOk()->assertSeeInOrder(['Layanan di loket', 'Legalisir', 'Menemui orang atau unit', 'Bertemu siapa?']);
     foreach (range(1, 3) as $urutan) {
         $this->post('/booking', $data)->assertSessionHasNoErrors();
     }
@@ -341,7 +343,7 @@ it('mendahulukan booking yang sudah check-in atas pilihan admin layanan', functi
     $this->actingAs(User::role('admin_layanan')->firstOrFail());
     $isi = ['id' => 1, 'kecepatan' => '0.95'];
     $this->get('/panel/loket?id=1')->assertOk()->assertSeeInOrder(['Booking sudah check-in', 'BL-001', 'Jadwal 10.00', 'Dahulukan']);
-    $this->get(route('panel.loket'))->assertOk()->assertSee('1 booking sudah check-in');
+    $this->get(route('panel'))->assertOk()->assertSee('1 booking sudah check-in');
     $this->post('/panel/loket', $isi + ['aksi' => 'dahulukan', 'lagi' => 1])->assertSessionHasErrors('aksi');
     $this->post('/panel/loket', $isi + ['aksi' => 'dahulukan', 'lagi' => 2])->assertSessionHasNoErrors();
 
@@ -432,7 +434,7 @@ it('tidak menghubungkan nama yang diketik ke data pegawai dan menolak dua urusan
 });
 
 it('mencatat tujuan yang diketik di buku tamu', function (): void {
-    $this->get('/kiosk/daftar/tamu')->assertOk()->assertSee('Bertemu siapa (opsional)');
+    $this->get('/kiosk/daftar/tamu')->assertOk()->assertSee('Bertemu siapa');
     $this->post('/kiosk/kunjungan', ['nama' => 'Tamu uji', 'kategori' => 'tamu', 'keperluan' => 'Rapat', 'tujuan_lain' => 'Wadir III'])->assertSessionHasNoErrors();
     $this->assertDatabaseHas('kunjungan', ['tujuan_lain' => 'Wadir III', 'pegawai_tujuan_id' => null]);
 });

@@ -196,7 +196,23 @@
         }, 500);
     });
 
+    const kinds = [...form.querySelectorAll('[name=maksud]')];
+    const person = el('pegawai');
     let previousService = service?.value ? service.selectedOptions[0].text : '';
+
+    /* Hanya isian yang sesuai pilihan yang tampil dan ikut terkirim. */
+    function setKind() {
+        const kind = kinds.find(input => input.checked)?.value;
+        for (const [name, field] of [['layanan', service], ['bertemu', person]]) {
+            field.closest('label').hidden = field.disabled = name !== kind;
+            field.required = name === kind;
+        }
+        if (kind === 'bertemu' && purpose.value === previousService) purpose.value = previousService = service.value = '';
+    }
+    if (kinds.length) {
+        kinds.forEach(input => input.addEventListener('change', setKind));
+        setKind();
+    }
     service?.addEventListener('change', () => {
         const value = service.value ? service.selectedOptions[0].text : '';
         if (!purpose.value.trim() || purpose.value === previousService) purpose.value = value;
@@ -207,9 +223,10 @@
         el('cek-nama').textContent = name.value;
         el('cek-keperluan').textContent = purpose.value;
         for (const id of ['layanan', 'pegawai']) {
-            const field = id === 'layanan' ? service : el('pegawai');
-            el('data-'+id).hidden = !field?.value;
-            el('cek-'+id).textContent = field?.value ? (field.selectedOptions?.[0].text ?? field.value.trim()) : '';
+            const field = id === 'layanan' ? service : person;
+            const filled = !!field?.value && !field.disabled;
+            el('data-'+id).hidden = !filled;
+            el('cek-'+id).textContent = filled ? (field.selectedOptions?.[0].text ?? field.value.trim()) : '';
         }
         showPreview();
     }

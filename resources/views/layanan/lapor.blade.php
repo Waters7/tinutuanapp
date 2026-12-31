@@ -9,7 +9,7 @@
 <div class="between"><div class="logo"><img src="/brand/logo.png" alt="Kemenkes Poltekkes Manado"></div><span class="pos">{{ $pos->nama??'Pos keamanan' }}</span></div>
 @include('layouts.tanda', ['putih' => true, 'tinggi' => '26px'])
 <h1>Lapor kejadian</h1>
-<span>Masuk dengan PIN pos jaga · tanpa akun</span>
+<span>@if($akun)Dicatat atas nama {{ $akun->name }}. <a href="/panel" style="color:#f7d48b">Kembali ke dasbor</a>@else Masuk dengan PIN pos jaga, tanpa akun @endif</span>
 </header>
 @if(!$pos)
 <form method="post" action="/lapor/pin" class="flow">@csrf
@@ -21,8 +21,10 @@
 </form>
 @else
 <form method="post" action="/lapor" enctype="multipart/form-data" class="flow">@csrf
+@unless($akun)
 <label>Petugas jaga<input name="nama_petugas" id="nama-petugas" required maxlength="100" autocomplete="name" value="{{ old('nama_petugas',$daftar->count()===1?$daftar->first():'') }}" placeholder="Tulis nama Anda"></label>
-@if($daftar->count()>1)<div><small>Yang bertugas sekarang menurut jadwal:</small><div class="tabs" style="margin-top:6px">@foreach($daftar as $nama)<button type="button" class="nama-jaga">{{ $nama }}</button>@endforeach</div></div>@endif
+@if($daftar->count()>1 || $petugas->isNotEmpty())<div><small>{{ $petugas->isEmpty() ? 'Yang bertugas sekarang menurut jadwal:' : 'Pilih nama Anda:' }}</small><div class="tabs" style="margin-top:6px">@foreach($petugas->isEmpty() ? $daftar : $petugas as $nama)<button type="button" class="nama-jaga">{{ $nama }}</button>@endforeach</div></div>@endif
+@endunless
 <strong>Jenis kejadian</strong><div class="tiga" style="grid-template-columns:1fr 1fr">
 @foreach(\App\Domain\Keamanan\Laporan::KATEGORI as $id=>$label)
 <label class="pilihan"><input type="radio" name="kategori" value="{{ $id }}" @checked(old('kategori')===$id) required>{{ $label }}</label>
@@ -57,7 +59,7 @@
 <label>NIM / nama pihak terlibat (opsional)<input name="pihak_terlibat" value="{{ old('pihak_terlibat') }}"></label>
 <div class="sticky"><button class="btn">Kirim laporan</button><small style="text-align:center;margin-top:8px">Kejadian berat otomatis dibuatkan draf berita acara</small></div>
 </form>
-<form method="post" action="/lapor/keluar" style="padding:16px">@csrf<button class="btn secondary">Keluar dari pos</button></form>
+@unless($akun)<form method="post" action="/lapor/keluar" style="padding:16px">@csrf<button class="btn secondary">Keluar dari pos</button></form>@endunless
 @push('scripts')
 <script>
 {

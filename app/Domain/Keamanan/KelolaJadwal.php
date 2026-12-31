@@ -28,7 +28,9 @@ class KelolaJadwal
                 ->map(fn (array $baris): JadwalJaga => new JadwalJaga(['nama' => (string) ($baris['nama'] ?? ''), 'pola' => (string) ($baris['pola'] ?? '')]))->values();
         } elseif ($bisaUbah && $daftar->isEmpty()) {
             $lama = JadwalJaga::where('pos_jaga_id', $pos->id)->where('bulan', '<', $bulan->format('Y-m'))->max('bulan');
-            $daftar = $lama ? JadwalJaga::daftar($pos->id, $lama)->map(fn (JadwalJaga $baris): JadwalJaga => new JadwalJaga(['nama' => $baris->nama, 'pola' => ''])) : $daftar;
+            $daftar = ($lama ? JadwalJaga::daftar($pos->id, $lama)->pluck('nama') : collect())->merge(PetugasJaga::namaDi($pos->id))
+                ->unique(fn (string $nama): string => mb_strtolower($nama))->take(JadwalJaga::BATAS)->values()
+                ->map(fn (string $nama): JadwalJaga => new JadwalJaga(['nama' => $nama, 'pola' => '']));
         }
         $sekarang = now('Asia/Makassar')->toImmutable();
 
@@ -36,6 +38,7 @@ class KelolaJadwal
             'pos' => $pos, 'bulan' => $bulan, 'semuaPos' => $semuaPos, 'daftar' => $daftar, 'versi' => $versi, 'bisaUbah' => $bisaUbah,
             'namaDari' => $lama ? CarbonImmutable::createFromFormat('!Y-m', $lama) : null, 'belumDisimpan' => $bisaUbah && is_array(old('baris')),
             'shift' => ShiftJaga::semua(), 'sekarang' => $sekarang,
+            'petugas' => $bisaUbah ? PetugasJaga::namaDi($pos->id) : collect(),
             'berlangsung' => ShiftJaga::berlangsung($sekarang), 'bertugas' => JadwalJaga::bertugas($sekarang),
         ]);
     }
@@ -109,7 +112,8 @@ class KelolaJadwal
     {
         $data = $request->validate(['pos' => 'nullable|integer', 'bulan' => 'nullable|date_format:Y-m|after_or_equal:2020-01|before_or_equal:2100-12']);
         $semua = DB::table('pos_jaga')->where('aktif', true)->orderBy('id')->get(['id', 'nama']);
-        $pos = isset($data['pos']) ? $semua->firstWhere('id', (int) $data['pos']) : $semua->first();
+        $pos = isset($data['pos']) ? $semua->firstWhere('id', (int) $data['pos'])
+            : ($semua->firstWhere('id', PetugasJaga::where('user_id', $request->user()->id)->value('pos_jaga_id')) ?? $semua->first());
         abort_unless($pos, 404, 'Pos jaga tidak ditemukan.');
 
         return [$pos, CarbonImmutable::createFromFormat('!Y-m', $data['bulan'] ?? now('Asia/Makassar')->format('Y-m')), $semua];

@@ -50,8 +50,8 @@ it('membaca QR peminjaman untuk petugas tanpa mengubah status aset', function ()
 it('menyediakan pemindai kamera pada cek antrian dan panel aset', function (): void {
     $this->seed();
 
-    $this->get('/antrian/cek')->assertOk()->assertSee('src="/qr-baca.js"', false)
+    $this->get('/antrian/cek')->assertOk()->assertSee('src="/qr-baca.js?', false)
         ->assertSee('Pindai QR dengan kamera')->assertSee('Baca foto QR');
     $this->actingAs(User::role('admin_umum')->firstOrFail())->get('/panel/peminjaman')
-        ->assertOk()->assertSeeInOrder(['src="/qr-baca.js"', 'src="/aset-pindai.js"'], false);
+        ->assertOk()->assertSeeInOrder(['src="/qr-baca.js?', 'src="/aset-pindai.js?'], false);
 });

@@ -43,8 +43,8 @@
     <p class="muted" id="pesan-pindai" role="status" hidden></p>
 </section>
 @push('scripts')
-<script src="/qr-baca.js"></script>
-<script src="/aset-pindai.js"></script>
+<script src="/qr-baca.js?v={{ config('tinutuan.versi') }}"></script>
+<script src="/aset-pindai.js?v={{ config('tinutuan.versi') }}"></script>
 @endpush
 @endif
 @if(request()->has('kode'))

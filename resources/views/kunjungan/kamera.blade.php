@@ -13,7 +13,7 @@ $diKiosk = request()->is('kiosk/*') || session('mode_kiosk');
 <button type="button" class="btn secondary" id="ganti-kamera" hidden>Ganti kamera</button>
 @include('kunjungan.unggah-qr')
 <p class="tiny" role="status" id="petunjuk"></p>
-<script src="/qr-baca.js"></script>
+<script src="/qr-baca.js?v={{ config('tinutuan.versi') }}"></script>
 <script>
 const video=document.getElementById('kamera'),bidik=document.getElementById('bidik'),pesan=document.getElementById('petunjuk'),baca=document.getElementById('baca'),ganti=document.getElementById('ganti-kamera'),input=document.getElementById('kode');
 const jalurQr=@js($tujuanQr === 'booking' ? '/booking/status' : '/antrian/cek'), namaQr=@js($tujuanQr === 'booking' ? 'QR booking' : 'QR kunjungan'), arahKamera=@js($diKiosk ? 'user' : 'environment');

@@ -4,6 +4,7 @@ namespace App\Domain\Integrasi;
 
 use App\Domain\Master\MahasiswaAlumni;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Http;
 
 final class PanadaClient implements SumberDataLulusan
 {
-    public function __construct(private ImporExcelLulusan $lokal) {}
+    public function __construct(private ImporExcelLulusan $lokal, private TokenSambungan $token) {}
 
     public function cari(string $nim): ?object
     {
@@ -27,7 +28,13 @@ final class PanadaClient implements SumberDataLulusan
 
     public function tersedia(): bool
     {
-        return filled(config('tinutuan.panada')) && filled(config('tinutuan.token'));
+        return filled(config('tinutuan.panada')) && filled($this->token());
+    }
+
+    public function permintaan(int $sambung, int $tunggu): PendingRequest
+    {
+        return Http::baseUrl(rtrim((string) config('tinutuan.panada'), '/'))->acceptJson()->withToken((string) $this->token())
+            ->withoutRedirecting()->connectTimeout($sambung)->timeout($tunggu);
     }
 
     /**
@@ -43,6 +50,11 @@ final class PanadaClient implements SumberDataLulusan
         }
 
         return $kode.(($prodi['kelas'] ?? null) === 'RPL' ? '-RPL' : '');
+    }
+
+    private function token(): ?string
+    {
+        return $this->token->ambil('panada') ?? config('tinutuan.token');
     }
 
     /**
@@ -61,8 +73,7 @@ final class PanadaClient implements SumberDataLulusan
         $data = [];
         $detik = 60;
         try {
-            $respons = Http::acceptJson()->withToken(config('tinutuan.token'))->withoutRedirecting()->connectTimeout(1)->timeout(3)
-                ->get(rtrim(config('tinutuan.panada'), '/').'/api/v1/lulusan/'.$nim);
+            $respons = $this->permintaan(1, 3)->get('/api/v1/lulusan/'.$nim);
             $isi = $respons->json('data');
             if ($respons->notFound()) {
                 $detik = 600;

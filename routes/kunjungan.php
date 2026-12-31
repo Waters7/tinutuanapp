@@ -5,7 +5,9 @@ use App\Domain\Kunjungan\Janji;
 use App\Domain\Kunjungan\Kunjungan;
 use App\Domain\Kunjungan\Layanan;
 use App\Domain\Kunjungan\PanelKunjungan;
+use App\Domain\Kunjungan\PusatInformasi;
 use App\Domain\Kunjungan\Rekap;
+use App\Domain\Kunjungan\Survei;
 use App\Domain\Laporan\DashboardEksekutif;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -27,6 +29,18 @@ RateLimiter::for('booking-publik', fn (Request $r) => [
 RateLimiter::for('cctv-publik', fn (Request $r) => [
     Limit::perHour(5)->by('sesi:'.$r->session()->getId()),
     Limit::perHour(60)->by('ip:'.$r->ip()),
+]);
+RateLimiter::for('bantuan-publik', fn (Request $r) => [
+    Limit::perHour(10)->by('sesi:'.$r->session()->getId()),
+    Limit::perHour(100)->by('ip:'.$r->ip()),
+]);
+RateLimiter::for('masuk-security', fn (Request $r) => [
+    Limit::perMinute(6)->by('sesi:'.$r->session()->getId()),
+    Limit::perMinute(30)->by('ip:'.$r->ip()),
+]);
+RateLimiter::for('survei-publik', fn (Request $r) => [
+    Limit::perMinute(10)->by('sesi:'.$r->session()->getId()),
+    Limit::perMinute(60)->by('ip:'.$r->ip()),
 ]);
 RateLimiter::for('jadwal-booking', fn (Request $r) => [
     Limit::perMinute(40)->by('sesi:'.$r->session()->getId()),
@@ -71,13 +85,18 @@ Route::middleware(['throttle:kiosk-kunjungan', 'perangkat'])->prefix('kiosk')->g
         return redirect('/kiosk/kunjungan/'.$k->kode);
     });
     Route::get('/kunjungan/{kode}', function (string $kode) {
-        abort_unless(session('kunjungan_terakhir') === $kode, 404);
+        if (session('kunjungan_terakhir') !== $kode) {
+            return redirect('/kiosk');
+        }
         $k = Kunjungan::where('kode', $kode)->firstOrFail();
 
         return response()->view('kunjungan.hasil', Layanan::posisi($k) + [
             'orang' => DB::table('pengunjung')->find($k->pengunjung_id, ['nama', 'kategori']),
+            'tujuan' => $k->tujuan_lain ?? DB::table('pegawai')->where('id', $k->pegawai_tujuan_id)->value('nama'),
         ])->header('Cache-Control', 'no-store');
     });
+    Route::get('/disetujui', fn (Request $r) => response()->view('kunjungan.disetujui', Janji::disetujui($r->query('waktu') === 'mendatang'))
+        ->header('Cache-Control', 'no-store'))->name('kiosk.disetujui');
     Route::get('/booking', fn () => view('kunjungan.pindai'));
     Route::post('/booking', function (Request $r) {
         $r->validate(['kode' => 'required|string|max:60']);
@@ -101,17 +120,8 @@ Route::post('/antrian/ulang', function (Request $r) {
 
     return redirect('/antrian/cek?kode='.urlencode($r->kode))->with('pesan', 'Nomor baru berhasil diambil.');
 })->middleware('throttle:10,1,ulang-antrian');
-Route::post('/antrian/survei', function (Request $r) {
-    $r->validate(['kode' => 'required|string|max:60', 'nilai' => 'required|integer|between:1,5', 'komentar' => 'nullable|string|max:255']);
-    $k = Kunjungan::where('kode', $r->kode)->firstOrFail();
-    $ada = DB::table('antrian')->where('kunjungan_id', $k->id)->where('status', '!=', 'selesai')->exists();
-    abort_if($ada && ! $k->waktu_keluar, 422);
-    DB::table('survei_kepuasan')->insertOrIgnore([
-        'kunjungan_id' => $k->id, 'nilai' => $r->nilai, 'komentar' => $r->komentar, 'created_at' => now('UTC'), 'updated_at' => now('UTC'),
-    ]);
-
-    return back()->with('pesan', 'Terima kasih atas penilaian Anda.');
-})->middleware('throttle:10,1,survei');
+Route::get('/survei', [Survei::class, 'form'])->name('survei');
+Route::post('/survei', [Survei::class, 'kirim'])->middleware('throttle:survei-publik')->name('survei.kirim');
 
 Route::get('/booking', fn () => view('kunjungan.booking', [
     'layanan' => Janji::layanan()->orderBy('id')->get(['id', 'nama']),
@@ -162,6 +172,7 @@ Route::middleware('throttle:display-publik')->group(function () {
 });
 
 Route::prefix('panel')->middleware('auth')->group(function () {
+    Route::get('/survei-qr', [Survei::class, 'poster'])->name('survei.poster');
     Route::middleware('role:petugas_loket|admin_layanan|super_admin')->group(function () {
         Route::get('/loket', [PanelKunjungan::class, 'loket'])->name('loket');
         Route::post('/loket', [PanelKunjungan::class, 'panggil']);
@@ -185,6 +196,8 @@ Route::prefix('panel')->middleware('auth')->group(function () {
     })->middleware('role:admin_layanan|super_admin')->name('booking.keputusan');
     Route::get('/kunjungan', [PanelKunjungan::class, 'kunjungan'])->middleware('role:admin_layanan|super_admin|resepsionis|ketua_tim')->name('kunjungan.panel');
     Route::middleware('role:super_admin|resepsionis')->group(function () {
+        Route::get('/informasi', PusatInformasi::class)->name('informasi');
+        Route::post('/informasi/datang/{id}', [PusatInformasi::class, 'datang'])->whereNumber('id')->name('informasi.datang');
         Route::post('/kunjungan/{id}/keluar', function (int $id) {
             $kode = Layanan::keluar($id);
 

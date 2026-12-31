@@ -2,14 +2,23 @@
 @section('title','Booking antrian')
 @push('styles')
 <style>
-.pilihan{display:grid;gap:10px}
-.pilihan label{display:flex;gap:12px;align-items:center;border:1.5px solid #E4E9E5;border-radius:16px;background:white;padding:14px}
-.pilihan label:has(input:checked){border-color:#1F6B4A;box-shadow:inset 0 0 0 1px #1F6B4A}
-.pilihan b{display:grid;place-items:center;width:48px;height:48px;flex:none;background:#E8F1EC;color:#1F6B4A;border-radius:14px}
-.pilihan span{overflow-wrap:anywhere}
-.pilihan label:has(input:checked) b{background:#1F6B4A;color:#fff}
-.pilihan input{margin-left:auto;accent-color:#1F6B4A}
-.pilihan small{display:block;font-weight:500;color:#55655D}
+.urusan{display:grid;gap:12px}
+.urusan>div{border:1.5px solid #C9D3CC;border-radius:18px;background:#fff}
+.urusan>.dipilih{border-color:#1F6B4A;box-shadow:inset 0 0 0 1px #1F6B4A}
+.urusan .maksud{display:flex;gap:14px;align-items:center;padding:16px;font-weight:500;line-height:1.35;color:#55655D}
+.urusan .maksud strong{display:block;font-size:18px;color:#14211B}
+.urusan .maksud b{display:grid;place-items:center;width:48px;height:48px;flex:none;background:#E8F1EC;color:#1F6B4A;border-radius:14px}
+.urusan .dipilih b{background:#1F6B4A;color:#fff}
+.urusan .maksud input{width:22px;height:22px;flex:none;margin:0 0 0 auto;accent-color:#1F6B4A}
+#booking .rincian{margin:0 16px;padding:14px 0 16px;border-top:1px solid #E4E9E5}
+#booking .rincian legend{float:left;width:100%}
+#booking .rincian legend+div{clear:both}
+.layanan{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.layanan label{position:relative}
+.layanan input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.layanan span{display:grid;place-items:center;height:100%;min-height:52px;padding:8px 10px;border:1.5px solid #B9C6BE;border-radius:12px;text-align:center;overflow-wrap:anywhere}
+.layanan input:checked+span{background:#1F6B4A;border-color:#1F6B4A;color:#fff}
+.layanan input:focus-visible+span{outline:3px solid #F2B33D;outline-offset:3px}
 #hari,#jam{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #jam{grid-template-columns:repeat(3,1fr)}
 #hari button,#jam button{padding:10px 3px;font-size:14px;font-weight:700;min-height:48px}
@@ -31,8 +40,6 @@
 #kategori input{position:absolute;width:1px;height:1px;opacity:0}
 #kategori label:has(:checked){background:#14211b;color:#fff;border-color:#14211b}
 #kategori label:focus-within{outline:3px solid #f2b33d;outline-offset:2px}
-#bertemu input{margin-top:6px}
-#bertemu small{display:block;margin-top:6px;font-weight:500;color:#55655D}
 #booking :is(input:not([type=radio]),textarea){font-size:16px}
 #booking .tiny{line-height:1.45}
 </style>
@@ -47,31 +54,47 @@
             <span class="brand">@include('layouts.tanda')</span>
         </div>
         <div id="tahapan" hidden>
-            <p class="tiny">Booking antrian, langkah <span id="langkah">1</span> dari 3</p>
+            <p class="tiny">Booking, langkah <span id="langkah">1</span> dari 3</p>
             <div class="progress"><span class="on"></span><span></span><span></span></div>
         </div>
     </header>
     <main>
         <section id="s1" class="stack">
-            <h1>Datang untuk urusan apa?</h1>
-            <fieldset class="pilihan">
-                <legend>Layanan Terpadu</legend>
-                @forelse($layanan as $l)
-                <label>
-                    <b>{{ mb_substr($l->nama,0,1) }}</b>
-                    <span>{{ $l->nama }}<small>Nomor antrian diberikan saat Anda tiba</small></span>
-                    <input type="radio" name="jenis_layanan_id" value="{{ $l->id }}" data-jadwal="{{ route('booking.jadwal.layanan', $l->id) }}"
-                            data-nama="Layanan {{ $l->nama }}" @checked(old('jenis_layanan_id')==$l->id)>
-                </label>
-                @empty
-                <p>Belum ada loket yang dibuka untuk booking.</p>
-                @endforelse
-            </fieldset>
-            <label id="bertemu">Atau bertemu siapa?
-                <input name="tujuan_lain" id="tujuan-lain" maxlength="150" autocomplete="off" value="{{ old('tujuan_lain') }}"
-                       placeholder="Tulis nama, jabatan, atau unit" data-jadwal="{{ route('booking.jadwal.umum') }}">
-                <small class="tiny">Permintaan bertemu dikonfirmasi lebih dulu oleh admin.</small>
-            </label>
+            <h1 id="judul-urusan">Datang untuk urusan apa?</h1>
+            @php($maksud = old('maksud') ?? (old('tujuan_lain') ? 'bertemu' : (old('jenis_layanan_id') ? 'layanan' : null)))
+            <div class="urusan" role="group" aria-labelledby="judul-urusan">
+                <div>
+                    <label class="maksud">
+                        <b><x-heroicon-o-ticket width="26" aria-hidden="true"/></b>
+                        <span><strong>Layanan di loket</strong>{{ $layanan->isEmpty() ? 'Belum ada loket yang dibuka untuk booking' : 'Nomor antrian diberikan saat Anda tiba' }}</span>
+                        <input type="radio" name="maksud" value="layanan" @checked($maksud === 'layanan') @disabled($layanan->isEmpty())>
+                    </label>
+                    @if($layanan->isNotEmpty())
+                    <fieldset class="rincian">
+                        <legend>Pilih layanan</legend>
+                        <div class="layanan">
+                            @foreach($layanan as $l)
+                            <label><input type="radio" name="jenis_layanan_id" value="{{ $l->id }}" data-jadwal="{{ route('booking.jadwal.layanan', $l->id) }}"
+                                          data-nama="Layanan {{ $l->nama }}" @checked(old('jenis_layanan_id')==$l->id)><span>{{ $l->nama }}</span></label>
+                            @endforeach
+                        </div>
+                    </fieldset>
+                    @endif
+                </div>
+                <div>
+                    <label class="maksud">
+                        <b><x-heroicon-o-user width="26" aria-hidden="true"/></b>
+                        <span><strong>Menemui orang atau unit</strong>Dikonfirmasi admin lebih dulu, tanpa nomor antrian</span>
+                        <input type="radio" name="maksud" value="bertemu" @checked($maksud === 'bertemu')>
+                    </label>
+                    <fieldset class="rincian">
+                        <label>Bertemu siapa?
+                            <input name="tujuan_lain" id="tujuan-lain" maxlength="150" autocomplete="off" value="{{ old('tujuan_lain') }}"
+                                   placeholder="Tulis nama, jabatan, atau unit" data-jadwal="{{ route('booking.jadwal.umum') }}">
+                        </label>
+                    </fieldset>
+                </div>
+            </div>
             <a href="{{ route('booking.status') }}">Sudah punya kode? Cek status booking</a>
         </section>
         <section id="s2" class="stack">
@@ -126,26 +149,32 @@ const form = el('booking'), next = el('next'), ringkas = el('ringkas'), jadwal =
 let langkah = 1, tujuan, permintaan = 0;
 
 const ketikan = el('tujuan-lain');
+let kategoriDipilih = @js(old('kategori') !== null);
 
+/* Hanya isian milik urusan yang dipilih yang tampil dan ikut terkirim. */
 function pilihTujuan() {
-    const pilihan = form.querySelector('.pilihan input:checked') || (ketikan.value.trim() ? ketikan : null);
+    const maksud = form.elements.maksud.value;
+    for (const satu of form.querySelectorAll('.urusan > div')) {
+        const dipilih = satu.querySelector('[name=maksud]').checked;
+        const rincian = satu.querySelector('.rincian');
+        satu.classList.toggle('dipilih', dipilih);
+        if (rincian) rincian.hidden = rincian.disabled = !dipilih;
+    }
+    const pilihan = maksud === 'layanan' ? form.querySelector('[name=jenis_layanan_id]:checked') : maksud && ketikan.value.trim() ? ketikan : null;
     if (tujuan && tujuan !== pilihan) jadwal.value = '';
     tujuan = pilihan;
     ketikan.dataset.nama = 'Bertemu ' + ketikan.value.trim();
     next.disabled = !tujuan;
-    ringkas.textContent = tujuan?.dataset.nama || '';
-    el('tujuan').textContent = ringkas.textContent;
-    el('pegawai').textContent = ringkas.textContent;
+    el('tujuan').textContent = el('pegawai').textContent = tujuan?.dataset.nama || '';
+    ringkas.textContent = tujuan?.dataset.nama
+        || {layanan: 'Pilih salah satu layanan di atas', bertemu: 'Tulis siapa yang ingin Anda temui'}[maksud] || 'Pilih salah satu urusan di atas';
+    form.elements.keperluan.placeholder = maksud === 'bertemu' ? 'Contoh, membahas kerja sama praktik' : 'Contoh, legalisir ijazah 5 lembar';
+    if (maksud && !kategoriDipilih) {
+        form.elements.kategori.value = maksud === 'bertemu' ? 'tamu' : 'alumni';
+        kategori();
+    }
 }
-const pilihanTujuan = document.querySelectorAll('.pilihan input');
-pilihanTujuan.forEach(input => input.onchange = () => {
-    ketikan.value = '';
-    pilihTujuan();
-});
-ketikan.oninput = () => {
-    if (ketikan.value.trim()) pilihanTujuan.forEach(input => { input.checked = false; });
-    pilihTujuan();
-};
+form.querySelector('.urusan').oninput = pilihTujuan;
 
 function tombol(wadah, teks, tersedia, pilih) {
     const b = document.createElement('button');
@@ -247,7 +276,10 @@ function kategori() {
         input.required = nama === 'nim' && aktif === nama;
     }
 }
-el('kategori').onchange = kategori;
+el('kategori').onchange = () => {
+    kategoriDipilih = true;
+    kategori();
+};
 el('back').onclick = () => tampil(langkah - 1);
 el('ulang').onclick = () => muatJadwal();
 form.onsubmit = event => {

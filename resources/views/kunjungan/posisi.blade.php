@@ -27,13 +27,10 @@
 @if($dinilai)
 <p>Penilaian Anda telah diterima.</p>
 @else
-<form action="/antrian/survei" method="post" class="stack">@csrf
+<form action="{{ route('survei.kirim') }}" method="post" class="stack">@csrf
     <input type="hidden" name="kode" value="{{ $kunjungan->kode }}">
     <h2>Bagaimana layanan kami?</h2>
-    <div class="row between">@foreach(range(1,5) as $n)<label><input type="radio" name="nilai" value="{{ $n }}" required> {{ $n }}</label>@endforeach</div>
-    <p class="tiny">1 sangat tidak puas · 5 sangat puas</p>
-    <label>Komentar (opsional)<textarea maxlength="255" name="komentar"></textarea></label>
-    <button class="btn">Kirim penilaian</button>
+    @include('kunjungan.form-survei')
 </form>
 @endif
 @endif
