@@ -23,14 +23,14 @@ final class BrudelClient
     /**
      * Hasil pencarian disimpan 10 menit. Gangguan sambungan hanya diingat 1 menit agar BRUDEL segera dicoba lagi.
      *
-     * @return array{nama: string, prodi: ?string}|array{}
+     * @return array{nama: string, prodi: ?string, aktif: bool}|array{}
      */
     public function mahasiswa(string $nim): array
     {
         if (! $this->tersedia() || ! preg_match('/^[0-9]{5,20}$/D', $nim)) {
             return [];
         }
-        $kunci = 'brudel:'.hash('sha256', $nim);
+        $kunci = 'brudel-mahasiswa:'.hash('sha256', $nim);
         $tersimpan = Cache::get($kunci);
         if (is_array($tersimpan)) {
             return $tersimpan;
@@ -43,7 +43,7 @@ final class BrudelClient
                 $detik = 600;
             } elseif ($respons->successful() && is_array($isi) && (string) ($isi['nim'] ?? '') === $nim && filled($isi['nama'] ?? null)) {
                 $detik = 600;
-                $data = ($isi['aktif'] ?? false) === true ? ['nama' => mb_substr((string) $isi['nama'], 0, 255), 'prodi' => data_get($isi, 'prodi.nama')] : [];
+                $data = ['nama' => mb_substr((string) $isi['nama'], 0, 255), 'prodi' => data_get($isi, 'prodi.nama'), 'aktif' => ($isi['aktif'] ?? false) === true];
             }
         } catch (ConnectionException) {
         }

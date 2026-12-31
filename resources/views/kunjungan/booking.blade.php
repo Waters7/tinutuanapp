@@ -90,7 +90,7 @@
                     <fieldset class="rincian">
                         <label>Bertemu siapa?
                             <input name="tujuan_lain" id="tujuan-lain" maxlength="150" autocomplete="off" value="{{ old('tujuan_lain') }}"
-                                   placeholder="Tulis nama, jabatan, atau unit" data-jadwal="{{ route('booking.jadwal.umum') }}">
+                                   placeholder="Tulis nama, jabatan, atau unit" data-jadwal="{{ route('booking.jadwal.umum') }}" data-saran="{{ route('saran.pegawai') }}">
                         </label>
                     </fieldset>
                 </div>
@@ -301,4 +301,5 @@ kategori();
 tampil(1);
 if (tujuan && jadwal.value) tampil(2, @js(!$errors->has('jadwal_usulan')));
 </script>
+<script src="/saran-pegawai.js?v={{ config('tinutuan.versi') }}"></script>
 @endsection

@@ -31,6 +31,33 @@ it('mencari mahasiswa aktif di BRUDEL hanya bila belum tercatat', function (): v
     Http::assertSent(fn (Request $r): bool => $r->hasHeader('Authorization', 'Bearer uji'));
 });
 
+it('mencocokkan nama prodi SIAKAD dengan prodi resmi PANADA', function (string $nama, ?string $kode): void {
+    DB::table('prodi')->delete();
+    foreach ([
+        '13411' => 'Program Studi Gizi Program Diploma Tiga', '13311' => 'Program Studi Gizi dan Dietetika Program Sarjana Terapan',
+        '13311-RPL' => 'Program Studi Gizi dan Dietetika Program Sarjana Terapan (RPL)', '15301-RPL' => 'Program Studi Kebidanan Program Sarjana Terapan (RPL)',
+        '14301' => 'Program Studi Keperawatan Program Sarjana Terapan', '14401' => 'Program Studi Keperawatan Program Diploma Tiga',
+        '14901' => 'Program Studi Pendidikan Profesi Ners Program Profesi',
+    ] as $resmi => $judul) {
+        DB::table('prodi')->insert(['kode' => $resmi, 'nama' => $judul, 'jurusan_kode' => 'GZ']);
+    }
+    Http::fake(['brudel.test/*' => Http::response(['data' => ['nim' => '711430126001', 'nama' => 'Mahasiswa Baru', 'prodi' => ['nama' => $nama, 'jurusan' => null], 'aktif' => true]])]);
+
+    expect(lulusan('711430126001'))->nama->toBe('Mahasiswa Baru')->prodi_kode->toBe($kode);
+})->with([
+    ['D-III Gizi', '13411'], ['D-IV Gizi dan Dietetika', '13311'], ['D-IV Gizi dan Dietetika (RPL)', '13311-RPL'], ['D-IV Sarjana Terapan Kebidanan', '15301-RPL'],
+    ['D-III Keperawatan', '14401'], ['D-IV Keperawatan + Profesi Ners', '14301'], ['Pendidikan Profesi Ners', '14901'], ['D-III Prodi Lama', null], ['', null],
+]);
+
+it('melengkapi prodi yang kosong dan menyebut mahasiswa yang sudah tidak aktif', function (): void {
+    DB::table('mahasiswa_alumni')->insert(['nim' => '711430126001', 'nama' => 'Mahasiswa Lama', 'status' => 'aktif', 'prodi_kode' => null]);
+    $prodi = DB::table('prodi')->first(['kode', 'nama']);
+    Http::fake(['brudel.test/*' => Http::response(['data' => ['nim' => '711430126001', 'nama' => 'Mahasiswa Lama', 'prodi' => ['nama' => $prodi->nama], 'aktif' => false]])]);
+
+    expect(lulusan('711430126001'))->status->toBe('tidak aktif')->prodi->toBe($prodi->nama);
+    $this->assertDatabaseHas('mahasiswa_alumni', ['nim' => '711430126001', 'status' => 'aktif', 'prodi_kode' => $prodi->kode]);
+});
+
 it('tetap melayani pencarian NIM saat BRUDEL terputus', function (): void {
     Http::fake(['brudel.test/*' => Http::failedConnection()]);
 
@@ -54,8 +81,8 @@ it('menyamakan pegawai dari semua halaman BRUDEL tanpa menghapus data milik TINU
         ->and((bool) $lama->is_security)->toBeTrue()->and((bool) $lama->aktif)->toBeFalse()->and(Pegawai::count())->toBe($semula + 1);
 });
 
-it('mencocokkan nama unit yang ditulis berbeda di BRUDEL', function (string $unit, ?string $kode): void {
-    Http::fake(['brudel.test/*' => Http::response(['data' => [($this->pegawai)('199001012020011001', ['unit' => $unit])], 'berikutnya' => null])]);
+it('mencocokkan nama unit yang ditulis berbeda di BRUDEL', function (?string $unit, ?string $kode, string $jabatan = 'Lektor'): void {
+    Http::fake(['brudel.test/*' => Http::response(['data' => [($this->pegawai)('199001012020011001', compact('unit', 'jabatan'))], 'berikutnya' => null])]);
 
     $this->artisan('tinutuan:sinkron')->assertSuccessful();
 
@@ -65,6 +92,9 @@ it('mencocokkan nama unit yang ditulis berbeda di BRUDEL', function (string $uni
     'tanpa kata jurusan' => ['Keperawatan', 'KP'],
     'nama lengkap jurusan' => ['Gizi dan Dietetika', 'GZ'],
     'bukan jurusan' => ['Bagian Umum', 'UM'],
+    'pegawai di luar jurusan' => ['Direktorat / Unit', 'DIR'],
+    'pimpinan yang unitnya kosong' => [null, 'DIR', 'Wakil Direktur II'],
+    'unit kosong' => [null, null],
     'tidak dikenal' => ['Unit Lain', null],
 ]);
 

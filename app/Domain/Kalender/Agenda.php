@@ -2,6 +2,7 @@
 
 namespace App\Domain\Kalender;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -49,6 +50,19 @@ class Agenda extends Model
         return $query->where(function (Builder $cakupan) use ($kode): void {
             $cakupan->whereNull('prodi_kode')->orWhere('prodi_kode', $kode);
         });
+    }
+
+    /** Misalnya "7–8 Januari". Tahunnya hanya ditulis bila bukan tahun ini. */
+    public function rentang(): string
+    {
+        [$mulai, $selesai] = [CarbonImmutable::parse($this->mulai), CarbonImmutable::parse($this->selesai)];
+        $akhir = $selesai->translatedFormat($selesai->year === CarbonImmutable::now('Asia/Makassar')->year ? 'j F' : 'j F Y');
+
+        return match (true) {
+            $mulai->isSameDay($selesai) => $akhir,
+            $mulai->isSameMonth($selesai) => $mulai->day.'–'.$akhir,
+            default => $mulai->translatedFormat($mulai->year === $selesai->year ? 'j F' : 'j F Y').'–'.$akhir,
+        };
     }
 
     public static function libur(string $tanggal): bool

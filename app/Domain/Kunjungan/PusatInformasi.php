@@ -20,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** Halaman kerja resepsionis. Isinya yang biasa ditanyakan di meja depan, dengan satu pencarian untuk semuanya. */
 class PusatInformasi
@@ -35,15 +36,39 @@ class PusatInformasi
         $paket = Paket::where('status', StatusPaket::BelumDiambil->value);
 
         return view('kunjungan.informasi', Layanan::status() + [
-            'kini' => $kini, 'cari' => $cari, 'hasil' => mb_strlen($cari) > 1 ? $this->cari($cari, $kini) : null,
+            'kini' => $kini, 'cari' => $cari, 'hasil' => mb_strlen($cari) > 1 ? $this->cari($cari, $kini) : null, 'berupaNim' => self::nim($cari) !== null,
             'kiosk' => Perangkat::kiosk($request) !== null,
             'tamu' => $this->booking($kini, $kini)->get()->sortBy(fn (object $b): bool => $b->status === 'hadir')->values(),
             'berkunjung' => DB::table('kunjungan')->whereNull('deleted_at')->whereNull('waktu_keluar')->where('waktu_masuk', '>=', $awal)->count(),
             'jumlahPaket' => (clone $paket)->count(), 'paketLama' => (clone $paket)->where('tiba_pada', '<', now()->subDays(3))->count(),
             'suratBelumArsip' => SuratMasuk::whereNull('diarsipkan_pada')->count(),
             'ruangan' => self::ruangan($kini),
-            'agenda' => Agenda::where('selesai', '>=', $kini->toDateString())->orderBy('mulai')->limit(4)->get(['judul', 'mulai', 'selesai', 'memblokir_layanan']),
+            'agenda' => Agenda::where('jenis', '!=', 'spmb')->where('selesai', '>=', $kini->toDateString())->orderBy('mulai')->limit(4)->get(['judul', 'mulai', 'selesai', 'memblokir_layanan']),
+            'spmb' => self::spmb($kini), 'situsSpmb' => Str::before((string) config('tinutuan.agenda.info_spmb.url'), '/api/'),
             'jam' => JamOperasional::ringkas(),
+        ]);
+    }
+
+    /** Tanpa pilihan, yang tampil hanya pimpinan di setiap unit karena merekalah yang paling sering ditanyakan tamu. */
+    public function pegawai(Request $request): View
+    {
+        $data = $request->validate(['cari' => 'nullable|string|max:100', 'unit' => 'nullable|string|max:255']);
+        $cari = trim((string) ($data['cari'] ?? ''));
+        $unit = $cari === '' ? ($data['unit'] ?? null) : null;
+        $kelompok = fn (Collection $daftar): Collection => Pegawai::urutkan($daftar)->toBase()
+            ->groupBy(fn (Pegawai $p): string => $p->unitKerja?->nama ?? 'Belum ada unit')
+            ->sortBy(fn (Collection $isi, string $nama): array => [$isi->first()->tingkat(), $nama]);
+        $semua = Pegawai::with('unitKerja:id,nama')->where('aktif', true)->get();
+        $perUnit = $kelompok($semua);
+        $pimpinan = $semua->filter->pimpinan();
+
+        return view('kunjungan.daftar-pegawai', [
+            'cari' => $cari, 'unit' => $unit, 'jumlah' => $semua->count(), 'jumlahPimpinan' => $pimpinan->count(), 'perUnit' => $perUnit->map->count(),
+            'kelompok' => match (true) {
+                $cari !== '' => $kelompok(Pegawai::with('unitKerja:id,nama')->where('aktif', true)->cari($cari)->get()),
+                $unit !== null => $perUnit->only([$unit]),
+                default => $kelompok($pimpinan),
+            },
         ]);
     }
 
@@ -81,6 +106,27 @@ class PusatInformasi
             ])->toBase();
     }
 
+    /**
+     * Tahap penerimaan mahasiswa baru yang sedang berjalan atau akan datang, menurut jalurnya. Info SPMB menulis judulnya
+     * sebagai tahap, koma, lalu jalur dan tahunnya.
+     *
+     * @return Collection<string, Collection<int, Agenda>>
+     */
+    private static function spmb(CarbonImmutable $kini): Collection
+    {
+        return Agenda::where('jenis', 'spmb')->where('selesai', '>=', $kini->toDateString())->orderBy('mulai')->orderBy('selesai')->get(['judul', 'mulai', 'selesai'])
+            ->toBase()->each(fn (Agenda $a) => $a->tahap = Str::beforeLast($a->judul, ', '))
+            ->groupBy(fn (Agenda $a): string => Str::afterLast($a->judul, ', '));
+    }
+
+    /** Nomor HP juga berupa angka, jadi yang berawalan 0 atau 628 tidak ditanyakan ke PANADA dan BRUDEL. */
+    private static function nim(string $kata): ?string
+    {
+        $angka = (string) preg_replace('/\s+/', '', $kata);
+
+        return preg_match('/^(?!628)[1-9][0-9]{4,19}$/D', $angka) ? $angka : null;
+    }
+
     /** Booking yang belum dikonfirmasi ikut tampil supaya tamunya dapat diberi tahu di meja depan. */
     private function booking(CarbonImmutable $dari, CarbonImmutable $sampai): Builder
     {
@@ -98,8 +144,10 @@ class PusatInformasi
     {
         $mirip = '%'.$kata.'%';
         $nomor = (string) preg_replace('/^(62|0)/', '', (string) preg_replace('/\D+/', '', $kata));
+        $nim = self::nim($kata);
 
         return array_filter([
+            'mahasiswa' => collect([$nim ? lulusan($nim) : null])->filter(),
             'booking' => $this->booking($kini, $kini->addDays(14))->where(fn (Builder $q) => $q->whereLike('t.nama', $mirip)->orWhereLike('t.instansi', $mirip)
                 ->orWhereLike('b.kode', $mirip)->orWhereLike('p.nama', $mirip)->orWhereLike('b.tujuan_lain', $mirip))->limit(self::HASIL)->get(),
             'kunjungan' => DB::table('kunjungan as k')->join('pengunjung as t', 't.id', '=', 'k.pengunjung_id')->leftJoin('pegawai as p', 'p.id', '=', 'k.pegawai_tujuan_id')
@@ -112,8 +160,7 @@ class PusatInformasi
                 ->when(strlen($nomor) > 3, fn (Kueri $hp): Kueri => $hp->orWhereLike('no_hp', '%'.$nomor.'%')))->oldest('tiba_pada')->limit(self::HASIL)->get(),
             'surat' => SuratMasuk::where(fn (Kueri $q) => $q->whereLike('nomor_surat', $mirip)->orWhereLike('nomor_agenda', $mirip)->orWhereLike('asal', $mirip)
                 ->orWhereLike('perihal', $mirip)->orWhereLike('kepada', $mirip))->latest('id')->limit(self::HASIL)->get(),
-            'pegawai' => Pegawai::with('unitKerja:id,nama')->where('aktif', true)->where(fn (Kueri $q) => $q->whereLike('nama', $mirip)->orWhereLike('jabatan', $mirip)
-                ->orWhereHas('unitKerja', fn (Kueri $unit): Kueri => $unit->whereLike('nama', $mirip)))->orderBy('nama')->limit(self::HASIL)->get(),
+            'pegawai' => Pegawai::urutkan(Pegawai::with('unitKerja:id,nama')->where('aktif', true)->cari($kata)->get()),
         ], fn (Collection $isi): bool => $isi->isNotEmpty());
     }
 }

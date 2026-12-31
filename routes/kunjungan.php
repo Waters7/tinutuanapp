@@ -9,6 +9,7 @@ use App\Domain\Kunjungan\PusatInformasi;
 use App\Domain\Kunjungan\Rekap;
 use App\Domain\Kunjungan\Survei;
 use App\Domain\Laporan\DashboardEksekutif;
+use App\Domain\Master\Pegawai;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,10 @@ RateLimiter::for('jadwal-booking', fn (Request $r) => [
     Limit::perMinute(40)->by('sesi:'.$r->session()->getId()),
     Limit::perMinute(600)->by('ip:'.$r->ip()),
 ]);
+RateLimiter::for('saran-pegawai', fn (Request $r) => [
+    Limit::perMinute(60)->by('sesi:'.$r->session()->getId()),
+    Limit::perMinute(600)->by('ip:'.$r->ip()),
+]);
 RateLimiter::for('status-booking', fn (Request $r) => [
     Limit::perMinute(40)->by('sesi:'.$r->session()->getId()),
     Limit::perMinute(1200)->by('ip:'.$r->ip()),
@@ -72,7 +77,7 @@ Route::middleware(['throttle:kiosk-kunjungan', 'perangkat'])->prefix('kiosk')->g
         $r->validate(['nim' => 'required|string|max:30|min:4']);
         $s = lulusan($r->nim);
 
-        return response()->json(['nama' => $s?->nama, 'prodi' => $s?->prodi_kode])->header('Cache-Control', 'no-store');
+        return response()->json(['nama' => $s?->nama, 'prodi' => $s?->prodi])->header('Cache-Control', 'no-store');
     })->middleware('throttle:kiosk-nim');
     Route::post('/kunjungan', function (FormKunjungan $r) {
         $data = $r->validated();
@@ -122,6 +127,14 @@ Route::post('/antrian/ulang', function (Request $r) {
 })->middleware('throttle:10,1,ulang-antrian');
 Route::get('/survei', [Survei::class, 'form'])->name('survei');
 Route::post('/survei', [Survei::class, 'kirim'])->middleware('throttle:survei-publik')->name('survei.kirim');
+
+/** Dipakai isian "Bertemu siapa" pada buku tamu dan booking. NIP dan nomor HP pegawai tidak ikut dikirim. */
+Route::get('/saran/pegawai', function (Request $r) {
+    $data = $r->validate(['q' => 'required|string|min:3|max:100']);
+    $pegawai = Pegawai::urutkan(Pegawai::with('unitKerja:id,nama')->where('aktif', true)->cari($data['q'])->get())->take(6);
+
+    return response()->json($pegawai->map(fn (Pegawai $p): array => ['nama' => $p->nama, 'keterangan' => $p->keterangan()]))->header('Cache-Control', 'no-store');
+})->middleware('throttle:saran-pegawai')->name('saran.pegawai');
 
 Route::get('/booking', fn () => view('kunjungan.booking', [
     'layanan' => Janji::layanan()->orderBy('id')->get(['id', 'nama']),
@@ -197,6 +210,7 @@ Route::prefix('panel')->middleware('auth')->group(function () {
     Route::get('/kunjungan', [PanelKunjungan::class, 'kunjungan'])->middleware('role:admin_layanan|super_admin|resepsionis|ketua_tim')->name('kunjungan.panel');
     Route::middleware('role:super_admin|resepsionis')->group(function () {
         Route::get('/informasi', PusatInformasi::class)->name('informasi');
+        Route::get('/informasi/pegawai', [PusatInformasi::class, 'pegawai'])->name('informasi.pegawai');
         Route::post('/informasi/datang/{id}', [PusatInformasi::class, 'datang'])->whereNumber('id')->name('informasi.datang');
         Route::post('/kunjungan/{id}/keluar', function (int $id) {
             $kode = Layanan::keluar($id);

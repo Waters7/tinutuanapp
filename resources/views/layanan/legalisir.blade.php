@@ -59,7 +59,7 @@
 <form class="flow" method="get"><label>NIM alumni<input name="nim" maxlength="30" value="{{ $nim }}" required></label><button class="btn secondary">Periksa ijazah</button></form>
 @if($nim)
 @if($alumni)
-<div><h3>{{ $alumni->nama }}</h3><small>{{ $alumni->prodi_kode }} · {{ ucfirst($alumni->status) }} · {{ str_replace('_',' ',$alumni->tahap_ijazah??'Periksa ijazah secara manual') }}</small></div>
+<div><h3>{{ $alumni->nama }}</h3><small>{{ $alumni->prodi ?? 'Prodi belum tercatat' }} · {{ ucfirst($alumni->status) }} · {{ str_replace('_',' ',$alumni->tahap_ijazah??'Periksa ijazah secara manual') }}</small></div>
 @else
 <div><h3>Verifikasi manual</h3><p>Data NIM {{ $nim }} belum tersedia. Periksa ijazah asli sebelum mencatat data alumni.</p></div>
 @endif

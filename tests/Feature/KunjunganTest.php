@@ -129,11 +129,11 @@ it('membuka kiosk di perangkat terdaftar dan display untuk tamu serta menjaga ak
     $this->get('/panel/loket')->assertRedirect('/login');
 });
 
-it('membatasi pencarian NIM per IP dan hanya mengembalikan nama dan kode prodi', function () {
+it('membatasi pencarian NIM per IP dan hanya mengembalikan nama dan prodi', function () {
     DB::table('mahasiswa_alumni')->where('nim', '2020001')->update(['no_wa' => '081234567890']);
     for ($i = 0; $i < 10; $i++) {
         $this->getJson('/kiosk/nim?nim=2020001')->assertOk()
-            ->assertExactJson(['nama' => 'Sinta Mamahit', 'prodi' => 'D3GZ']);
+            ->assertExactJson(['nama' => 'Sinta Mamahit', 'prodi' => 'D-III Gizi']);
     }
     $this->flushSession();
     $this->getJson('/kiosk/nim?nim=2020001')->assertTooManyRequests();

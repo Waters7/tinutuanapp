@@ -34,13 +34,17 @@ final class SinkronPegawai
         }
 
         return DB::transaction(function () use ($daftar): int {
+            $tujuan = array_map(self::unit(...), $daftar);
+            if (in_array('direktorat', $tujuan, true) && DB::table('unit_kerja')->where('nama', 'Direktorat')->doesntExist()) {
+                DB::table('unit_kerja')->insert(['kode' => 'DIR', 'nama' => 'Direktorat', 'jenis' => 'bagian', 'created_at' => now(), 'updated_at' => now()]);
+            }
             $unit = DB::table('unit_kerja')->pluck('id', 'nama')->mapWithKeys(fn (int $id, string $nama): array => [self::sebutan($nama) => $id]);
             $tercatat = Pegawai::whereIn('nip', array_map(strval(...), array_keys($daftar)))->lockForUpdate()->get()->keyBy('nip');
             $berubah = 0;
             foreach ($daftar as $nip => $isi) {
                 $pegawai = $tercatat->get($nip) ?? new Pegawai(['nip' => (string) $nip]);
                 $pegawai->fill(['nama' => $isi['nama'], 'aktif' => (bool) $isi['aktif']] + array_filter([
-                    'jabatan' => $isi['jabatan'] ?? null, 'unit_kerja_id' => $unit[self::sebutan($isi['unit'] ?? '')] ?? null,
+                    'jabatan' => $isi['jabatan'] ?? null, 'unit_kerja_id' => $unit[$tujuan[$nip]] ?? null,
                 ]));
                 // Tanpa pemeriksaan ini nilai aktif 1 dan true dianggap berbeda sehingga semua baris tampak berubah.
                 if (! $pegawai->exists || $pegawai->isDirty(['nama', 'jabatan', 'unit_kerja_id']) || (bool) $pegawai->getOriginal('aktif') !== (bool) $isi['aktif']) {
@@ -56,11 +60,30 @@ final class SinkronPegawai
         });
     }
 
-    /** BRUDEL menulis jurusan tanpa kata "Jurusan", dan Jurusan Gizi di sana bernama Gizi dan Dietetika. */
+    /**
+     * Direktur dan wakilnya masuk Direktorat walau unitnya kosong di BRUDEL.
+     *
+     * @param  array<string, mixed>  $isi
+     */
+    private static function unit(array $isi): string
+    {
+        $unit = $isi['unit'] ?? null;
+
+        return self::sebutan(blank($unit) && preg_match('/^(wakil )?direktur\b/i', $isi['jabatan'] ?? '') ? 'Direktorat' : (string) $unit);
+    }
+
+    /**
+     * BRUDEL menulis jurusan tanpa kata "Jurusan", menamai Jurusan Gizi sebagai Gizi dan Dietetika, dan menyatukan pegawai
+     * di luar jurusan sebagai Direktorat / Unit.
+     */
     private static function sebutan(string $unit): string
     {
         $nama = Str::chopStart(mb_strtolower(trim($unit)), 'jurusan ');
 
-        return $nama === 'gizi dan dietetika' ? 'gizi' : $nama;
+        return match ($nama) {
+            'gizi dan dietetika' => 'gizi',
+            'direktorat / unit' => 'direktorat',
+            default => $nama,
+        };
     }
 }

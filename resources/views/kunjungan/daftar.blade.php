@@ -111,7 +111,7 @@
                         @endforeach
                     </select></label>
                 @endunless
-                <label class="lebar">Bertemu siapa{{ $vip ? ' (opsional)' : '' }}<input name="tujuan_lain" id="pegawai" value="{{ old('tujuan_lain') }}" maxlength="150" autocomplete="off" placeholder="Tulis nama, jabatan, atau unit"></label>
+                <label class="lebar">Bertemu siapa{{ $vip ? ' (opsional)' : '' }}<input name="tujuan_lain" id="pegawai" value="{{ old('tujuan_lain') }}" maxlength="150" autocomplete="off" placeholder="Tulis nama, jabatan, atau unit" data-saran="{{ route('saran.pegawai') }}"></label>
                 <label class="lebar">Keperluan<input id="keperluan" name="keperluan" value="{{ old('keperluan') }}" maxlength="255" pattern=".*\S.*" required placeholder="Tuliskan tujuan kunjungan"></label>
             </div>
         </section>
@@ -154,4 +154,5 @@
 @endsection
 @push('scripts')
 <script src="/kunjungan-kamera.js?v={{ config('tinutuan.versi') }}"></script>
+<script src="/saran-pegawai.js?v={{ config('tinutuan.versi') }}"></script>
 @endpush
