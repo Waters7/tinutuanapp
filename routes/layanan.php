@@ -6,6 +6,7 @@ use App\Domain\Keamanan\KelolaJadwal;
 use App\Domain\Keamanan\KelolaLaporan;
 use App\Domain\Keamanan\KelolaPetugas;
 use App\Domain\Keamanan\MasukSecurity;
+use App\Domain\Keamanan\RekapSecurity;
 use App\Domain\Legalisir\KelolaLegalisir;
 use App\Domain\Paket\KelolaPaket;
 use App\Domain\Surat\KelolaSurat;
@@ -22,6 +23,11 @@ Route::prefix('security')->controller(MasukSecurity::class)->group(function () {
 });
 
 Route::get('/panel/security', DasborSecurity::class)->middleware(['auth', 'role:kepala_keamanan|super_admin|security'])->name('security.dasbor');
+
+Route::middleware(['auth', 'role:kepala_keamanan|super_admin'])->prefix('panel/rekap-security')->controller(RekapSecurity::class)->group(function () {
+    Route::get('/', 'index')->name('security.rekap');
+    Route::get('/laporan.pdf', 'pdf')->name('security.rekap.pdf');
+});
 
 Route::controller(KelolaLaporan::class)->group(function () {
     Route::get('/lapor', 'form');
@@ -93,7 +99,7 @@ Route::middleware(['auth', 'role:super_admin|pegawai'])->group(function () {
 });
 
 Route::middleware('auth')->prefix('panel')->group(function () {
-    Route::middleware('role:super_admin|admin_layanan|petugas_loket')->controller(KelolaLegalisir::class)->group(function () {
+    Route::middleware('role:super_admin|admin_layanan')->controller(KelolaLegalisir::class)->group(function () {
         Route::get('legalisir', 'index')->name('legalisir.index');
         Route::post('legalisir', 'baru')->name('legalisir.baru');
         Route::post('legalisir/{id}', 'tahap')->name('legalisir.tahap');

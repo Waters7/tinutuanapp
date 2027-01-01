@@ -43,19 +43,17 @@ class PanelKunjungan
         return Layanan::status() + compact('agenda', 'aktif', 'kegiatan', 'janji');
     }
 
-    private function pilihan(Request $r)
+    private function pilihan()
     {
-        return DB::table('loket')->where('aktif', 1)
-            ->when(! $r->user()->mengelolaSemuaLoket(), fn ($q) => $q->where('id', $r->user()->loket_id))
-            ->orderBy('id')->get();
+        return DB::table('loket')->where('aktif', 1)->orderBy('id')->get();
     }
 
-    /** Bagian ringkas diperbarui tiap dua detik, jadi angka dasbor hanya dihitung untuk halaman penuh. */
+    /** Tanpa pilihan, yang terbuka adalah loket tugas pengguna. Bagian ringkas diperbarui tiap dua detik, jadi angka dasbor hanya dihitung untuk halaman penuh. */
     public function loket(Request $r, RingkasanPanel $panel, KartuPanel $kartu): View
     {
-        $pilihan = $this->pilihan($r);
-        $loket = $pilihan->firstWhere('id', $r->integer('id', $pilihan->first()?->id ?? 0));
-        abort_unless($loket, 403, 'Belum ada loket yang ditugaskan.');
+        $pilihan = $this->pilihan();
+        $loket = $r->filled('id') ? $pilihan->firstWhere('id', $r->integer('id')) : ($pilihan->firstWhere('id', $r->user()->loket_id) ?? $pilihan->first());
+        abort_unless($loket, 403, 'Loket tidak tersedia.');
         $daftar = Layanan::hariIni($loket->id)->join('kunjungan as k', 'k.id', '=', 'antrian.kunjungan_id')
             ->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')->leftJoin('booking as b', 'b.id', '=', 'k.booking_id')->orderBy('antrian.id')
             ->get(['antrian.*', 'p.kategori', 'k.keperluan', 'b.jadwal_final']);
@@ -72,7 +70,7 @@ class PanelKunjungan
         $suara = DB::table('suara_loket')->where('loket_id', $loket->id)->first();
         $jenis = DB::table('jenis_layanan')->where('loket_id', $loket->id)->value('nama');
         $lencana = $panel->lencana($r->user());
-        $kartu = $kartu->untuk($r->user(), CarbonImmutable::now('Asia/Makassar'), $lencana, $panel->antrean($r->user()));
+        $kartu = $kartu->untuk($r->user(), CarbonImmutable::now('Asia/Makassar'), $lencana, $panel->antrean());
 
         return view('kunjungan.loket', $data + compact('loket', 'pilihan', 'suara', 'jenis', 'lencana', 'kartu'));
     }
@@ -81,7 +79,7 @@ class PanelKunjungan
     {
         $r->validate(['id' => 'required|integer', 'aksi' => 'required|in:berikut,ulang,mulai,lewati,selesai,lagi,dahulukan,simpan,alihkan', 'kecepatan' => 'required|in:0.8,0.95,1.15', 'nomor' => 'nullable|integer', 'lagi' => 'nullable|integer',
             'tujuan' => 'exclude_unless:aksi,alihkan|required|integer|exists:jenis_layanan,id'], ['tujuan.required' => 'Pilih layanan tujuan terlebih dahulu.']);
-        abort_unless($this->pilihan($r)->contains('id', $r->id), 403);
+        abort_unless($this->pilihan()->contains('id', $r->id), 403);
         if ($r->aksi === 'alihkan') {
             $kode = Layanan::alihkan($r->integer('id'), $r->integer('nomor'), $r->integer('tujuan'));
 

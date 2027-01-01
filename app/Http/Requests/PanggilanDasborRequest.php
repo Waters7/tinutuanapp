@@ -8,10 +8,7 @@ class PanggilanDasborRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        $user = $this->user();
-
-        return $user->can('kelola loket')
-            && ($user->mengelolaSemuaLoket() || ($user->loket_id && (int) $user->loket_id === $this->integer('loket')));
+        return $this->user()->can('kelola loket');
     }
 
     /** @return array<string, string> */

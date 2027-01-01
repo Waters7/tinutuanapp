@@ -16,6 +16,7 @@ return [
     ['/panel/aset', 'Aset dan tarif', 'building-library', 'kelola aset', 'Aset'],
     ['/panel/security', 'Dasbor security', 'shield-check', 'kelola keamanan', 'Security'],
     ['/panel/laporan-kejadian', 'Laporan kejadian', 'exclamation-triangle', 'lihat keamanan', 'Security'],
+    ['/panel/rekap-security', 'Laporan mingguan/bulanan', 'document-chart-bar', 'kelola keamanan', 'Security'],
     ['/panel/jadwal-jaga', 'Jadwal jaga', 'table-cells', 'lihat keamanan', 'Security'],
     ['/panel/cctv', 'Akses CCTV', 'video-camera', 'lihat cctv', 'Security'],
     ['/lapor', 'Buat laporan', 'megaphone', 'lihat keamanan', 'Security'],

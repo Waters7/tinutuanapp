@@ -52,7 +52,7 @@ class RekapLayanan
             return self::MODUL;
         }
 
-        return array_diff_key(self::MODUL, ['peminjaman' => true, 'keamanan' => true, 'cctv' => true]);
+        return array_diff_key(self::MODUL, ['keamanan' => true, 'cctv' => true]);
     }
 
     /**

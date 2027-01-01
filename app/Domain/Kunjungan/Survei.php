@@ -66,8 +66,8 @@ class Survei
     private function cari(string $nomor): Kunjungan
     {
         $nomor = strtoupper(trim($nomor));
-        $cocok = preg_match('/^([A-Z]+)[^A-Z0-9]*([0-9]{1,6})$/D', $nomor, $bagian);
-        $id = $cocok ? Layanan::hariIni()->where('kode_tampil', $bagian[1].'-'.str_pad($bagian[2], 3, '0', STR_PAD_LEFT))->value('kunjungan_id') : null;
+        $antrian = Layanan::kodeAntrian($nomor);
+        $id = $antrian ? Layanan::hariIni()->where('kode_tampil', $antrian)->value('kunjungan_id') : null;
         $kunjungan = $id ? Kunjungan::find($id)
             : Kunjungan::where('kode', $nomor)->where('waktu_masuk', '>=', now('Asia/Makassar')->startOfDay()->utc())->first();
         if (! $kunjungan) {

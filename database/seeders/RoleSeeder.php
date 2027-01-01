@@ -11,18 +11,14 @@ class RoleSeeder extends Seeder
 {
     public const PERAN = [
         'super_admin' => ['*'],
-        'admin_layanan' => ['booking', 'loket', 'legalisir', 'tiket', 'paket', 'surat', 'kalender', 'lihat kunjungan', 'lihat laporan'],
+        'admin_layanan' => ['booking', 'loket', 'legalisir', 'tiket', 'paket', 'surat', 'kalender', 'aset', 'peminjaman', 'lihat kunjungan', 'lihat laporan'],
         'resepsionis' => ['kunjungan', 'paket', 'surat'],
-        'petugas_loket' => ['loket', 'legalisir'],
-        'admin_umum' => ['aset', 'peminjaman'],
         'keuangan' => ['pembayaran', 'setujui pembayaran', 'lihat peminjaman'],
         'kepala_keamanan' => ['keamanan', 'cctv'],
         'pegawai' => ['tiket sendiri', 'pinjam', 'lihat paket sendiri', 'lihat booking sendiri'],
         'pimpinan' => ['lihat laporan', 'lihat eksekutif'],
-        'pejabat_penyetuju' => ['lihat peminjaman', 'setujui peminjaman'],
-        'unit_bisnis' => ['peminjaman'],
         'security' => ['lihat keamanan', 'cctv', 'paket'],
-        'ketua_tim' => ['lihat kunjungan', 'lihat keamanan', 'lihat cctv', 'setujui cctv', 'lihat laporan', 'lihat eksekutif'],
+        'ketua_tim' => ['lihat kunjungan', 'lihat keamanan', 'lihat cctv', 'setujui cctv', 'lihat laporan', 'lihat eksekutif', 'peminjaman', 'setujui peminjaman'],
     ];
 
     public function run(): void

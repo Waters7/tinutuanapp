@@ -10,17 +10,17 @@ beforeEach(function () {
     $this->travelTo(now('Asia/Makassar')->next('Monday')->setTime(8, 0));
 });
 
-it('membatasi loket, menolak nomor yang sudah berubah dan mempertahankan pengaturan suara', function () {
+it('membatasi pemanggil, menolak nomor yang sudah berubah dan mempertahankan pengaturan suara', function () {
     $tamu = ['nama' => 'Tamu loket', 'kategori' => 'tamu', 'keperluan' => 'Informasi'];
     foreach ([1, 1, 2] as $layanan) {
         Layanan::kunjungi($tamu + ['jenis_layanan_id' => $layanan]);
     }
     $suara = ['bel' => false, 'dua' => true, 'kecepatan' => 1.15];
     Layanan::loket(1, 'simpan', null, $suara);
-    $this->actingAs(User::where('email', 'petugas_loket@tinutuan.test')->firstOrFail());
+    $this->actingAs(User::role('resepsionis')->firstOrFail())->post(route('panel.panggil'), ['loket' => 1, 'berikut' => 1])->assertForbidden();
+    $this->actingAs(User::where('email', 'admin_layanan1@tinutuan.test')->firstOrFail());
 
-    $this->get(route('panel'))->assertOk()->assertSee('Panggil berikutnya')->assertSee('2 menunggu')->assertDontSee('Loket 2');
-    $this->post(route('panel.panggil'), ['loket' => 2, 'berikut' => 3])->assertForbidden();
+    $this->get(route('panel'))->assertOk()->assertSee('Panggil berikutnya')->assertSee('2 menunggu')->assertSee('Loket 2');
     $this->post(route('panel.panggil'), ['loket' => 1, 'berikut' => 2])->assertSessionHasErrors('aksi');
     $this->assertDatabaseCount('panggilan', 0);
     $this->post(route('panel.panggil'), ['loket' => 1, 'berikut' => 1])->assertRedirectToRoute('panel')->assertSessionHasNoErrors();
@@ -48,8 +48,8 @@ it('memperlihatkan dasbor kepada admin layanan saat memanggil antrian dan mengiz
     $this->post(route('panel.panggil'), ['loket' => 2, 'berikut' => 2])->assertRedirectToRoute('panel')->assertSessionHasNoErrors();
     $this->assertDatabaseHas('antrian', ['id' => 2, 'status' => 'dipanggil']);
 
-    $this->actingAs(User::where('email', 'petugas_loket@tinutuan.test')->firstOrFail())->get(route('loket'))->assertOk()
-        ->assertSee('Buka dasbor')->assertDontSee('Booking perlu konfirmasi')->assertDontSee('Kunjungan hari ini');
+    $this->actingAs(User::where('email', 'admin_layanan2@tinutuan.test')->firstOrFail())->get(route('loket'))->assertOk()
+        ->assertViewHas('loket', fn (object $loket): bool => $loket->id === 2);
 });
 
 it('memisahkan booking pegawai dan memberi admin tindakan langsung serta tautan pemberitahuan', function () {

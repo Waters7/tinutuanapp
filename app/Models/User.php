@@ -18,18 +18,14 @@ class User extends Authenticatable implements FilamentUser
     /** Nama peran yang dibaca pengguna, beserta tugasnya. */
     public const PERAN = [
         'super_admin' => ['Super admin', 'Semua menu, data master dan pengguna'],
-        'admin_layanan' => ['Admin layanan terpadu', 'Booking, semua loket, legalisir, tiket, paket, surat dan kalender'],
+        'admin_layanan' => ['Admin layanan terpadu', 'Booking, panggil antrian, legalisir, tiket, paket, surat, kalender, aset dan peminjaman'],
         'resepsionis' => ['Resepsionis', 'Pusat informasi, kunjungan tamu, terima paket dan surat'],
-        'petugas_loket' => ['Petugas loket', 'Panggil antrian di satu loket dan legalisir'],
-        'admin_umum' => ['Admin umum', 'Aset dan peminjaman'],
         'keuangan' => ['Keuangan', 'Pembayaran sewa'],
-        'kepala_keamanan' => ['Kepala keamanan', 'Laporan kejadian dan jadwal jaga'],
+        'kepala_keamanan' => ['Kepala keamanan', 'Laporan kejadian, laporan mingguan dan bulanan, serta jadwal jaga'],
         'pegawai' => ['Pegawai', 'Tiket, pinjam aset, paket dan janji temu sendiri'],
         'pimpinan' => ['Pimpinan', 'Laporan layanan'],
-        'pejabat_penyetuju' => ['Pejabat penyetuju', 'Persetujuan peminjaman aset'],
-        'unit_bisnis' => ['Unit bisnis', 'Permohonan sewa dari pihak luar'],
         'security' => ['Security', 'Terima paket, lihat jadwal jaga dan laporan kejadian, pemberian akses CCTV'],
-        'ketua_tim' => ['Ketua tim umum, humas dan kerja sama', 'Konfirmasi akses CCTV, dashboard eksekutif dan laporan semua layanan'],
+        'ketua_tim' => ['Ketua tim umum, humas dan kerja sama', 'Persetujuan peminjaman, sewa dari pihak luar, konfirmasi akses CCTV, dashboard eksekutif dan laporan semua layanan'],
     ];
 
     /** Pertanyaan yang dipakai untuk memulihkan kata sandi. */
@@ -148,11 +144,6 @@ class User extends Authenticatable implements FilamentUser
             $this->getRoleNames()->all() === ['resepsionis'] => '/panel/informasi',
             default => null,
         };
-    }
-
-    public function mengelolaSemuaLoket(): bool
-    {
-        return $this->hasAnyRole(['super_admin', 'admin_layanan']);
     }
 
     public function canAccessPanel(Panel $panel): bool

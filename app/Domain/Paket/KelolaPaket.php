@@ -3,8 +3,10 @@
 namespace App\Domain\Paket;
 
 use App\Domain\Integrasi\TautanWhatsapp;
+use App\Domain\Keamanan\PetugasJaga;
 use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,12 +50,12 @@ class KelolaPaket
         if ($request->filled('q')) {
             $cari = '%'.$request->q.'%';
             $query->where(fn (Builder $q) => $q->whereLike('paket.kode', $cari)->orWhereLike('resi', $cari)
-                ->orWhereLike('kurir', $cari)->orWhereLike('nama_penerima', $cari)->orWhereLike('no_hp', $cari)->orWhereLike('diambil_oleh', $cari)->orWhereLike('lokasi', $cari));
+                ->orWhereLike('kurir', $cari)->orWhereLike('nama_penerima', $cari)->orWhereLike('no_hp', $cari)->orWhereLike('diambil_oleh', $cari)->orWhereLike('lokasi', $cari)->orWhereLike('diterima_oleh', $cari));
         }
         if ($request->query('format') === 'xlsx') {
-            return UnduhData::xlsx('paket', ['Kode', 'Nama penerima', 'Nomor HP', 'Unit', 'Lokasi', 'Diterima oleh', 'Tiba (WITA)', 'Status', 'Diambil oleh', 'Diambil (WITA)'],
+            return UnduhData::xlsx('paket', ['Kode', 'Milik', 'Nomor HP', 'Unit', 'Lokasi', 'Diterima oleh', 'Nama petugas', 'Tiba (WITA)', 'Status', 'Diambil oleh', 'Diambil (WITA)'],
                 $query->limit(UnduhData::BATAS + 1)->get(), fn (Paket $p): array => [
-                    $p->kode, $p->nama_penerima, $p->nomor_wa, $p->unit, $p->lokasi, Paket::PENERIMA[$p->diterima_sebagai] ?? null, UnduhData::waktu($p->tiba_pada),
+                    $p->kode, $p->nama_penerima, $p->nomor_wa, $p->unit, $p->lokasi, Paket::PENERIMA[$p->diterima_sebagai] ?? null, $p->diterima_oleh, UnduhData::waktu($p->tiba_pada),
                     UnduhData::label($p->status), $p->diambil_oleh, UnduhData::waktu($p->diambil_pada),
                 ]);
         }
@@ -75,13 +77,19 @@ class KelolaPaket
     /** Formulir tanpa login. Nama pegawai dan daftar paket tidak ditampilkan di sini. */
     public function publik(): View
     {
-        return view('layanan.terima-paket', ['staf' => false, 'pegawai' => collect(), 'nomor' => collect(), 'hariIni' => collect(),
+        return view('layanan.terima-paket', ['staf' => false, 'pegawai' => collect(), 'nomor' => collect(), 'hariIni' => collect(), 'petugas' => [], 'sendiri' => [],
             'baru' => session('paket_baru') ? Paket::find(session('paket_baru')) : null]);
     }
 
-    public function terima(TautanWhatsapp $wa): View
+    public function terima(Request $request, TautanWhatsapp $wa): View
     {
         $staf = true;
+        $petugas = [
+            'security' => PetugasJaga::where('aktif', true)->orderBy('nama')->distinct()->pluck('nama'),
+            'resepsionis' => User::role('resepsionis')->where('aktif', true)->orderBy('name')->pluck('name'),
+        ];
+        $peran = collect(array_keys(Paket::PENERIMA))->first(fn (string $nama): bool => $request->user()->hasRole($nama));
+        $sendiri = $peran ? ['diterima_sebagai' => $peran, 'diterima_oleh' => $request->user()->name] : [];
         $pegawai = DB::table('pegawai as p')->leftJoin('unit_kerja as u', 'u.id', '=', 'p.unit_kerja_id')
             ->where('p.aktif', true)->orderBy('p.nama')->get(['p.nama', 'p.no_wa', 'u.nama as unit']);
         $nomor = $pegawai->groupBy(fn (object $p): string => mb_strtolower($p->nama))
@@ -91,17 +99,17 @@ class KelolaPaket
         $hariIni = Paket::where('tiba_pada', '>=', $hari)->latest('tiba_pada')->latest('id')->limit(8)->get();
         $baru = session('paket_baru') ? Paket::find(session('paket_baru')) : null;
 
-        return view('layanan.terima-paket', compact('staf', 'pegawai', 'nomor', 'hariIni', 'baru'));
+        return view('layanan.terima-paket', compact('staf', 'pegawai', 'nomor', 'hariIni', 'baru', 'petugas', 'sendiri'));
     }
 
     public function baru(FormLayanan $request, TautanWhatsapp $wa): RedirectResponse
     {
-        $data = $this->penerima($request, $wa) + $request->safe()->only(['lokasi', 'diterima_sebagai']);
+        $data = $this->penerima($request, $wa) + $request->safe()->only(['lokasi', 'diterima_sebagai', 'diterima_oleh']);
         $data['foto_path'] = unggah($request->file('foto'), 'paket');
         $paket = DB::transaction(fn () => Paket::create($data + ['kode' => nomor('paket'), 'tiba_pada' => now()]));
 
         return redirect()->route($request->routeIs('paket.publik.baru') ? 'paket.publik' : 'paket.terima')
-            ->withInput($request->safe()->only(['lokasi', 'diterima_sebagai']))->with('success', 'Paket '.$paket->kode.' tercatat.')->with('paket_baru', $paket->id);
+            ->withInput($request->safe()->only(['lokasi', 'diterima_sebagai', 'diterima_oleh']))->with('success', 'Paket '.$paket->kode.' tercatat.')->with('paket_baru', $paket->id);
     }
 
     /**

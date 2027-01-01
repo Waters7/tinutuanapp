@@ -25,20 +25,22 @@
 @if($baru)
 <section class="card flow" aria-label="Paket yang baru dicatat">
 <div><h2>{{ $baru->kode }} untuk {{ $baru->nama_penerima }}</h2>
-<p class="muted">Datang {{ $baru->waktuTiba() }} di {{ $baru->lokasi }}. Tulis kode ini pada paket.</p></div>
-@if($staf)@include('layanan.wa', ['url' => whatsapp('paket', $baru->id, $baru->nomor(), $baru->isiPesan()), 'teks' => 'Kabari lewat WhatsApp'])@else<p class="muted">Petugas Layanan Terpadu akan mengabari penerima.</p>@endif
+<p class="muted">Datang {{ $baru->waktuTiba() }} di {{ $baru->lokasi }}, diterima {{ $baru->penerimaDariKurir() }}. Tulis kode ini pada paket.</p></div>
+@if($staf)@include('layanan.wa', ['url' => whatsapp('paket', $baru->id, $baru->nomor(), $baru->isiPesan()), 'teks' => 'Kabari lewat WhatsApp'])@else<p class="muted">Petugas Layanan Terpadu akan mengabari pemiliknya.</p>@endif
 </section>
 @endif
 <form class="card flow" action="{{ route($staf?'paket.baru':'paket.publik.baru') }}" method="post" id="terima" enctype="multipart/form-data">@csrf
 @foreach(['lokasi'=>['Lokasi',array_combine(\App\Domain\Paket\Paket::LOKASI,\App\Domain\Paket\Paket::LOKASI)],'diterima_sebagai'=>['Siapa yang menerima?',\App\Domain\Paket\Paket::PENERIMA]] as $kolom=>[$judul,$pilihan])
 <fieldset class="pilih-satu"><legend>{{ $judul }}</legend><div class="opsi">
-@foreach($pilihan as $nilai=>$label)<label class="pilihan"><input type="radio" name="{{ $kolom }}" value="{{ $nilai }}" required @checked(old($kolom)===$nilai)>{{ $label }}</label>@endforeach
+@foreach($pilihan as $nilai=>$label)<label class="pilihan"><input type="radio" name="{{ $kolom }}" value="{{ $nilai }}" required @checked(old($kolom, $sendiri[$kolom] ?? null)===$nilai)>{{ $label }}</label>@endforeach
 </div></fieldset>
 @endforeach
+<label>Nama yang menerima<input name="diterima_oleh" list="nama-petugas" maxlength="100" required autocomplete="off" value="{{ old('diterima_oleh', $sendiri['diterima_oleh'] ?? '') }}" placeholder="Nama security atau resepsionis"></label>
+<datalist id="nama-petugas"></datalist>
 <label class="kamera"><x-heroicon-o-camera width="30"/><img alt="Pratinjau foto paket"><span>Foto paket</span><input type="file" name="foto" required accept="image/*" capture="environment"></label>
-<label>Nama penerima<input name="nama" list="nama-pegawai" maxlength="255" required autocomplete="off" value="{{ old('nama') }}"></label>
+<label>Paket milik siapa?<input name="nama" list="nama-pegawai" maxlength="255" required autocomplete="off" value="{{ old('nama') }}" placeholder="Nama pemilik paket"></label>
 <datalist id="nama-pegawai">@foreach($pegawai as $p)<option value="{{ $p->nama }}">{{ $p->unit }}</option>@endforeach</datalist>
-<label>Nomor HP<input name="no_hp" type="tel" inputmode="tel" maxlength="20" required autocomplete="off" value="{{ old('no_hp') }}" placeholder="081234567890" aria-describedby="info-hp"></label>
+<label>Nomor HP pemilik<input name="no_hp" type="tel" inputmode="tel" maxlength="20" required autocomplete="off" value="{{ old('no_hp') }}" placeholder="081234567890" aria-describedby="info-hp"></label>
 <small id="info-hp" role="status"></small>
 <button class="btn">Simpan paket</button>
 <small>Jam datang tercatat otomatis saat disimpan.</small>
@@ -63,6 +65,12 @@
         hp.required = !dikenal;
         info.textContent = dikenal ? 'Boleh dikosongkan. Nomor pegawai ini sudah ada, ' + dikenal + '.' : '';
     }
+    const petugas = {{ Illuminate\Support\Js::from($petugas) }}, saran = document.getElementById('nama-petugas');
+    function saranPetugas() {
+        saran.replaceChildren(...(petugas[form.elements.diterima_sebagai.value] ?? []).map(isi => new Option('', isi)));
+    }
+    for (const pilihan of form.elements.diterima_sebagai) pilihan.addEventListener('change', saranPetugas);
+    saranPetugas();
     nama.addEventListener('input', periksaNama);
     periksaNama();
     foto.addEventListener('change', () => {

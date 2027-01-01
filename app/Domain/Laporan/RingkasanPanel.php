@@ -2,6 +2,7 @@
 
 namespace App\Domain\Laporan;
 
+use App\Domain\Aset\KelolaPinjaman;
 use App\Domain\Kunjungan\Layanan;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -34,16 +35,15 @@ class RingkasanPanel
                 ->when(! $user->can('kelola booking'), fn (Builder $q): Builder => $q->where('pegawai_tujuan_id', $user->saringanPegawai()));
         }
         if ($user->can('kelola peminjaman')) {
-            $jumlah['/panel/peminjaman'] = DB::table('peminjaman')->whereNull('deleted_at')->where('status', 'diajukan')
-                ->when(! $user->hasRole('super_admin'), fn (Builder $q): Builder => $q->where('jenis', $user->hasRole('unit_bisnis') ? 'sewa' : 'pinjam'));
+            $jumlah['/panel/peminjaman'] = DB::table('peminjaman')->whereNull('deleted_at')
+                ->where(fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('status', 'diajukan')
+                    ->when(! $user->hasRole('super_admin'), fn (Builder $q): Builder => $q->where('jenis', $user->hasRole('ketua_tim') ? 'sewa' : 'pinjam')))
+                    ->when($user->hasRole('ketua_tim'), fn (Builder $q): Builder => $q->orWhere(fn (Builder $q) => $q->where('status', 'diverifikasi')
+                        ->whereIn('aset_id', DB::table('aset')->whereIn('jenis', KelolaPinjaman::jenisDisetujui($user))->select('id')))));
         } elseif ($user->can('setujui pembayaran')) {
             $jumlah['/panel/peminjaman'] = DB::table('pembayaran_sewa as b')->join('peminjaman as p', 'p.id', '=', 'b.peminjaman_id')
                 ->whereNull('p.deleted_at')->whereNull('b.deleted_at')->where('p.status', 'disetujui')
                 ->where('b.status', 'menunggu')->whereNotNull('b.bukti_path');
-        } elseif ($user->can('setujui peminjaman')) {
-            $jumlah['/panel/peminjaman'] = DB::table('peminjaman as p')->join('aset as a', 'a.id', '=', 'p.aset_id')
-                ->whereNull('p.deleted_at')->where('p.status', 'diverifikasi')
-                ->whereIn('a.jenis', DB::table('penyetuju_aset')->where('user_id', $user->id)->select('jenis'));
         }
         if ($user->can('lihat paket sendiri') && ! $user->can('kelola paket') && $user->pegawai_id) {
             $jumlah['/paket'] = DB::table('paket')->whereNull('deleted_at')->where('pemilik_pegawai_id', $user->pegawai_id)->where('status', 'belum_diambil');
@@ -64,11 +64,10 @@ class RingkasanPanel
     }
 
     /** @return array{loket: Collection, antrian: Collection, tunggu: ?float} */
-    public function antrean(User $user): array
+    public function antrean(): array
     {
         $loket = DB::table('loket as l')->join('jenis_layanan as j', 'j.id', '=', 'l.jenis_layanan_id')
             ->where('l.aktif', true)
-            ->when($user->hasRole('petugas_loket') && ! $user->mengelolaSemuaLoket(), fn (Builder $q): Builder => $q->where('l.id', $user->loket_id))
             ->orderBy('l.id')->get(['l.id', 'l.nama', 'j.nama as layanan']);
         $antrian = Layanan::hariIni()->join('kunjungan as k', 'k.id', '=', 'antrian.kunjungan_id')
             ->whereNull('k.deleted_at')->whereIn('antrian.loket_id', $loket->pluck('id'))->orderBy('antrian.id')
@@ -96,15 +95,10 @@ class RingkasanPanel
             ->whereNotIn('p.status', ['ditolak', 'batal', 'dikembalikan']);
         if (! $user->can('lihat peminjaman')) {
             $query->where('p.pemohon_id', $user->id);
-        } elseif ($user->hasRole('unit_bisnis')) {
-            $query->where('p.jenis', 'sewa');
+        } elseif ($user->hasRole('ketua_tim')) {
+            $query->where(fn (Builder $q) => $q->where('p.jenis', 'sewa')->orWhereIn('a.jenis', KelolaPinjaman::jenisDisetujui($user)));
         } elseif (! $user->can('kelola peminjaman')) {
-            $query->where(function (Builder $batas) use ($user): void {
-                $batas->whereIn('a.jenis', DB::table('penyetuju_aset')->where('user_id', $user->id)->select('jenis'));
-                if ($user->can('setujui pembayaran')) {
-                    $batas->orWhereIn('p.id', DB::table('pembayaran_sewa')->whereNull('deleted_at')->select('peminjaman_id'));
-                }
-            });
+            $query->whereIn('p.id', DB::table('pembayaran_sewa')->whereNull('deleted_at')->select('peminjaman_id'));
         }
 
         return $query->where('p.mulai', '<', $hari->addDay()->startOfDay()->utc())

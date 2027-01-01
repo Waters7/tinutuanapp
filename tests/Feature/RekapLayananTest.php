@@ -22,7 +22,7 @@ it('menolak laporan di luar hak akses termasuk unduhan langsung', function (stri
 })->with([
     'pegawai tanpa izin laporan' => ['pegawai', 'ringkasan', 'xlsx'],
     'admin layanan meminta laporan keamanan' => ['admin_layanan', 'keamanan', 'pdf'],
-    'admin layanan meminta laporan aset' => ['admin_layanan', 'peminjaman', 'xlsx'],
+    'admin layanan meminta laporan akses CCTV' => ['admin_layanan', 'cctv', 'xlsx'],
 ]);
 
 it('menolak nama modul yang tidak dikenal', function (): void {
@@ -57,7 +57,7 @@ it('menghitung status menurut batas hari WITA dan tanggal surat tanpa mencantumk
         ['Surat', 'Masuk', 'Tanggal terima', 1],
         ['Surat', 'Keluar', 'Tanggal surat', 1],
         ['Tiket pegawai', 'Belum', 'Tanggal pengajuan', 2],
-    ])->assertDontSee('rahasia')->assertDontSee('Peminjaman dan sewa')->assertDontSee('Keamanan');
+    ])->assertDontSee('rahasia')->assertSee('Peminjaman dan sewa')->assertDontSee('Keamanan');
 });
 
 it('memisahkan status tiket yang mencapai lima pemohon dari permintaan berulang satu pemohon di Excel', function (): void {

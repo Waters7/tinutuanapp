@@ -27,11 +27,11 @@ Route::get('/permohonan/{kode}', [Permohonan::class, 'status']);
 Route::post('/permohonan/{kode}/jadwal', [Permohonan::class, 'jadwal'])->middleware('throttle:10,1,jawab-jadwal')->name('permohonan.jadwal');
 Route::post('/permohonan/{kode}/batal', [Permohonan::class, 'batal'])->middleware('throttle:10,1,batal-permohonan')->name('permohonan.batal');
 Route::post('/permohonan/{kode}', [Permohonan::class, 'bukti'])->middleware('throttle:10,60,bukti-bayar');
-Route::middleware(['auth', 'role:admin_umum|super_admin'])->group(function () {
+Route::middleware(['auth', 'role:admin_layanan|super_admin'])->group(function () {
     Route::get('/panel/aset', [PanelAset::class, 'master'])->name('aset.master');
     Route::post('/panel/aset', [PanelAset::class, 'simpan']);
 });
-Route::middleware(['auth', 'role:admin_umum|super_admin|keuangan|pejabat_penyetuju|unit_bisnis'])->group(function () {
+Route::middleware(['auth', 'role:admin_layanan|super_admin|keuangan|ketua_tim'])->group(function () {
     Route::get('/panel/peminjaman', [PanelAset::class, 'index']);
     Route::post('/panel/peminjaman/{id}', [PanelAset::class, 'proses']);
 });

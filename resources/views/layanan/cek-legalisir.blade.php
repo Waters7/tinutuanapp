@@ -8,23 +8,26 @@
 <h1>Cek legalisir</h1><span>Lihat apakah dokumen Anda sudah siap diambil.</span></header>
 <div class="flow">
 @if($hasil = session('hasil'))
+@if(count($hasil) > 1)<p>Nomor antrian dipakai ulang setiap hari. Cocokkan dengan tanggal Anda mengambil nomor.</p>@endif
+@foreach($hasil as $h)
 <article class="card flow">
-<div class="between"><b>{{ $hasil['nomor'] }}</b><span class="pill {{ $hasil['status']==='siap_diambil'?'kuning':'' }}">{{ ucfirst(str_replace('_',' ',$hasil['status'])) }}</span></div>
-<p>{{ ucfirst($hasil['jenis_dokumen']) }} · {{ $hasil['jumlah_lembar'] }} lembar</p>
+<div class="between"><b>{{ $h['tanggal'] ? 'Antrian ' : '' }}{{ $h['nomor'] }}</b><span class="pill {{ $h['status']==='siap_diambil'?'kuning':'' }}">{{ ucfirst(str_replace('_',' ',$h['status'])) }}</span></div>
+@if($h['tanggal'])<p><b>{{ $h['tanggal'] }}</b></p>@endif
+<p>{{ ucfirst($h['jenis_dokumen']) }} · {{ $h['jumlah_lembar'] }} lembar</p>
 <ol style="margin:0;padding-left:20px">
 @foreach($tahapan as $tahap)
-<li @if($tahap->value===$hasil['status']) aria-current="step" style="font-weight:800;color:var(--hijau)" @endif>{{ ucfirst(str_replace('_',' ',$tahap->value)) }}</li>
+<li @if($tahap->value===$h['status']) aria-current="step" style="font-weight:800;color:var(--hijau)" @endif>{{ ucfirst(str_replace('_',' ',$tahap->value)) }}</li>
 @endforeach
 </ol>
-@if($hasil['status']==='siap_diambil')<p><b>Silakan ambil di Layanan Terpadu dengan menyebutkan nomor ini.</b></p>@endif
-<small>Diperbarui {{ $hasil['diperbarui'] }} WITA</small>
+@if($h['status']==='siap_diambil')<p><b>Silakan ambil di Layanan Terpadu dengan menyebutkan nomor ini{{ $h['tanggal'] ? ' dan tanggalnya' : '' }}.</b></p>@endif
+<small>Diperbarui {{ $h['diperbarui'] }} WITA</small>
 </article>
+@endforeach
 @endif
 <form class="card flow" method="post" action="{{ route('legalisir.cek') }}">@csrf
-<label>Nomor legalisir<input name="nomor" required maxlength="255" value="{{ old('nomor') }}" placeholder="Contoh 001/LGL/PKK/XII/2026" autocomplete="off"></label>
-<label>NIM<input name="nim" required maxlength="30" value="{{ old('nim') }}" autocomplete="off"></label>
+<label>Nomor antrian<input name="nomor" required maxlength="255" value="{{ old('nomor') }}" placeholder="Contoh L-001" autocomplete="off" autocapitalize="characters" aria-describedby="bantuan-nomor"></label>
 <button class="btn">Cek status</button>
-<small>Nomor legalisir diberikan petugas saat permohonan diterima.</small>
+<small id="bantuan-nomor">Tulis nomor antrian saat Anda menyerahkan permohonan. Nomor legalisir juga bisa dipakai.</small>
 </form>
 </div></section></div>
 @endsection

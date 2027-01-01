@@ -15,7 +15,7 @@
 .semua-pos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin:0;padding:0;list-style:none}
 .semua-pos li{padding:15px 18px;border-radius:14px;background:#20352b;overflow-wrap:anywhere}.semua-pos strong{font-size:16px}.semua-pos p{margin:4px 0 8px;font-size:15px}.semua-pos small{color:#bfd0c6}
 .semua-pos .kosong{background:none;box-shadow:inset 0 0 0 2px #f2b33d}.semua-pos .kosong p{color:#f7d48b;font-weight:700}
-.tugas-cepat{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}
+.tugas-cepat{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}.tugas-cepat:has(a:nth-child(4)){grid-template-columns:1.3fr 1fr 1fr 1fr}
 .tugas-cepat a{display:flex;align-items:center;gap:13px;min-height:72px;padding:13px 18px;border-radius:14px;background:#20352b;color:#fff;font-size:16px;font-weight:700;line-height:1.3}
 .tugas-cepat a:hover{background:#2b4438;text-decoration:none}.tugas-cepat a:first-child{background:#f2b33d;color:#14211b}.tugas-cepat a:first-child:hover{background:#ffc65a}
 .tugas-cepat small{display:block;font-size:13px;font-weight:500;color:inherit;opacity:.85}
@@ -25,7 +25,7 @@
 .daftar-jaga .baris small{display:block;margin-top:2px;font-size:13px;font-weight:450}.daftar-jaga .baris .badge{flex-shrink:0}.daftar-jaga a.baris:hover{text-decoration:none;color:var(--green)}
 .daftar-jaga .muted{font-size:14px}.badge.berat{background:#fdece8;color:#8a2814}.badge.perlu{background:#fff2cf;color:#6f4408}
 @media(max-width:680px){.jaga{border-radius:18px}.jaga>div{gap:20px}.pekan{gap:4px}.pekan li{padding-inline:2px;font-size:12px}.pekan strong{font-size:18px}.pekan em{font-size:11px}
-.tugas-cepat{grid-template-columns:1fr 1fr}.tugas-cepat a{min-height:64px;padding:11px 13px;font-size:15px;gap:10px}.tugas-cepat a:first-child{grid-column:1/-1}.tugas-cepat svg{width:22px}.daftar-jaga{gap:14px}}
+.tugas-cepat,.tugas-cepat:has(a:nth-child(4)){grid-template-columns:1fr 1fr}.tugas-cepat a:nth-child(4){grid-column:1/-1}.tugas-cepat a{min-height:64px;padding:11px 13px;font-size:15px;gap:10px}.tugas-cepat a:first-child{grid-column:1/-1}.tugas-cepat svg{width:22px}.daftar-jaga{gap:14px}}
 </style>
 @endpush
 @section('content')
@@ -71,6 +71,7 @@
 <nav class="tugas-cepat" aria-label="Tugas security">
 @if($kepala)
 <a href="{{ route('lapor.panel', ['status' => 'baru']) }}"><x-heroicon-o-shield-exclamation width="27"/><span>Laporan baru<small>{{ $jumlahLaporan ? $jumlahLaporan.' menunggu, '.$jumlahBerat.' kejadian berat' : 'Semua sudah ditindaklanjuti' }}</small></span></a>
+<a href="{{ route('security.rekap') }}"><x-heroicon-o-document-chart-bar width="27"/><span>Laporan mingguan<small>Dan bulanan</small></span></a>
 <a href="{{ route('jaga.index') }}"><x-heroicon-o-table-cells width="27"/><span>Jadwal jaga</span></a>
 <a href="{{ route('jaga.petugas') }}"><x-heroicon-o-qr-code width="27"/><span>Petugas dan QR</span></a>
 @else

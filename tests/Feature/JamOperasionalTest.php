@@ -46,7 +46,7 @@ it('menolak jam yang tidak berurutan dan pengguna tanpa izin', function (array $
     $hari = JamOperasional::semua();
     $hari[1] = $ubah + $hari[1];
     $this->actingAs($this->admin)->post('/panel/pengaturan/jam', compact('hari'))->assertSessionHasErrors('hari.1');
-    $this->actingAs(User::role('petugas_loket')->firstOrFail())->post('/panel/pengaturan/jam', compact('hari'))->assertForbidden();
+    $this->actingAs(User::role('admin_layanan')->firstOrFail())->post('/panel/pengaturan/jam', compact('hari'))->assertForbidden();
     $this->assertDatabaseCount('jam_operasional', 0);
 })->with([
     'tutup sebelum buka' => [['tutup' => '07:00']],

@@ -38,7 +38,7 @@ it('tidak membuka pemindai aset kepada pengunjung', function (): void {
 
 it('membaca QR peminjaman untuk petugas tanpa mengubah status aset', function (): void {
     $this->seed();
-    $petugas = User::role('admin_umum')->firstOrFail();
+    $petugas = User::role('admin_layanan')->firstOrFail();
     $gambar = gambarKodeTinutuan(url('/panel/peminjaman').'?kode=PJ-261221-001#detail');
 
     $this->actingAs($petugas)->postJson(route('qr.baca'), ['tujuan' => 'aset', 'gambar' => $gambar])
@@ -52,6 +52,6 @@ it('menyediakan pemindai kamera pada cek antrian dan panel aset', function (): v
 
     $this->get('/antrian/cek')->assertOk()->assertSee('src="/qr-baca.js?', false)
         ->assertSee('Pindai QR dengan kamera')->assertSee('Baca foto QR');
-    $this->actingAs(User::role('admin_umum')->firstOrFail())->get('/panel/peminjaman')
+    $this->actingAs(User::role('admin_layanan')->firstOrFail())->get('/panel/peminjaman')
         ->assertOk()->assertSeeInOrder(['src="/qr-baca.js?', 'src="/aset-pindai.js?'], false);
 });

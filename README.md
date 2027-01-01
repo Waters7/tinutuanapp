@@ -41,7 +41,7 @@ npm run build
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Masuk dengan `admin@tinutuan.test` atau akun berdasarkan nama peran seperti `pegawai@tinutuan.test` dan `petugas_loket@tinutuan.test`. Loket 2 dan 3 menggunakan `petugas_loket2@tinutuan.test` dan `petugas_loket3@tinutuan.test`. Gunakan sandi simulasi yang diisi saat instalasi. NIM contoh mahasiswa `2024001` dan alumni `2020001`. Data pegawai, aset dan tarif hanya untuk simulasi. Nomor WhatsApp pegawai contoh dikosongkan.
+Masuk dengan `admin@tinutuan.test` atau akun berdasarkan nama peran seperti `pegawai@tinutuan.test` dan `admin_layanan@tinutuan.test`. Admin layanan dengan loket tugas 1, 2 dan 3 menggunakan `admin_layanan1@tinutuan.test`, `admin_layanan2@tinutuan.test` dan `admin_layanan3@tinutuan.test`. Gunakan sandi simulasi yang diisi saat instalasi. NIM contoh mahasiswa `2024001` dan alumni `2020001`. Data pegawai, aset dan tarif hanya untuk simulasi. Nomor WhatsApp pegawai contoh dikosongkan.
 
 Server lokal hanya menerima sambungan pada komputer ini. Kode QR berisi alamat origin server. Pemindaian dari telepon lain memerlukan alamat HTTPS yang bisa dijangkau telepon. Kamera dan GPS memerlukan dukungan serta izin peramban. Pemindaian memakai BarcodeDetector bila tersedia, dan kode dapat dimasukkan manual.
 

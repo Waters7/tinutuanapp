@@ -2,12 +2,15 @@
 
 namespace App\Domain\Legalisir;
 
+use App\Domain\Kunjungan\Layanan;
 use App\Domain\Laporan\UnduhData;
 use App\Domain\Layanan\FormLayanan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +23,33 @@ class KelolaLegalisir
     {
         return DB::table('kunjungan as k')->join('pengunjung as p', 'k.pengunjung_id', '=', 'p.id')
             ->whereNull('k.deleted_at')->whereNull('p.deleted_at')->where('p.nim', $nim);
+    }
+
+    /** Nomor antrian hari ini atau kode kunjungan. Kunjungan yang mencatat NIM lain ditolak. */
+    private function kunjunganTertulis(string $tulisan, string $nim): ?int
+    {
+        $antrian = Layanan::kodeAntrian($tulisan);
+
+        return DB::table('kunjungan as k')->join('pengunjung as p', 'k.pengunjung_id', '=', 'p.id')
+            ->whereNull('k.deleted_at')->whereNull('p.deleted_at')
+            ->where(fn (Query $q) => $q->whereNull('p.nim')->orWhereIn('p.nim', ['', $nim]))
+            ->when($antrian, fn (Query $q) => $q->whereIn('k.id', Layanan::hariIni()->where('kode_tampil', $antrian)->select('kunjungan_id')),
+                fn (Query $q) => $q->where('k.kode', strtoupper(trim($tulisan))))
+            ->lockForUpdate()->value('k.id');
+    }
+
+    /**
+     * Nomor antrian hari ini yang mungkin milik pemohon, yaitu yang mencatat NIM-nya atau yang sedang dilayani.
+     *
+     * @return Collection<int, object>
+     */
+    private function antrianPemohon(string $nim): Collection
+    {
+        return Layanan::hariIni()->join('kunjungan as k', 'k.id', '=', 'antrian.kunjungan_id')->join('pengunjung as p', 'p.id', '=', 'k.pengunjung_id')
+            ->whereNull('k.deleted_at')->whereNull('p.deleted_at')
+            ->where(fn (Query $q) => $q->where('p.nim', $nim)->orWhere(fn (Query $q) => $q->whereIn('antrian.status', ['dipanggil', 'dilayani'])
+                ->where(fn (Query $q) => $q->whereNull('p.nim')->orWhere('p.nim', ''))))
+            ->latest('antrian.id')->get(['antrian.kode_tampil', 'p.nama', 'p.nim']);
     }
 
     private function bolehDiterima(object $alumni): bool
@@ -36,15 +66,19 @@ class KelolaLegalisir
         $boleh = ! $alumni || $this->bolehDiterima($alumni);
         $prodi = $nim && ! $alumni ? DB::table('prodi')->orderBy('nama')->pluck('nama', 'kode') : [];
         $kunjungan = $nim ? $this->kunjungan($nim)->latest('k.waktu_masuk')->limit(10)->get(['k.kode', 'k.waktu_masuk']) : [];
+        $antrian = $nim ? $this->antrianPemohon($nim) : collect();
         $tahapan = StatusLegalisir::cases();
         $daftar = Legalisir::join('mahasiswa_alumni as m', 'm.id', '=', 'legalisir.mahasiswa_alumni_id')
             ->leftJoin('kunjungan as k', 'k.id', '=', 'legalisir.kunjungan_id')
             ->select('legalisir.*', 'm.nama', 'm.nim', 'm.no_wa', 'k.kode as kode_kunjungan')
+            ->selectSub(DB::table('antrian')->whereColumn('kunjungan_id', 'legalisir.kunjungan_id')->whereNull('deleted_at')->oldest('id')->limit(1)->select('kode_tampil'), 'nomor_antrian')
             ->when($request->filled('status'), fn (Builder $q) => $q->where('legalisir.status', $request->status))
             ->when($request->filled('q'), function (Builder $q) use ($request): void {
                 $term = '%'.$request->q.'%';
+                $antrian = Layanan::kodeAntrian($request->q);
                 $q->where(fn (Builder $q) => $q->whereLike('m.nama', $term)->orWhereLike('m.nim', $term)
-                    ->orWhereLike('legalisir.nomor', $term)->orWhereLike('legalisir.nomor_ijazah', $term)->orWhereLike('k.kode', $term));
+                    ->orWhereLike('legalisir.nomor', $term)->orWhereLike('legalisir.nomor_ijazah', $term)->orWhereLike('k.kode', $term)
+                    ->when($antrian, fn (Builder $q) => $q->orWhereIn('legalisir.kunjungan_id', DB::table('antrian')->whereNull('deleted_at')->where('kode_tampil', $antrian)->select('kunjungan_id'))));
             })->latest('legalisir.id');
         if ($request->query('format') === 'xlsx') {
             return UnduhData::xlsx('legalisir', ['Nomor', 'Nama', 'NIM', 'Jenis dokumen', 'Lembar', 'Nomor ijazah', 'Status', 'Diterima (WITA)', 'Diambil oleh', 'Diambil (WITA)'],
@@ -56,7 +90,7 @@ class KelolaLegalisir
         $daftar = $daftar->paginate(30)->withQueryString();
         $jumlah = Legalisir::selectRaw('status, count(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status');
 
-        return view('layanan.legalisir', compact('jumlah', 'alumni', 'boleh', 'prodi', 'kunjungan', 'tahapan', 'daftar', 'nim'));
+        return view('layanan.legalisir', compact('jumlah', 'alumni', 'boleh', 'prodi', 'kunjungan', 'antrian', 'tahapan', 'daftar', 'nim'));
     }
 
     private function alumni(FormLayanan $request): object
@@ -100,9 +134,9 @@ class KelolaLegalisir
             }
             $kunjunganId = null;
             if ($request->filled('kunjungan')) {
-                $kunjunganId = $this->kunjungan($m->nim)->where('k.kode', $data['kunjungan'])->lockForUpdate()->value('k.id');
+                $kunjunganId = $this->kunjunganTertulis($data['kunjungan'], $m->nim);
                 if (! $kunjunganId) {
-                    throw ValidationException::withMessages(['kunjungan' => 'Kode kunjungan tidak ditemukan untuk NIM ini.']);
+                    throw ValidationException::withMessages(['kunjungan' => 'Nomor antrian hari ini atau kode kunjungan tidak ditemukan untuk NIM ini.']);
                 }
             }
             $sumber = $ijazah === $m->nomor_ijazah ? ($m->sumber_nomor_ijazah ?? 'manual') : 'manual';
@@ -150,19 +184,29 @@ class KelolaLegalisir
         return view('layanan.cek-legalisir', ['tahapan' => StatusLegalisir::cases()]);
     }
 
-    /** Alumni mencocokkan nomor dan NIM. Nama serta nomor ijazah tidak ditampilkan. */
+    /**
+     * Cukup nomor antrian. Nomor itu berulang setiap hari, sehingga semua yang cocok tampil menurut tanggal antriannya.
+     * Nama, NIM dan nomor ijazah tidak ditampilkan. Nomor legalisir dari pesan WhatsApp juga diterima.
+     */
     public function cek(Request $request): RedirectResponse
     {
-        $data = $request->validate(['nomor' => 'required|string|max:255', 'nim' => 'required|string|max:30']);
-        $item = Legalisir::whereIn('nomor', [trim($data['nomor']), strtoupper(trim($data['nomor']))])
-            ->whereIn('mahasiswa_alumni_id', DB::table('mahasiswa_alumni')->where('nim', trim($data['nim']))->select('id'))->first();
-        if (! $item) {
-            throw ValidationException::withMessages(['nomor' => 'Nomor legalisir dan NIM tidak cocok. Periksa kembali keduanya.']);
+        $nomor = strtoupper(trim($request->validate(['nomor' => 'required|string|max:255'], ['nomor.required' => 'Tulis nomor antrian Anda.'])['nomor']));
+        $antrian = Layanan::kodeAntrian($nomor);
+        $item = Legalisir::query()
+            ->when($antrian, fn (Builder $q) => $q->join('antrian as a', 'a.kunjungan_id', '=', 'legalisir.kunjungan_id')
+                ->whereNull('a.deleted_at')->where('a.kode_tampil', $antrian)->select('legalisir.*', 'a.tanggal as tanggal_antrian'),
+                fn (Builder $q) => $q->where('legalisir.nomor', $nomor))
+            ->where(fn (Builder $q) => $q->where('legalisir.status', '!=', StatusLegalisir::Diambil->value)->orWhere('legalisir.diambil_pada', '>=', now()->subDays(30)))
+            ->latest('legalisir.id')->limit(20)->get();
+        if ($item->isEmpty()) {
+            throw ValidationException::withMessages(['nomor' => 'Belum ada legalisir untuk nomor ini. Tulis nomor seperti pada tiket, misalnya L-001, atau tanyakan kepada petugas loket.']);
         }
 
-        return redirect()->route('legalisir.cek')->with('hasil', $item->only('nomor', 'status', 'jenis_dokumen', 'jumlah_lembar') + [
-            'diperbarui' => $item->updated_at->setTimezone('Asia/Makassar')->locale('id')->translatedFormat('j F Y H.i'),
-        ]);
+        return redirect()->route('legalisir.cek')->with('hasil', $item->map(fn (Legalisir $l): array => $l->only('status', 'jenis_dokumen', 'jumlah_lembar') + [
+            'nomor' => $antrian ?? $l->nomor,
+            'tanggal' => $antrian ? Carbon::parse($l->tanggal_antrian)->locale('id')->translatedFormat('l, j F Y') : null,
+            'diperbarui' => $l->updated_at->setTimezone('Asia/Makassar')->locale('id')->translatedFormat('j F Y H.i'),
+        ])->all());
     }
 
     public function tahap(FormLayanan $request, int $id): RedirectResponse

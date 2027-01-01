@@ -33,7 +33,7 @@ class DasborController
         $peran = $user->namaPeran();
         $ringkas = $user->hanyaAgregat();
         $lencana = $this->panel->lencana($user);
-        $antrean = ! $ringkas && $user->canAny(['lihat loket', 'lihat laporan', 'lihat kunjungan']) ? $this->panel->antrean($user) : null;
+        $antrean = ! $ringkas && $user->canAny(['lihat loket', 'lihat laporan', 'lihat kunjungan']) ? $this->panel->antrean() : null;
         $kartu = $kartu->untuk($user, $hari, $lencana, $antrean);
         [$loket, $antrian] = $antrean ? [$antrean['loket'], $antrean['antrian']] : [collect(), collect()];
         $janji = $kejadian = $pinjam = collect();

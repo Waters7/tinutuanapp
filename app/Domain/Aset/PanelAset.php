@@ -37,14 +37,14 @@ class PanelAset
     public function index(Request $r)
     {
         $user = $r->user();
-        $semuaAset = $user->hasAnyRole(['admin_umum', 'super_admin']);
-        $petugasAset = $semuaAset || $user->hasRole('unit_bisnis');
+        $semuaAset = $user->hasAnyRole(['admin_layanan', 'super_admin']);
+        $petugasAset = $semuaAset || $user->hasRole('ketua_tim');
         $data = Peminjaman::with(['aset', 'tagihan'])->latest('id');
         if (! $semuaAset) {
-            $jenis = DB::table('penyetuju_aset')->where('user_id', $user->id)->pluck('jenis');
+            $jenis = KelolaPinjaman::jenisDisetujui($user);
             $data->where(function ($q) use ($jenis, $user) {
                 $q->whereHas('aset', fn ($a) => $a->whereIn('jenis', $jenis));
-                if ($user->hasRole('unit_bisnis')) {
+                if ($user->hasRole('ketua_tim')) {
                     $q->orWhere('jenis', 'sewa');
                 }
                 if ($user->hasRole('keuangan')) {
@@ -125,7 +125,7 @@ class PanelAset
         $pemakaian = $a->exists ? DB::table('peminjaman as p')->leftJoin('pengembalian as b', fn ($j) => $j->on('b.peminjaman_id', '=', 'p.id')->whereNull('b.deleted_at'))
             ->where('p.aset_id', $a->id)->whereNull('p.deleted_at')->whereIn('p.status', [Status::Dipakai->value, Status::Dikembalikan->value])
             ->latest('p.mulai')->limit(10)->get(['p.kode', 'p.pemohon', 'p.instansi', 'p.mulai', 'p.status', 'b.kondisi', 'b.catatan', 'b.km_akhir']) : collect();
-        $pejabat = User::role('pejabat_penyetuju')->get();
+        $pejabat = User::role('ketua_tim')->where('aktif', true)->get();
         $tugas = DB::table('penyetuju_aset')->get()->groupBy('jenis');
         $bolehMenugaskan = $r->user()->hasRole('super_admin');
 
@@ -136,7 +136,7 @@ class PanelAset
     {
         if ($r->has('penugasan')) {
             abort_unless($r->user()->hasRole('super_admin'), 403);
-            $ids = User::role('pejabat_penyetuju')->pluck('id');
+            $ids = User::role('ketua_tim')->pluck('id');
             DB::transaction(function () use ($r, $ids) {
                 foreach (Aset::JENIS as $jenis) {
                     DB::table('penyetuju_aset')->where('jenis', $jenis)->delete();

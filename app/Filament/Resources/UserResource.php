@@ -56,7 +56,7 @@ class UserResource extends DataMaster
                     }
                 }),
             Select::make('loket_id')->label('Loket tugas')->options(fn () => DB::table('loket')->orderBy('id')->pluck('nama', 'id'))
-                ->required(fn (Get $get): bool => $peran($get) === 'petugas_loket')->helperText('Wajib untuk petugas loket.'),
+                ->visible(fn (Get $get): bool => $peran($get) === 'admin_layanan')->helperText('Boleh kosong. Loket ini yang pertama terbuka di menu Panggil antrian.'),
             Select::make('pegawai_id')->label('Data pegawai')->searchable()->options(fn () => DB::table('pegawai')->orderBy('nama')->pluck('nama', 'id'))
                 ->helperText('Hubungkan agar paket, tiket dan janji temu pegawai ini muncul di akunnya.'),
             Toggle::make('aktif')->label('Akun aktif')->default(true)->helperText('Akun nonaktif langsung keluar dan tidak dapat masuk.')

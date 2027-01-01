@@ -21,9 +21,9 @@ it('membuat kunjungan, memanggil ulang, lalu mengganti nomor terlewat satu kali'
     $this->post('/kiosk/kunjungan', $data)->assertRedirect('/kiosk/kunjungan/'.$kode);
     $this->get('/kiosk/kunjungan/'.$kode)->assertOk()->assertSee('L-001')->assertSee('<svg', false);
     $this->get('/antrian/cek?kode='.$kode)->assertOk()->assertDontSee('Mamahit');
-    $this->actingAs(User::where('email', 'petugas_loket@tinutuan.test')->firstOrFail());
+    $this->actingAs(User::where('email', 'admin_layanan1@tinutuan.test')->firstOrFail());
     $this->get('/panel/loket')->assertOk()->assertSee('L-001');
-    $this->get('/panel/loket?id=2')->assertForbidden();
+    $this->get('/panel/loket?id=99')->assertForbidden();
     $suara = ['id' => 1, 'kecepatan' => '0.95', 'bel' => 'on'];
     $this->post('/panel/loket', $suara + ['aksi' => 'berikut'])->assertSessionHasNoErrors();
     $this->post('/panel/loket', $suara + ['aksi' => 'ulang', 'nomor' => 1])->assertSessionHasNoErrors();
@@ -289,7 +289,7 @@ it('menyaring kunjungan menurut tanggal WITA', function (): void {
 
 it('meneruskan pengunjung ke loket lain dengan kunjungan yang sama', function (): void {
     $kunjungan = Layanan::kunjungi(['nama' => 'Tamu', 'kategori' => 'tamu', 'keperluan' => 'Legalisir', 'jenis_layanan_id' => 1]);
-    $this->actingAs(User::where('email', 'petugas_loket@tinutuan.test')->firstOrFail());
+    $this->actingAs(User::where('email', 'admin_layanan1@tinutuan.test')->firstOrFail());
     $isi = ['id' => 1, 'kecepatan' => '0.95'];
     $this->post('/panel/loket', $isi + ['aksi' => 'berikut'])->assertSessionHasNoErrors();
     $this->get('/panel/loket')->assertOk()->assertSee('Teruskan ke loket lain');

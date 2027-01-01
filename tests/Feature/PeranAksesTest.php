@@ -25,11 +25,12 @@ it('membuka hanya halaman yang menjadi tugas tiap peran', function (string $pera
         $this->get($url)->assertForbidden();
     }
 })->with([
-    'admin layanan terpadu' => ['admin_layanan', ['/panel/loket', '/panel/booking', '/panel/tiket', '/panel/surat'], ['/panel/eksekutif', '/panel/cctv', '/panel/laporan-kejadian', '/panel/pengaturan']],
+    'admin layanan terpadu' => ['admin_layanan', ['/panel/loket', '/panel/booking', '/panel/tiket', '/panel/surat', '/panel/legalisir', '/panel/aset', '/panel/peminjaman'], ['/panel/eksekutif', '/panel/cctv', '/panel/laporan-kejadian', '/panel/pengaturan']],
     'resepsionis' => ['resepsionis', ['/panel/kunjungan', '/panel/terima-paket', '/panel/surat'], ['/panel/eksekutif', '/panel/cctv', '/panel/loket', '/panel/laporan-kejadian']],
-    'security' => ['security', ['/panel/terima-paket', '/panel/paket', '/panel/laporan-kejadian', '/panel/cctv', '/panel/jadwal-jaga'], ['/panel/surat', '/panel/kunjungan', '/panel/eksekutif', '/panel/laporan']],
-    'ketua tim' => ['ketua_tim', ['/panel/eksekutif', '/panel/cctv', '/panel/laporan?modul=keamanan', '/panel/laporan-kejadian', '/panel/kunjungan'], ['/panel/loket', '/panel/surat', '/panel/pengaturan', '/panel/paket']],
-    'super admin' => ['super_admin', ['/panel/eksekutif', '/panel/cctv', '/panel/loket', '/panel/surat', '/panel/pengaturan'], []],
+    'security' => ['security', ['/panel/terima-paket', '/panel/paket', '/panel/laporan-kejadian', '/panel/cctv', '/panel/jadwal-jaga'], ['/panel/rekap-security', '/panel/surat', '/panel/kunjungan', '/panel/eksekutif', '/panel/laporan']],
+    'ketua tim' => ['ketua_tim', ['/panel/eksekutif', '/panel/cctv', '/panel/laporan?modul=keamanan', '/panel/laporan-kejadian', '/panel/kunjungan', '/panel/peminjaman'], ['/panel/rekap-security', '/panel/aset', '/panel/loket', '/panel/surat', '/panel/pengaturan', '/panel/paket']],
+    'kepala keamanan' => ['kepala_keamanan', ['/panel/rekap-security', '/panel/rekap-security?periode=bulan', '/panel/laporan-kejadian'], ['/panel/loket', '/panel/paket']],
+    'super admin' => ['super_admin', ['/panel/rekap-security', '/panel/eksekutif', '/panel/cctv', '/panel/loket', '/panel/surat', '/panel/pengaturan'], []],
 ]);
 
 it('memperlihatkan laporan kejadian kepada security tanpa hak menindaklanjuti', function (): void {
@@ -53,8 +54,22 @@ it('menambahkan peran baru pada pemasangan lama dengan izin yang sama seperti se
     $migrasi->down();
     expect(Role::whereIn('name', ['security', 'ketua_tim'])->exists())->toBeFalse()->and(Permission::where('name', 'lihat eksekutif')->exists())->toBeFalse();
     $migrasi->up();
+    (require database_path('migrations/2027_01_01_090000_gabungkan_peran.php'))->up();
 
     expect(array_combine($peran, array_map($izin, $peran)))->toBe($awal);
+});
+
+it('memindahkan akun lama ke peran gabungan', function (): void {
+    $migrasi = require database_path('migrations/2027_01_01_090000_gabungkan_peran.php');
+    $migrasi->down();
+    $akun = User::role('pegawai')->firstOrFail();
+    foreach (['admin_umum' => 'admin_layanan', 'petugas_loket' => 'admin_layanan', 'pejabat_penyetuju' => 'ketua_tim', 'unit_bisnis' => 'ketua_tim'] as $lama => $baru) {
+        $migrasi->down();
+        $akun->syncRoles($lama);
+        $migrasi->up();
+        expect($akun->fresh()->getRoleNames()->all())->toBe([$baru])->and(Role::where('name', $lama)->exists())->toBeFalse()
+            ->and($akun->fresh()->can('kelola peminjaman'))->toBeTrue();
+    }
 });
 
 it('meminta pemilik akun melengkapi akunnya sebelum membuka menu lain', function (): void {

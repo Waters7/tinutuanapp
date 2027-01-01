@@ -77,14 +77,14 @@
 @endpush
 @endif
 <div class="overflow"><table class="ringkas daftar-paket">
-<thead><tr><th>Paket</th>@if($staf)<th>Penerima</th>@endif<th>Tiba</th><th>Status</th><th>{{ $staf?'Aksi':'Serah terima' }}</th></tr></thead>
+<thead><tr><th>Paket</th>@if($staf)<th>Milik</th>@endif<th>Tiba</th><th>Status</th><th>{{ $staf?'Aksi':'Serah terima' }}</th></tr></thead>
 <tbody>
 @forelse($daftar as $p)
 @php($lama=$p->lewatTigaHari())
 <tr>
 <td><div class="row"><a href="{{ berkas($p->foto_path) }}"><img class="thumb" src="{{ berkas($p->foto_path) }}" alt="Foto paket"></a><div><b>{{ $p->kode }}</b>@if($p->resi)<small>{{ $p->kurir }} · {{ $p->resi }}</small>@endif</div></div></td>
 @if($staf)<td><b>{{ $p->nama_penerima }}</b><small>{{ $wa->samar($p->nomor_wa) ?? 'Nomor HP belum ada' }}</small><small>{{ $p->unit }}</small></td>@endif
-<td>{{ $p->tiba_pada->tz('Asia/Makassar')->translatedFormat('d M H.i') }} <small>{{ $p->tiba_pada->locale('id')->diffForHumans() }}</small>@if($p->lokasi)<small>{{ $p->lokasi }}, diterima {{ strtolower(\App\Domain\Paket\Paket::PENERIMA[$p->diterima_sebagai] ?? 'petugas') }}</small>@endif</td>
+<td>{{ $p->tiba_pada->tz('Asia/Makassar')->translatedFormat('d M H.i') }} <small>{{ $p->tiba_pada->locale('id')->diffForHumans() }}</small>@if($p->lokasi)<small>{{ $p->lokasi }}, diterima {{ $p->penerimaDariKurir() }}</small>@endif</td>
 <td><span class="pill {{ $lama?'merah':(!$p->wa_dikirim_pada&&!$p->diambil_pada?'kuning':'') }}">{{ $p->diambil_pada?'Diambil':($lama?'Lewat 3 hari':($p->wa_dikirim_pada?'WA dibuka':'Belum diambil')) }}</span>
 @if($p->wa_pengingat_terakhir)<small>Pengingat dibuka {{ $p->wa_pengingat_terakhir->locale('id')->diffForHumans() }}</small>@endif
 </td>
@@ -111,7 +111,7 @@
 <button class="btn">Catat serah terima</button></form></details>
 <details><summary>Perbaiki data</summary>
 <form class="flow" method="post" action="{{ route('paket.koreksi',$p->id) }}" style="width:240px">@csrf
-<label>Nama penerima<input name="nama" maxlength="255" value="{{ $p->nama_penerima }}" required autocomplete="off"></label>
+<label>Paket milik siapa<input name="nama" maxlength="255" value="{{ $p->nama_penerima }}" required autocomplete="off"></label>
 <label>Nomor HP<input name="no_hp" type="tel" maxlength="20" value="{{ $p->no_hp }}" autocomplete="off" @if(!$p->no_hp) placeholder="Memakai nomor pegawai" @endif></label>
 <label>Lokasi<select name="lokasi"><option value="">Belum dicatat</option>@foreach(\App\Domain\Paket\Paket::LOKASI as $lokasi)<option @selected($p->lokasi===$lokasi)>{{ $lokasi }}</option>@endforeach</select></label>
 <button class="btn secondary">Simpan perbaikan</button></form></details></div>

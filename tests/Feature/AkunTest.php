@@ -70,19 +70,17 @@ it('tidak menyentuh akun yang sudah ada tanpa persetujuan atau dengan sandi yang
         ->and(Hash::check('password', $user->fresh()->password))->toBeTrue();
 });
 
-it('membuat pengguna baru yang dapat masuk dan mewajibkan loket untuk petugas loket', function (): void {
+it('membuat pengguna baru yang dapat masuk dan membuka loket tugasnya lebih dulu', function (): void {
     $this->actingAs(User::role('super_admin')->firstOrFail());
-    $peran = Role::findByName('petugas_loket')->id;
+    $peran = Role::findByName('admin_layanan')->id;
     $data = ['name' => 'Petugas Baru', 'email' => 'baru@tinutuan.test', 'password' => 'sandi-baru-26', 'roles' => [$peran], 'aktif' => true];
 
     $this->get('/panel')->assertOk()->assertSee('/panel/master/pengguna', false);
     $halaman = Livewire::test(KelolaUser::class)->assertActionHasLabel('create', 'Tambah pengguna');
-    $halaman->callAction('create', $data)->assertHasActionErrors(['loket_id' => 'required']);
-    $this->assertDatabaseMissing('users', ['email' => 'baru@tinutuan.test']);
-    Livewire::test(KelolaUser::class)->callAction('create', $data + ['loket_id' => 2])->assertHasNoActionErrors();
+    $halaman->callAction('create', $data + ['loket_id' => 2])->assertHasNoActionErrors();
 
     $baru = User::where('email', 'baru@tinutuan.test')->sole();
-    expect($baru->hasRole('petugas_loket'))->toBeTrue()->and($baru->loket_id)->toBe(2)
+    expect($baru->hasRole('admin_layanan'))->toBeTrue()->and($baru->loket_id)->toBe(2)
         ->and(auth()->validate(['email' => 'baru@tinutuan.test', 'password' => 'sandi-baru-26']))->toBeTrue();
 });
 

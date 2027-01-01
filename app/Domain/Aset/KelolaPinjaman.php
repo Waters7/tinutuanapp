@@ -138,7 +138,22 @@ class KelolaPinjaman
         return url('/permohonan/'.$p->kode.($p->jenis === 'sewa' ? '?akses='.self::akses($p->kode) : ''));
     }
 
-    /** Sewa dari pihak luar ditangani Unit Bisnis. Admin umum menangani pinjaman internal dan serah terima. */
+    /**
+     * Jenis aset yang boleh disetujui pengguna ini. Jenis yang belum ditugaskan kepada siapa pun dapat disetujui semua ketua tim.
+     *
+     * @return list<string>
+     */
+    public static function jenisDisetujui(User $user): array
+    {
+        if (! $user->hasRole('ketua_tim')) {
+            return [];
+        }
+        $tugas = DB::table('penyetuju_aset')->whereIn('user_id', User::role('ketua_tim')->where('aktif', true)->select('id'))->get(['user_id', 'jenis'])->groupBy('jenis');
+
+        return array_values(array_filter(Aset::JENIS, fn (string $jenis): bool => ! $tugas->has($jenis) || $tugas[$jenis]->contains('user_id', $user->id)));
+    }
+
+    /** Sewa dari pihak luar ditangani ketua tim. Admin layanan terpadu menangani pinjaman internal dan serah terima. */
     public static function boleh(User $user, Peminjaman $p, string $aksi): bool
     {
         if ($user->hasRole('super_admin')) {
@@ -146,11 +161,10 @@ class KelolaPinjaman
         }
 
         return match ($aksi) {
-            'setujui', 'tolak_pejabat' => $user->hasRole('pejabat_penyetuju') &&
-                DB::table('penyetuju_aset')->where('jenis', $p->aset->jenis)->where('user_id', $user->id)->exists(),
+            'setujui', 'tolak_pejabat' => in_array($p->aset->jenis, self::jenisDisetujui($user), true),
             'bayar', 'tolak_bukti' => $user->hasRole('keuangan') && $p->jenis === 'sewa',
-            default => ($p->jenis === 'sewa' && $user->hasRole('unit_bisnis'))
-                || ($user->hasRole('admin_umum') && ($p->jenis === 'pinjam' || in_array($aksi, ['pakai', 'kembali'], true))),
+            default => ($p->jenis === 'sewa' && $user->hasRole('ketua_tim'))
+                || ($user->hasRole('admin_layanan') && ($p->jenis === 'pinjam' || in_array($aksi, ['pakai', 'kembali'], true))),
         };
     }
 
@@ -208,7 +222,7 @@ class KelolaPinjaman
     {
         DB::transaction(function () use ($permohonan): void {
             $p = Peminjaman::lockForUpdate()->findOrFail($permohonan->id);
-            self::pastikan($p->dapatDibatalkan(), 'Permohonan ini tidak dapat dibatalkan lagi. Hubungi '.($p->jenis === 'sewa' ? 'Unit Bisnis.' : 'Subbag Umum.'));
+            self::pastikan($p->dapatDibatalkan(), 'Permohonan ini tidak dapat dibatalkan lagi. Hubungi '.($p->jenis === 'sewa' ? 'Ketua Tim Umum.' : 'Layanan Terpadu.'));
             $p->update(['status' => Status::Batal, 'alasan' => 'Dibatalkan pemohon.', 'tawaran' => null]);
             audit('peminjaman.batal', ['kode' => $p->kode, 'id' => $p->id]);
         }, 3);

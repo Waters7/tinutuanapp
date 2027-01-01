@@ -186,7 +186,7 @@ Route::middleware('throttle:display-publik')->group(function () {
 
 Route::prefix('panel')->middleware('auth')->group(function () {
     Route::get('/survei-qr', [Survei::class, 'poster'])->name('survei.poster');
-    Route::middleware('role:petugas_loket|admin_layanan|super_admin')->group(function () {
+    Route::middleware('role:admin_layanan|super_admin')->group(function () {
         Route::get('/loket', [PanelKunjungan::class, 'loket'])->name('loket');
         Route::post('/loket', [PanelKunjungan::class, 'panggil']);
     });

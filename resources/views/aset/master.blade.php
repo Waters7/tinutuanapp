@@ -34,7 +34,7 @@
 <label>Tarif sewa (Rp)<input name="harga" type="number" value="{{ old('harga',$a->tarif?->harga) }}"></label>
 <label>Per<select name="satuan"><option>hari</option><option @selected($a->tarif?->satuan==='jam')>jam</option></select></label>
 <label>Dasar penetapan<input name="dasar_penetapan" value="{{ old('dasar_penetapan',$a->tarif?->dasar_penetapan) }}"></label>
-<p class="muted" style="grid-column:1/-1">Tarif boleh dikosongkan. Unit Bisnis mengisinya saat memeriksa permohonan sewa pertama.</p>
+<p class="muted" style="grid-column:1/-1">Tarif boleh dikosongkan. Ketua Tim Umum mengisinya saat memeriksa permohonan sewa pertama.</p>
 <button class="btn">Simpan aset</button>
 </div></form>
 </div>
@@ -51,7 +51,8 @@
 @endif
 @if($bolehMenugaskan)
 <form class="card" method="post">@csrf
-<h2>Pejabat penyetuju</h2>
+<h2>Penyetuju peminjaman</h2>
+<p class="muted">Jenis yang tidak dicentang untuk siapa pun dapat disetujui semua ketua tim.</p>
 @foreach(\App\Domain\Aset\Aset::JENIS as $j)
 <b>{{ ucfirst($j) }}</b>
 @foreach($pejabat as $u)<label><input type="checkbox" style="width:auto" name="{{ $j }}[]" value="{{ $u->id }}" @checked($tugas->get($j,collect())->contains('user_id',$u->id))>{{ $u->name }}</label>@endforeach

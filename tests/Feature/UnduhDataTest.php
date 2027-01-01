@@ -19,14 +19,14 @@ it('mengunduh data modul sebagai Excel dan mencatatnya di riwayat', function (st
 })->with([
     ['resepsionis', '/panel/kunjungan', 'kunjungan'],
     ['admin_layanan', '/panel/booking', 'booking'],
-    ['petugas_loket', '/panel/legalisir', 'legalisir'],
+    ['admin_layanan', '/panel/legalisir', 'legalisir'],
     ['resepsionis', '/panel/paket', 'paket'],
     ['admin_layanan', '/panel/surat', 'surat-masuk'],
     ['admin_layanan', '/panel/surat?jenis=keluar', 'surat-keluar'],
     ['kepala_keamanan', '/panel/laporan-kejadian', 'laporan-kejadian'],
     ['admin_layanan', '/panel/tiket', 'tiket'],
-    ['admin_umum', '/panel/peminjaman', 'peminjaman'],
-    ['admin_umum', '/panel/aset', 'aset'],
+    ['admin_layanan', '/panel/peminjaman', 'peminjaman'],
+    ['admin_layanan', '/panel/aset', 'aset'],
     ['admin_layanan', '/panel/kalender', 'agenda'],
 ]);
 

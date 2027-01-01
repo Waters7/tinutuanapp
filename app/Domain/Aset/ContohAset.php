@@ -3,8 +3,6 @@
 namespace App\Domain\Aset;
 
 use App\Domain\Kalender\Agenda;
-use App\Models\User;
-use Illuminate\Support\Facades\DB;
 
 class ContohAset
 {
@@ -20,11 +18,6 @@ class ContohAset
             $aset = Aset::firstOrCreate(compact('kode'), compact('nama', 'lokasi', 'jenis', 'kapasitas') + ['bisa_disewa' => (bool) $harga]);
             if ($harga) {
                 $aset->tarif()->firstOrCreate([], ['satuan' => 'hari', 'harga' => $harga, 'dasar_penetapan' => 'Simulasi lokal, belum tarif resmi']);
-            }
-        }
-        foreach (User::role('pejabat_penyetuju')->get() as $pejabat) {
-            foreach (Aset::JENIS as $jenis) {
-                DB::table('penyetuju_aset')->insertOrIgnore(['user_id' => $pejabat->id, 'jenis' => $jenis, 'created_at' => now(), 'updated_at' => now()]);
             }
         }
         $hari = now('Asia/Makassar')->addDays(4)->toDateString();

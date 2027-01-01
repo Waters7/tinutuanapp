@@ -31,6 +31,12 @@ class Paket extends Transaksi
         return $this->tiba_pada->tz('Asia/Makassar')->translatedFormat('j F Y H.i').' WITA';
     }
 
+    /** Misalnya "security Budi". Paket lama tidak mencatat nama petugasnya. */
+    public function penerimaDariKurir(): string
+    {
+        return trim(strtolower(self::PENERIMA[$this->diterima_sebagai] ?? 'petugas').' '.$this->diterima_oleh);
+    }
+
     /** @return array{nama: ?string, tiba: string, kode: string, lokasi: string} */
     public function isiPesan(): array
     {

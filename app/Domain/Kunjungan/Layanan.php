@@ -15,6 +15,13 @@ class Layanan
         return now('Asia/Makassar')->toDateString();
     }
 
+    /** Membaca nomor antrian yang ditulis bebas, misalnya "l 1" menjadi L-001. */
+    public static function kodeAntrian(string $tulisan): ?string
+    {
+        return preg_match('/^([A-Z]+)[^A-Z0-9]*([0-9]{1,6})$/D', strtoupper(trim($tulisan)), $bagian)
+            ? $bagian[1].'-'.str_pad($bagian[2], 3, '0', STR_PAD_LEFT) : null;
+    }
+
     public static function waktu(?string $utc, string $format = 'H.i'): string
     {
         return $utc ? CarbonImmutable::parse($utc, 'UTC')->setTimezone('Asia/Makassar')->locale('id')->translatedFormat($format) : '—';

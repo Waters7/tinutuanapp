@@ -86,7 +86,7 @@
 @if($p->aset->unit_jumlah>1)<small>1 dari {{ $p->aset->unit_jumlah }} unit</small>@endif
 <p>{{ $p->mulai->setTimezone('Asia/Makassar')->translatedFormat('l, j F Y · H:i') }}–{{ $p->selesai->setTimezone('Asia/Makassar')->format('H:i') }} WITA</p>
 <p>{{ $p->pemohon }} · {{ $p->instansi }}</p><p>{{ $p->keperluan }} · {{ $p->aset->tanya_kapasitas?'Butuh kapasitas '.$p->jumlah_peserta.' orang':$p->jumlah_peserta.' peserta' }}</p>
-@if($p->jenis==='sewa' && $p->tentatif() && ! auth()->user()->hasAnyRole(['unit_bisnis','super_admin']))<p class="flash terlambat">Sewa dari pihak luar. Permohonan ini diperiksa Unit Bisnis.</p>@endif
+@if($p->jenis==='sewa' && $p->tentatif() && ! auth()->user()->hasAnyRole(['ketua_tim','super_admin']))<p class="flash terlambat">Sewa dari pihak luar. Permohonan ini diperiksa Ketua Tim Umum.</p>@endif
 @if($p->surat_path)<a href="{{ berkas($p->surat_path) }}">Lihat surat permohonan</a>@endif
 @if($p->alasan)<p>{{ $p->alasan }}</p>@endif
 @if($p->tawaran)

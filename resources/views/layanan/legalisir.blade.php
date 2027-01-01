@@ -13,7 +13,7 @@
 <div class="split">
 <section class="flow">
 <form class="card row" method="get">
-<label style="flex:1 1 200px">Cari permohonan<input type="search" name="q" placeholder="Nama, NIM, nomor, atau kode kunjungan" value="{{ request('q') }}"></label>
+<label style="flex:1 1 200px">Cari permohonan<input type="search" name="q" placeholder="Nama, NIM, nomor antrian, atau nomor legalisir" value="{{ request('q') }}"></label>
 <input type="hidden" name="status" value="{{ request('status') }}">
 <button class="btn" style="align-self:end">Cari</button>
 <a href="{{ route('legalisir.index') }}">Atur ulang</a>
@@ -24,7 +24,7 @@
 <div class="between"><strong>{{ $r->nomor }}</strong><span class="pill">{{ ucfirst(str_replace('_',' ',$r->status)) }}</span></div>
 <div><h3>{{ $r->nama }} · {{ $r->nim }}</h3><p>{{ ucfirst($r->jenis_dokumen) }} · {{ $r->jumlah_lembar }} lembar</p>
 <small>Nomor ijazah {{ $r->nomor_ijazah }} · {{ strtoupper($r->sumber_nomor_ijazah) }}</small>
-<small>Diterima {{ $r->created_at?->tz('Asia/Makassar')->format('d M Y H.i') }} WITA @if($r->kode_kunjungan) · Kunjungan {{ $r->kode_kunjungan }} @endif</small></div>
+<small>Diterima {{ $r->created_at?->tz('Asia/Makassar')->format('d M Y H.i') }} WITA @if($r->nomor_antrian) · Antrian {{ $r->nomor_antrian }} @endif @if($r->kode_kunjungan) · Kunjungan {{ $r->kode_kunjungan }} @endif</small></div>
 @if($r->diambil_oleh)
 <small>Diambil oleh {{ $r->diambil_oleh }} · {{ \Illuminate\Support\Carbon::parse($r->diambil_pada)->tz('Asia/Makassar')->format('d M Y H.i') }} WITA</small>
 @else
@@ -87,8 +87,10 @@
 @endforeach
 </select></label>
 <label>Jumlah lembar<input name="jumlah_lembar" type="number" min="1" max="1000" value="{{ $ulangi?old('jumlah_lembar'):1 }}" required></label>
-<label>Kode kunjungan (opsional)<input name="kunjungan" list="kode-kunjungan" value="{{ $ulangi?old('kunjungan'):'' }}"></label>
+<label>Nomor antrian pemohon<input name="kunjungan" list="kode-kunjungan" autocomplete="off" placeholder="Contoh L-001" value="{{ $ulangi?old('kunjungan'):$antrian->firstWhere('nim',$nim)?->kode_tampil }}"></label>
+<small>Pemohon memakai nomor ini untuk mengecek legalisirnya. Kosongkan hanya jika pemohon tidak mengambil antrian.</small>
 <datalist id="kode-kunjungan">
+@foreach($antrian as $a)<option value="{{ $a->kode_tampil }}">{{ $a->nama }}, hari ini</option>@endforeach
 @foreach($kunjungan as $k)<option value="{{ $k->kode }}">{{ \Illuminate\Support\Carbon::parse($k->waktu_masuk)->tz('Asia/Makassar')->format('d M Y H.i') }} WITA</option>@endforeach
 </datalist>
 <label><input name="terbit" type="checkbox" required> Saya telah memeriksa kelulusan, penerbitan ijazah, dan kebenaran nomornya.</label>
